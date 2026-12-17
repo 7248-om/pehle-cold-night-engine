@@ -49,3 +49,19 @@ test("nothing to do yields an empty list", () => {
   assert.deepEqual(nextActions({ dashboard: { follow_up: [] }, dispatch: null, forecast: null }), []);
   assert.deepEqual(nextActions({}), []);
 });
+
+test("adds neighbour check-in suggestion when a same-zone farmer is confirmed", () => {
+  const withConfirmed = {
+    ...dashboard,
+    alert_events: [
+      { farmer_id: "F07", name: "Sita", zone: "Market", status: "CONFIRMED" },
+      { farmer_id: "F01", name: "Meena", zone: "Market", status: "FLAGGED" },
+    ],
+  };
+  const actions = nextActions({ dashboard: withConfirmed, dispatch: demo, forecast: forecast() });
+  assert.equal(
+    actions[0].suggestion,
+    "Suggestion: a confirmed farmer in Market (Sita) could check on Meena, Dev."
+  );
+  assert.equal(actions[1].suggestion, undefined);
+});
