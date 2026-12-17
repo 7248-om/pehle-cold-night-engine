@@ -1,10 +1,13 @@
 import React from "react";
+import { canClaim, claimLockMessage } from "./claimGate.js";
 
 const volunteers = { V1: "Isha", V2: "Kabir" };
 const labels = { donated: "Donated", claimed: "Assigned", reassigned: "Reassigned", picked_up: "Picked up", delivered: "Delivered" };
 
-export default function Fulfillment({ data, actor, busy, submit }) {
+export default function Fulfillment({ data, actor, busy, submit, volunteerDecision = null, practice = false }) {
   const coordinator = actor === "C1";
+  const claimsOpen = canClaim(volunteerDecision, practice);
+  const lockMessage = claimLockMessage(volunteerDecision, practice);
   const points = data.points ?? data.collection_points;
   const zone = id => data.zones.find(z => z.zone_id === id)?.name;
   const destinations = data.zones.map(z => <option key={z.zone_id} value={z.zone_id}>{z.name}</option>);
@@ -35,7 +38,7 @@ export default function Fulfillment({ data, actor, busy, submit }) {
         [e.previous_volunteer, e.volunteer_id].includes(actor)).map(e =>
         <p role="status" key={e.event_id}>{e.entity_id} reassigned from {volunteers[e.previous_volunteer]} to {volunteers[e.volunteer_id]} · {zone(e.previous_zone)} → {zone(e.destination_zone_id)}</p>)}
       {!coordinator && !data.bundles.some(b => b.volunteer_id === actor && ["claimed", "picked_up"].includes(b.status)) &&
-        <p>No active pickups. Choose an available bundle below.</p>}
+        <p>{claimsOpen ? "No active pickups. Choose an available bundle below." : `No active pickups. ${lockMessage}`}</p>}
       {data.bundles.filter(b => (coordinator || b.volunteer_id === actor) &&
         ["claimed", "picked_up"].includes(b.status)).map(b =>
         <div key={b.bundle_id + "-" + b.revision}>
