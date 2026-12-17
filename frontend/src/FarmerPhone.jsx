@@ -1,5 +1,6 @@
-import React from "react";
+import React, { useState } from "react";
 import HindiAudio from "./HindiAudio.jsx";
+import SimpleCard from "./SimpleCard.jsx";
 
 const time = new Intl.DateTimeFormat("hi-IN", {
   day: "numeric", month: "short", hour: "2-digit", minute: "2-digit",
@@ -16,14 +17,31 @@ export default function FarmerPhone({ alert, forecast, communityTotal, community
   const others = communityTotal - 1;
   const replies = communityConfirmed - Number(confirmed);
   const expired = Date.parse(forecast.as_of) >= Date.parse(alert.action_by);
+  // Remember the view across reloads after Done, for this browser session only.
+  const [simple, setSimpleState] = useState(() => {
+    try { return sessionStorage.getItem("pehle.simple") === "1"; } catch { return false; }
+  });
+  const setSimple = on => {
+    setSimpleState(on);
+    try { sessionStorage.setItem("pehle.simple", on ? "1" : "0"); } catch { /* view still switches */ }
+  };
   return (
     <article lang="hi" style={{ maxWidth: 390, margin: "auto", border: "1px solid #cbd5e1",
       borderRadius: 22, overflow: "hidden", lineHeight: 1.6, boxShadow: "0 8px 24px #0f172a12" }}>
       <header style={{ padding: "1rem", background: "#134e4a", color: "white" }}>
-        <div>PEHLE · अभ्यास · {alert.alert_id}</div>
+        <div className="phone-top">
+          <span>PEHLE · अभ्यास · {alert.alert_id}</span>
+          <button type="button" className="simple-toggle" aria-pressed={simple} onClick={() => setSimple(!simple)}>
+            सरल <span lang="en">/ Simple</span>
+          </button>
+        </div>
         <h3 style={{ margin: "0.3rem 0", fontSize: "1.3rem" }}>{alert.farmer_name} · पाले की आशंका</h3>
         <span>{confirmed ? "पुष्टि दर्ज हो गई" : "पुष्टि बाकी है"}</span>
       </header>
+      {simple ? (
+        <SimpleCard alert={alert} busy={busy} confirmed={confirmed} expired={expired}
+          onDone={onDone} onFull={() => setSimple(false)} />
+      ) : (
       <div style={{ padding: "1rem" }}>
         <div style={{ background: "#fef3c7", color: "#78350f", padding: "0.75rem", borderRadius: 12 }}>
           <strong>{expired ? "सलाह देखने का समय समाप्त" : "सलाह देखने का समय"} · IST</strong>
@@ -69,6 +87,7 @@ export default function FarmerPhone({ alert, forecast, communityTotal, community
           </div>
         )}
       </div>
+      )}
     </article>
   );
 }

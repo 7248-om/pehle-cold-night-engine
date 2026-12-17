@@ -111,3 +111,17 @@
   .dawn dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .dawn-print { display: none !important; }
 }
+.phone-top { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+.simple-toggle { flex: none; min-height: 44px; padding: .3rem .8rem; border-radius: 999px; border: 2px solid #fff; background: transparent; color: #fff; font-weight: 700; cursor: pointer; }
+.simple-toggle[aria-pressed=true] { background: #fff; color: #134e4a; }
+.simple-card { padding: 1rem; display: grid; gap: .9rem; }
+.simple-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: .6rem; }
+.simple-steps li { display: flex; align-items: center; gap: .9rem; padding: .5rem .75rem; border-radius: 14px; background: #f8fafc; font-size: 1.25rem; font-weight: 700; color: #1e293b; }
+.simple-steps li:nth-child(2) { background: #fef3c7; color: #78350f; }
+.simple-done { display: flex; align-items: center; justify-content: center; gap: .6rem; min-height: 88px; border: 0; border-radius: 18px; background: #146454; color: #fff; font-size: 1.6rem; font-weight: 800; cursor: pointer; }
+.simple-done span:first-child { font-size: 2.4rem; }
+.simple-done:disabled { background: #dcfce7; color: #166534; cursor: default; }
+.simple-full { min-height: 44px; border-radius: 10px; border: 1px solid #94a3b8; background: #fff; font-size: 1rem; cursor: pointer; }
+.simple-note { margin: 0; font-size: .75rem; color: #64748b; text-align: center; }
+.simple-toggle:focus-visible, .simple-done:focus-visible, .simple-full:focus-visible { outline: 3px solid #f59e0b; outline-offset: 2px; }
+.simple-text { margin: 0; padding: .75rem; border-radius: 12px; background: #f1f5f9; font-size: 1.05rem; line-height: 1.6; }
