@@ -20,7 +20,8 @@ These checks cover file contents only. Deployment, test results and placeholder 
 - [ ] **03** [Pre-build verification](verification-checklist.md) in progress. Event rules, Mumbai endpoints, published pricing, Hindi voice options and India SMS constraints reviewed. AWS account permissions, credits, billing alerts and live Polly playback remain pending. Bedrock deferred.
 - [x] **04** Replace the crop placeholder with 3–4 crops, stages, damage thresholds, cited extension guidance and matching advisory templates. Label unsupported values as demo placeholders in data and UI.
   - [Evidence and limitations](crop-evidence.md) cover three crops. Mustard remains a labelled demo threshold.
-- [ ] **05** Seed a fictional community, crop assignments, zones, vulnerability, shelter capacity, collection points, stock, volunteers and labelled alert outcomes. Include enough cases for a confirmation, an escalation and a contested bundle.
+- [x] **05** Seed a fictional community, crop assignments, zones, vulnerability, shelter capacity, collection points, stock, volunteers and labelled alert outcomes. Include enough cases for a confirmation, an escalation and a contested bundle.
+  - Seeded in [community_seed.json](../backend/data/community_seed.json) (3 sub-zones, 3 shelters, 10 simulated farmers across potato/mustard/wheat, 3 collection points, stock, 3 volunteers, 4 dispatch bundles, 10 alert states, and labelled simulated history). Verified by unit tests covering confirmation (`alert-20261217-f01`), escalation (`alert-20261217-f08` / `f09`), and contested bundle (`bundle-kh-01` -> `bundle-kh-02`).
 - [ ] **06** Sketch the phone and dashboard. Agree on example request and response JSON for replay, decisions, alerts, confirmations, dashboard, dispatch and claims. Include IDs, timestamps, states and errors.
 
 **Checkpoint** — A teammate can load the same night and identify which inputs are sourced, assumed or simulated.
