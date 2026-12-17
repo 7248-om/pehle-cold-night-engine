@@ -34,6 +34,14 @@
 .tick-chips { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .6rem; }
 .tick-chips button { min-height: 44px; min-width: 56px; border-radius: 8px; border: 1px solid #cbd5e1; background: white; color: #0f172a; font-weight: 600; cursor: pointer; }
 .tick-chips button[aria-pressed=true] { background: #0f172a; color: white; border-color: #0f172a; }
+.compare { border: 1px solid #e2e8f0; border-radius: 14px; padding: 1rem; margin-bottom: 1rem; background: #fffdf7; }
+.compare h3 { margin: 0 0 .6rem; }
+.compare table { width: 100%; border-collapse: collapse; font-size: .92rem; }
+.compare th, .compare td { text-align: left; padding: .55rem .5rem; border-bottom: 1px solid #ece7da; vertical-align: top; }
+.compare thead th { font-size: .8rem; color: #64748b; font-weight: 600; }
+.compare tbody td:nth-child(2) { color: #9a3412; font-weight: 600; }
+.compare tbody td[data-open=true] { color: #0f766e; font-weight: 700; }
+.compare p { margin: .6rem 0 0; color: #475569; font-size: .85rem; }
 @media (max-width: 640px) {
   .story-steps button { min-width: 44px; }
   .story-steps .story-title { display: none; }
