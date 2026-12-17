@@ -57,3 +57,26 @@ test("returns null until every input has loaded", () => {
   assert.equal(dawnReport({ forecast, dashboard, dispatch: null }), null);
   assert.equal(dawnReport({ forecast: null, dashboard, dispatch: demo }), null);
 });
+
+test("nightLog exports simulated flag, alert events, and dispatch events", async () => {
+  const { nightLog } = await import("../src/dawnReport.js");
+  const richForecast = { ...forecast, run_id: "R9", as_of: "2026-01-15T05:00:00+05:30" };
+  const richDash = {
+    ...dashboard,
+    alert_events: [{ alert_id: "A07", farmer_id: "F07", status: "CONFIRMED" }],
+    not_alerted: [{ farmer_id: "F03", crop: "wheat" }],
+  };
+  const richDispatch = {
+    ...claimed,
+    events: [{ event_id: "E1", event: "claimed", entity_id: "B1" }],
+  };
+  const log = nightLog({ forecast: richForecast, dashboard: richDash, dispatch: richDispatch });
+  assert.equal(log.simulated, true);
+  assert.match(log.notice, /simulated/i);
+  assert.equal(log.run_id, "R9");
+  assert.equal(log.alert_events.length, 1);
+  assert.equal(log.not_alerted.length, 1);
+  assert.equal(log.dispatch_events.length, 1);
+  assert.deepEqual(log.summary.blankets, { needed: 27, covered: 15, unmet: 12 });
+  assert.equal(nightLog({ forecast: null, dashboard: richDash, dispatch: richDispatch }), null);
+});
