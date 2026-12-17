@@ -50,6 +50,18 @@ def handler(event, _context=None):
     if event.get("zone_id", ZONE) != ZONE:
         raise ValueError("Unsupported forecast zone")
     mode = os.getenv("FORECAST_SOURCE_MODE", "snapshot")
+    if event.get("source") == "aws.scheduler" or event.get("trigger") == "schedule":
+        if mode != "live" or event.get("as_of") or os.getenv("REPLAY_CLOCK_ISO") or os.getenv("ENABLE_NIGHTLY_CHECK", "false").lower() != "true":
+            return {
+                "status": "skipped",
+                "statusCode": 409,
+                "zone_id": ZONE,
+                "error": {
+                    "code": "SCHEDULE_DISABLED_DURING_REPLAY",
+                    "retryable": False,
+                    "message": "Scheduled ingestion is disabled during replay.",
+                },
+            }
     if mode == "snapshot":
         clock = event.get("as_of") or os.getenv("REPLAY_CLOCK_ISO") or "2026-12-17T21:00:00+05:30"
         now = datetime.fromisoformat(clock)
