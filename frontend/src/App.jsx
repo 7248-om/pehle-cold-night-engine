@@ -1,4 +1,5 @@
 import CropEvidence from "./CropEvidence.jsx";
+import AwsTrace from "./AwsTrace.jsx";
 import Counterfactual from "./Counterfactual.jsx";
 import StoryBar from "./StoryBar.jsx";
 import { STORY } from "./story.js";
@@ -90,6 +91,7 @@ export default function App() {
   const [actionNote, setActionNote] = useState("");
   const [storyOn, setStoryOn] = useState(storyRequested);
   const [storyIndex, setStoryIndex] = useState(0);
+  const [traceVersion, setTraceVersion] = useState(0);
 
   const generation = useRef(0);
   const [initialRequest] = useState(resumeRequest);
@@ -159,7 +161,10 @@ export default function App() {
         setDecisionsData(null);
       }
     } finally {
-      if (generationId === generation.current) setLoading(false);
+      if (generationId === generation.current) {
+        setLoading(false);
+        setTraceVersion(v => v + 1);
+      }
     }
   }, [practice]);
 
@@ -239,6 +244,7 @@ export default function App() {
       setDispatchData(next);
       const labels = { donate: "Donation recorded", reassign: "Reassigned", pickup: "Picked up", deliver: "Delivered" };
       setActionNote(labels[body.action] + " · " + body.bundle_id);
+      setTraceVersion(v => v + 1);
     } catch (err) {
       if (err.status === 409) await loadRunState(runMeta.run_id, currentTick.iso, farmerId);
       setError(err);
@@ -442,6 +448,8 @@ export default function App() {
           {actionNote}
         </div>
       )}
+
+      <AwsTrace version={traceVersion} />
 
       {activeTab === "cost-loss" && decisionsData && (
         <>
