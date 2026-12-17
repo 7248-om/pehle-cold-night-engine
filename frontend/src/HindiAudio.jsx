@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 
-export default function HindiAudio({ text, url }) {
+export default function HindiAudio({ text, url, fallback }) {
   const synth = window.speechSynthesis;
   const active = useRef(null);
   const [voice, setVoice] = useState(null);
@@ -58,7 +58,7 @@ export default function HindiAudio({ text, url }) {
       aria-label="हिंदी संदेश" style={{ width: "100%" }} />;
   }
   if (!voice || failure === "device") {
-    return <p role="status">हिंदी आवाज़ उपलब्ध नहीं है। ऊपर लिखा संदेश पढ़ें।</p>;
+    return fallback ?? <p role="status">हिंदी आवाज़ उपलब्ध नहीं है। ऊपर लिखा संदेश पढ़ें।</p>;
   }
   return (
     <button type="button" onClick={toggle}
