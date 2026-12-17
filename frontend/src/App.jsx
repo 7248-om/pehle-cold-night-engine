@@ -2,6 +2,7 @@ import CropEvidence from "./CropEvidence.jsx";
 import AwsTrace from "./AwsTrace.jsx";
 import Counterfactual from "./Counterfactual.jsx";
 import DawnReport from "./DawnReport.jsx";
+import NextActions from "./NextActions.jsx";
 import StoryBar from "./StoryBar.jsx";
 import { errorNotice, freshness } from "./serviceNotice.js";
 import { STORY } from "./story.js";
@@ -618,7 +619,10 @@ export default function App() {
           <div>
             <h2>Community Coordinator Dashboard</h2>
             {dashboardData ? (
-              <CommunityDashboard data={dashboardData} />
+              <>
+                {!practice && <NextActions dashboard={dashboardData} dispatch={dispatchData} forecast={decisionsData} />}
+                <CommunityDashboard data={dashboardData} />
+              </>
             ) : (
               <p>{loading ? "Loading…" : "Unavailable for this replay time."}</p>
             )}

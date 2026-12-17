@@ -67,3 +67,10 @@
 .service-detail { margin-top: .2rem; font-size: .82rem; color: #b91c1c; }
 .service-alert button { min-height: 44px; padding: .35rem .9rem; border-radius: 6px; border: 1px solid #fca5a5; background: #fff; color: #991b1b; font-weight: 700; cursor: pointer; }
 .age[data-level=stale] { padding: .1rem .45rem; border-radius: 6px; background: #fef3c7; color: #92400e; font-weight: 700; }
+.next-actions { margin-bottom: 1rem; padding: 1rem 1.25rem; border-radius: 12px; border: 1px solid #bae6fd; background: #f0f9ff; }
+.next-actions h3 { margin: 0 0 .5rem; }
+.next-actions ol { margin: 0 0 .5rem; padding-left: 1.3rem; display: grid; gap: .45rem; }
+.next-actions li strong { display: block; }
+.next-actions li span { font-size: .85rem; color: #475569; }
+.next-actions li[data-kind=visit] strong { color: #9f1239; }
+.next-actions small { color: #64748b; }
