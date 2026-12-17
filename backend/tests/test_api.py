@@ -174,6 +174,21 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(result["shelters"][1]["blankets_available"], 9)
         self.assertEqual(len(result["events"]), 4)
 
+    def test_forecast_mode_is_separate_from_practice(self):
+        _, _, meta = _req(self.app, "POST", "/v1/runs", role="coordinator", actor_id="C1",
+                          body={"scenario": "community.forecast", "request_id": "auto"})
+        path = "/v1/runs/" + meta["run_id"]
+        for _ in range(2):
+            status, _, result = _req(self.app, "GET", path + "/decisions", role="coordinator",
+                                     actor_id="C1", query={"farmer_id": "F09"})
+            self.assertEqual(status, 200)
+            self.assertFalse(result["decisions"][0]["should_alert"])
+        self.assertEqual(_req(self.app, "GET", path + "/alerts/A09", role="farmer", actor_id="F09")[0], 404)
+        _, _, alert = _req(self.app, "GET", path + "/alerts/A08", role="farmer", actor_id="F08")
+        self.assertIn("रात एक बजे", alert["text"])
+        _, _, dash = _req(self.app, "GET", path + "/dashboard", role="coordinator", actor_id="C1")
+        self.assertEqual((dash["confirmed"], dash["total"], dash["community_size"]), (0, 8, 10))
+
     def test_validation_and_role_denials(self):
         _, _, run = _req(
             self.app, "POST", "/v1/runs", role="coordinator", actor_id="C1",

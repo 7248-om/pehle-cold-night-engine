@@ -7,10 +7,15 @@ STAGES = {
 }
 
 
-def demo_alert(crop, stage):
+def demo_alert(crop, stage, deadline=None):
     subject = STAGES.get((crop, stage), "फसल")
+    when = "सुबह तीन बजे"
+    if deadline:
+        from .timing import timestamp
+        at = timestamp(deadline)
+        when = {1: "रात एक बजे", 3: "सुबह तीन बजे"}.get(at.hour, at.strftime("%H:%M")) if not at.minute else at.strftime("%H:%M")
     return (f"यह एक अभ्यास है। पाले से {subject} को नुकसान हो सकता है। "
-            "सुबह तीन बजे से पहले स्थानीय कृषि विभाग की सलाह देखें। "
+            f"{when} से पहले स्थानीय कृषि विभाग की सलाह देखें। "
             "काम पूरा होने पर ही हो गया दबाएँ।")
 
 

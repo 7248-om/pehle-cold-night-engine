@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "src"))
 from pehle_engine.storage import Run, utc
 from replay import advance
+from pehle_engine.forecast_alerts import FORECAST, PRACTICE
 from pehle_engine.presentation import decision_view
 from local_api import LocalAPI, Problem, invalid
 
@@ -82,11 +83,13 @@ class Demo:
             raise ValueError("Forecast checksum mismatch")
         return json.loads(data)
 
-    def seed(self, run):
+    def seed(self, run, scenario=PRACTICE):
         seed = fixture("community.demo.json")
+        if scenario == FORECAST:
+            seed["alerts"], seed["confirmations"] = [], []
         night = seed["as_of"][:10]
         zone = seed["forecast_zone_id"]
-        meta = {**run.meta, "state": "SEEDING", "owner": "C1", "scenario": "community.demo",
+        meta = {**run.meta, "state": "SEEDING", "owner": "C1", "scenario": scenario,
                 "night": night, "as_of": seed["as_of"], "forecast_zone_id": zone,
                 "policy": fixture("cost_loss.demo.json"), "revision": 0}
         self.table.put_item(Item=meta, ConditionExpression="attribute_not_exists(pk)")
@@ -126,7 +129,7 @@ class Demo:
         if meta["state"] != "READY":
             raise ValueError("Run is not ready")
         fresh = Run(uuid4().hex)
-        self.seed(fresh)
+        self.seed(fresh, meta["scenario"])
         self.table.put_item(Item={**meta, "state": "CLOSED", "replacement": fresh.run_id})
         return fresh
 

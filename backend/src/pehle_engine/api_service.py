@@ -243,7 +243,7 @@ class PehleApiApp:
                 zone_id = zone_id or farmer["zone_id"]
 
             eval_event: dict[str, Any] = {
-                "scenario": meta["scenario"],
+                "scenario": "community.demo",
                 "run_id": run_id,
                 "as_of": as_of,
                 **({"crop": crop} if crop else {}),
@@ -288,7 +288,7 @@ class PehleApiApp:
                 **({"confirmed_at": alert["confirmed_at"]} if alert.get("confirmed_at") else {}),
                 "send_time": alert["send_time"],
                 "language": farmer.get("language", "hi-IN"),
-                "text": alert.get("text") or demo_alert(farmer.get("crop"), farmer.get("stage")),
+                "text": alert.get("text") or demo_alert(farmer.get("crop"), farmer.get("stage"), alert.get("action_by")),
                 "action_by": alert.get("action_by") or "2026-01-15T03:00:00+05:30",
                 "audio_url": alert.get("audio_url"),
                 "simulated": meta["simulated"],

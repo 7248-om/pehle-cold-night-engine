@@ -64,3 +64,11 @@ Use `PUT /v1/runs/{run_id}/dispatch` with a JSON object containing the action an
 | deliver | Assigned volunteer | revision | Credits the destination shelter once and closes the bundle. |
 
 Use the current bundle revision or zero if absent. Duplicate donations, stale revisions and out-of-order handoffs return 409. The original claim remains in history. The replay uses one shelter per zone and shows reassignment notices in the volunteer view. Switch roles within the same replay to inspect the shared state. Separate tabs do not receive push notifications. Reset creates a new run and restarting the local API clears in-memory data.
+
+## Forecast-driven alerts
+
+The browser starts a fresh run with `scenario=community.forecast`. Both stores skip the seeded alerts and confirmations. Each farmer uses the decision for their zone, crop and growth stage. The first open window supplies the send time and Hindi review deadline. A later clearance stops follow-up on unanswered alerts. Confirmations and prior sends stay recorded. One alert per farmer per night prevents duplicate notifications.
+
+The default synthetic night generates eight alerts for ten farmers. The dashboard's `total` counts alerts awaiting confirmation plus confirmed alerts. `community_size` counts everyone screened. A farmer without a trigger gets no alert record. Previews do not write state.
+
+Select **Scripted practice** for the examples using `community.demo`. Switching modes starts a new run. Use a fresh request ID for each run.

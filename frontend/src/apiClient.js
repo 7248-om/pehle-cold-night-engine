@@ -74,13 +74,13 @@ async function request(path, { method = "GET", role = "coordinator", actorId = "
   return data;
 }
 
-export async function startRun(requestId) {
+export async function startRun(requestId, scenario) {
   const status = lite ? null : await request("/local/status", { anonymous: true });
   return request("/v1/runs", {
     method: "POST", scope: status?.run_id,
     role: "coordinator",
     actorId: "C1",
-    body: { scenario: "community.demo", request_id: requestId },
+    body: { scenario, request_id: requestId },
   });
 }
 
