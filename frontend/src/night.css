@@ -26,9 +26,10 @@
 .story-steps button[aria-current=step] { background: #99f6cf; color: #063d36; border-color: #99f6cf; font-weight: 700; }
 .story-num { display: inline-block; min-width: 1.2em; font-weight: 700; }
 .story-caption { font-size: 1.08rem; line-height: 1.5; margin: 0 0 .75rem; }
-.story-nav { display: flex; flex-wrap: wrap; gap: .5rem; }
+.story-nav { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .story-nav button { min-height: 44px; padding: .45rem 1rem; border-radius: 8px; border: 0; background: #ecfdf8; color: #0b3b36; font-weight: 700; cursor: pointer; }
 .story-nav button:disabled { opacity: .45; cursor: default; }
+.story-hint { font-size: .82rem; color: #cdeee6; }
 .story-nav .story-exit { margin-left: auto; background: transparent; color: #cdeee6; border: 1px solid #3f7d74; }
 .story button:focus-visible, .tick-chips button:focus-visible { outline: 3px solid #ffd483; outline-offset: 2px; }
 .tick-chips { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .6rem; }
