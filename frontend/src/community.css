@@ -6,6 +6,8 @@
 .community [role=alert] { background: #ffedd5; color: #7c2d12; padding: .9rem; border-radius: 12px; }
 .community-columns { display: grid; grid-template-columns: 1.4fr 1fr; gap: 1rem; margin-top: 1rem; align-items: start; }
 .community-columns section { padding: 1rem; border: 1px solid #d9e3e7; border-radius: 16px; min-width: 0; }
+.community-not-alerted { margin-top: 1rem; padding: 1rem; border: 1px solid #d9e3e7; border-radius: 16px; }
+.community-not-alerted p { margin: 0 0 .5rem; font-size: .88rem; color: #475569; }
 .community h3 { margin: 0 0 .75rem; }
 .community ul { padding: 0; margin: 0; }
 .community li { padding: .85rem 0; border-top: 1px solid #e2e8f0; }
