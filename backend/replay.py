@@ -5,6 +5,7 @@ from decimal import Decimal
 
 from lambdas import evaluate_night, ingest_forecast
 from pehle_engine.escalation import updates
+from pehle_engine.forecast_alerts import FORECAST, cleared, create_alerts, farmer_decision
 from pehle_engine.forecast import night_hours
 from pehle_engine.timing import timestamp, timed_decisions
 from pehle_engine.transactions import transact_items
@@ -47,6 +48,7 @@ def advance(demo, run, as_of, farmer_id="F07"):
         raise ValueError("No eligible forecast capture")
 
     pending = []
+    decisions = {}
     result = None
     for values in scopes:
         scope = dict(zip(fields, values))
@@ -73,12 +75,18 @@ def advance(demo, run, as_of, farmer_id="F07"):
                     "result": json.loads(json.dumps(scored), parse_float=Decimal),
                 })
                 pending.append({"Put": {"Item": record, "ConditionExpression": "attribute_not_exists(pk)"}})
+        current = timed_decisions(history, now)
+        decisions[values] = farmer_decision(current)
         if selected:
-            result = timed_decisions(history, now)
+            result = current
 
     if not preview and (pending or now > cursor):
-        for alert in demo.rows(run, "ALERT"):
-            pending.extend(updates(alert, now))
+        alerts = list(demo.rows(run, "ALERT"))
+        if meta["scenario"] == FORECAST:
+            pending.extend(create_alerts(run, farmers.values(), decisions,
+                                         {a["farmer_id"] for a in alerts}, now, meta["night"]))
+        for alert in alerts:
+            pending.extend(updates(alert, now, cleared(alert, farmers, decisions)))
         # Commit every newly crossed capture and the cursor together, or neither.
         pending.append({"Update": {
             "Key": run.meta,

@@ -7,7 +7,7 @@
 ## What to try
 
 1. Start on the Market replay at 21:15 IST. One of three models reaches the demo crop boundary. This crosses Sita’s 20% review cutoff while shelter and volunteer thresholds remain unmet.
-2. Choose **Review crop advice**. Read or play the Hindi message and tap **Done**. In **Community Dashboard**, confirmations increase from six to seven. This records acknowledgment only.
+2. Choose **Review crop advice**. Read or play the Hindi message and tap **Done**. In **Community Dashboard**, confirmations increase from zero to one out of eight alerts. This records acknowledgment only.
 3. Return to **Cost-Loss Screen** and move to midnight. Open **Prepare supplies**. There are 27 missing blankets across shelters and 15 at collection points. The plan leaves 12 still needed.
 4. Move to 03:00 IST. Select **Race Isha and Kabir for B1** in dispatch. One reservation deducts five blankets. The other volunteer can accept B2.
 
@@ -15,7 +15,7 @@
 
 The default replay uses the [AWS SDK for Python](https://github.com/boto/boto3) to read and write forecast snapshots and transact inventory changes. [Moto](https://github.com/getmoto/moto) emulates S3 and DynamoDB locally. The [AWS SAM template](infra/template.yaml) can be built locally. No AWS account is required for this path.
 
-The people, alert history, January weather and delivery are simulated. The phone uses an installed Hindi voice when available. The separate Polly function, Step Functions workflow and hosted deployment have no live verification. The app uses scripted alert records alongside computed decisions. No messages are sent to real people.
+The people, alert history, January weather and delivery are simulated. The phone uses an installed Hindi voice when available. The separate Polly function, Step Functions workflow and hosted deployment have no live verification. The default **Forecast-driven** mode starts with empty alert and confirmation records. The engine screens ten farmers and sends eight in-app alerts. Select Geeta’s wheat profile to see why she has no alert. **Scripted practice** starts a separate run with ten seeded alerts and six confirmations. No messages are sent to real people.
 
 [Crop evidence](docs/crop-evidence.md) explains the screening assumptions. Model agreement and illustrative costs support a demonstration. They cannot establish frost probabilities, savings or field effectiveness.
 
@@ -39,7 +39,7 @@ npm ci
 npm run dev
 ```
 
-Open [the app](http://localhost:5173). Confirm Sita’s alert, check the dashboard for 7/10, and try claiming B1 as both volunteers. Rewind to an earlier forecast for a read-only preview. Reset starts a new simulated run. Each computer has independent in-memory data.
+Open [the app](http://localhost:5173). Confirm Sita’s alert, check the dashboard for 1/8, and try claiming B1 as both volunteers. Rewind to an earlier forecast for a read-only preview. Reset starts a new simulated run. Each computer has independent in-memory data.
 
 For a lightweight Python-only API, start `python3 backend/lambdas/local_server.py` instead and run `VITE_API_MODE=lite npm run dev` from frontend. This switches Vite to port 8000 and uses mock identity headers and an in-memory dictionary. The default mode exercises DynamoDB transactions and S3 through Moto. Both modes use fictional identities and should stay on loopback.
 

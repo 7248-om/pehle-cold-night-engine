@@ -18,9 +18,9 @@ def changes(alert, now):
     return fields
 
 
-def updates(alert, now):
+def updates(alert, now, clear=False):
     """Compare and set in the same transaction as the replay cursor."""
-    fields = changes(alert, now)
+    fields = {"status": "CLEARED"} if clear else changes(alert, now)
     if not fields:
         return []
     names = {f"#{k}": k for k in fields}

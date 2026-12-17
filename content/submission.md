@@ -12,4 +12,4 @@ The default local replay uses Boto3, the AWS SDK for Python. It stores and retri
 
 ## Evidence and limits
 
-Weather updates, residents, initial messages and deliveries are simulated. The replay computes thresholds separately from the seeded farmer alerts. Hindi playback uses a local device voice when available. The screening scores and costs need field validation. We have not established agricultural outcomes or deployed a live notification service. Our next field test would ask growers to interpret the advisory and shelter coordinators to review the allocation priorities.
+Weather updates, residents, initial messages and deliveries are simulated. The default replay screens ten farmers. Eight receive alerts, while two wheat growers stay below the rule. A separate practice mode uses prefilled messages. Hindi playback uses a local device voice when available. The screening scores and costs need field validation. We have not established agricultural outcomes or deployed a live notification service. Our next field test would ask growers to interpret the advisory and shelter coordinators to review the allocation priorities.
