@@ -307,7 +307,7 @@ export default function App() {
     <main style={{ fontFamily: "system-ui, sans-serif", maxWidth: 980, margin: "1.5rem auto", padding: "0 1rem", color: "#0f172a" }}>
       <header style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "1rem", flexWrap: "wrap", marginBottom: "1rem" }}>
         <div>
-          <h1 style={{ margin: 0 }}>Pehle · पहले</h1>
+          <h1 style={{ margin: 0 }}>Pehle · <span lang="hi">पहले</span></h1>
           <p style={{ margin: "0.35rem 0 0", color: "#475569", fontSize: "0.92rem" }}>
             One cold night in Khandauli · Simulated forecast and community
           </p>

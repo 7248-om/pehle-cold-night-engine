@@ -143,3 +143,12 @@
 .how-badge[data-status=defined] { background: #f1f5f9; color: #334155; border: 1px dashed #94a3b8; }
 .how-badge[data-status=none] { background: #fee2e2; color: #991b1b; }
 .how-note { margin: 0 1rem 1rem; font-size: .8rem; color: #64748b; }
+
+/* Accessibility baseline (T8.2): touch targets, visible focus, reduced motion. */
+main button, main select, main summary, main input[type=range] { min-height: 44px; }
+main summary { display: list-item; padding-block: .6rem; }
+main button { min-width: 44px; }
+:focus-visible { outline: 3px solid #f59e0b; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}
