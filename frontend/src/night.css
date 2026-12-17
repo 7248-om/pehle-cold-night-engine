@@ -74,6 +74,7 @@
 .next-actions li strong { display: block; }
 .next-actions li span { font-size: .85rem; color: #475569; }
 .next-actions li[data-kind=visit] strong { color: #9f1239; }
+.next-actions .next-suggestion { display: block; margin-top: .15rem; font-style: italic; color: #0f766e; }
 .next-actions small { color: #475569; }
 .timeline { margin: 1rem 0; padding: 1rem 1.25rem; border: 1px solid #e2e8f0; border-radius: 12px; background: #fff; }
 .timeline h3 { margin: 0 0 .75rem; }
