@@ -1,0 +1,68 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { buildTimeline, placeLabels } from "../src/timeline.js";
+
+const decision = (audience, first_crossing, window) => ({
+  audience, first_crossing, action_window: window && { start: window[0], end: window[1] },
+});
+const event = (name, extra) => ({ name, send_time: "2026-01-14T21:00:00+05:30", reminded_at: null,
+  notified_at: null, confirmed_at: null, ...extra });
+const data = {
+  forecast: {
+    as_of: "2026-01-15T05:00:00+05:30",
+    decisions: [
+      decision("farmer", "2026-01-14T21:00:00+05:30", ["2026-01-14T21:00:00+05:30", "2026-01-15T01:00:00+05:30"]),
+      decision("shelter", "2026-01-15T00:00:00+05:30", ["2026-01-15T00:00:00+05:30", "2026-01-15T04:00:00+05:30"]),
+      decision("volunteer", null, null),
+    ],
+  },
+  dashboard: {
+    alert_events: [
+      event("Sita", { confirmed_at: "2026-01-14T21:16:00+05:30" }),
+      event("Meena", { reminded_at: "2026-01-14T22:00:00+05:30", notified_at: "2026-01-15T00:00:00+05:30" }),
+      event("Ravi", { reminded_at: "2026-01-14T22:00:00+05:30", notified_at: "2026-01-15T00:00:00+05:30" }),
+    ],
+  },
+  dispatch: { events: [{ timestamp: "2026-01-14T21:30:00.000000Z", event: "picked_up", entity_id: "B1" }] },
+};
+
+test("action lanes place crossings and windows on the 21:00 to 05:00 scale", () => {
+  const { lanes, ticks, now } = buildTimeline(data);
+  const [farmer, shelter, volunteer] = lanes;
+  assert.deepEqual(farmer.window, { from: 0, to: 50 });
+  assert.equal(farmer.marks[0].pct, 0);
+  assert.equal(shelter.marks[0].pct, 37.5);
+  assert.deepEqual(volunteer.marks, []);
+  assert.equal(volunteer.window, null);
+  assert.deepEqual(ticks.map(t => t.label), ["21:00", "23:00", "01:00", "03:00", "05:00"]);
+  assert.equal(now, 100);
+});
+
+test("alert events are counted per time and step", () => {
+  const alerts = buildTimeline(data).lanes.find(l => l.id === "alerts");
+  assert.deepEqual(alerts.marks.map(m => [m.label, m.pct]),
+    [["3 sent", 0], ["1 confirmed", 3.3], ["2 reminded", 12.5], ["2 flagged", 37.5]]);
+  assert.deepEqual(alerts.marks.find(m => m.kind === "flagged").names, ["Meena", "Ravi"]);
+});
+
+test("microsecond UTC dispatch times are placed in IST (21:30Z is 03:00 IST)", () => {
+  const bundles = buildTimeline(data).lanes.find(l => l.id === "dispatch");
+  assert.deepEqual(bundles.marks.map(m => [m.label, m.pct]), [["B1 picked up", 75]]);
+});
+
+test("labels closer than the minimum gap move to another row", () => {
+  const placed = placeLabels([0, 3.3, 12.5, 14, 37.5].map(pct => ({ pct, label: String(pct) })));
+  assert.deepEqual(placed.map(m => m.level), [0, 1, 0, 1, 0]);
+  for (const level of [0, 1]) {
+    const row = placed.filter(m => m.level === level).map(m => m.pct);
+    row.slice(1).forEach((pct, i) => assert.ok(pct - row[i] >= 9));
+  }
+});
+
+test("events outside the night and missing data are left out", () => {
+  const early = { ...data, dashboard: { alert_events: [event("X", { send_time: "2026-01-14T20:00:00+05:30" })] }, dispatch: null };
+  const lanes = buildTimeline(early).lanes;
+  assert.equal(lanes.find(l => l.id === "alerts"), undefined);
+  assert.equal(lanes.find(l => l.id === "dispatch"), undefined);
+  assert.deepEqual(buildTimeline({}).lanes, []);
+});
