@@ -32,6 +32,9 @@ const STATE_STYLES = {
   UNTIMED: { bg: "#e2e8f0", fg: "#334155" },
 };
 
+const VOLUNTEERS = { V1: "Isha", V2: "Kabir" };
+const percent = value => (value * 100).toFixed(1) + "%";
+
 function storyRequested() {
   try {
     return new URLSearchParams(window.location.search).has("story");
@@ -93,6 +96,7 @@ export default function App() {
   const confirming = useRef(false);
   const practice = runMeta?.scenario === "community.demo";
   const currentTick = REPLAY_TICKS[tickIndex];
+  const zoneName = id => dispatchData?.zones?.find(z => z.zone_id === id)?.name ?? id;
 
   const selectFarmer = id => {
     setFarmerId(id);
@@ -258,13 +262,15 @@ export default function App() {
       for (const [i, result] of results.entries()) {
         if (result.status === "fulfilled") {
           const res = result.value;
-          notes.unshift(`Claimed ${res.bundle_id} as ${res.volunteer_id} at ${formatIst(res.claimed_at)}.`);
+          notes.unshift(`${VOLUNTEERS[res.volunteer_id] ?? res.volunteer_id} reserved ${res.bundle_id} at ${formatIst(res.claimed_at)}.`);
         } else if (result.reason.code === "ALREADY_CLAIMED") {
           const next = result.reason.alternativeBundleId;
           setVolunteerId(actors[i]);
           setReroute(next);
-          notes.push(`409 Conflict: ${actors[i]} missed ${bundleId}. ` +
-            (next ? `Rerouted suggestion: ${next}.` : "No stocked bundles remain."));
+          const winner = results.find(r => r.status === "fulfilled")?.value.volunteer_id;
+          notes.push(`${VOLUNTEERS[actors[i]] ?? actors[i]} missed ${bundleId}` +
+            (winner ? ` because ${VOLUNTEERS[winner] ?? winner} reserved it first. ` : " because it was already reserved. ") +
+            (next ? `Suggested instead: ${next}.` : "No stocked bundles remain."));
         } else {
           failure = result.reason;
         }
@@ -496,8 +502,8 @@ export default function App() {
                   </div>
                   <div style={{ padding: "0.75rem", background: "#f8fafc", borderRadius: 8 }}>
                     <div style={{ fontSize: "0.78rem", color: "#64748b" }}>Crop screening score (p)</div>
-                    <strong style={{ fontSize: "1.25rem" }}>{decisionsData.p_event.toFixed(2)}</strong>
-                    <div style={{ fontSize: "0.78rem", color: "#64748b" }}>Zone air p: {decisionsData.zone_p_event.toFixed(2)}</div>
+                    <strong style={{ fontSize: "1.25rem" }}>{percent(decisionsData.p_event)}</strong>
+                    <div style={{ fontSize: "0.78rem", color: "#64748b" }}>Zone air score: {percent(decisionsData.zone_p_event)}</div>
                   </div>
                   <div style={{ padding: "0.75rem", background: "#f8fafc", borderRadius: 8 }}>
                     <div style={{ fontSize: "0.78rem", color: "#64748b" }}>Crop &amp; Stage</div>
@@ -509,7 +515,7 @@ export default function App() {
                 </div>
 
                 <p style={{ color: "#475569", fontSize: ".9rem" }}>
-                  These scores describe model agreement in a simulation. They are not calibrated frost probabilities.
+                  These scores describe model agreement in a simulation. They are not calibrated frost probabilities.{" "}
                   {practice ? "This practice run starts with ten scripted alerts." :
                     "The phone and dashboard receive alerts only when a farmer’s rule triggers."}
                 </p>
@@ -538,8 +544,8 @@ export default function App() {
                           </span>
                         </div>
                         <p style={{ margin: "0.45rem 0", fontSize: "0.86rem", color: "#334155" }}>
-                          <strong>Threshold C/L:</strong> {d.threshold.toFixed(2)} ({d.cost_weight}/{d.loss_weight}) ·{" "}
-                          <strong>p:</strong> {d.p_event.toFixed(2)} · <strong>Basis:</strong> {d.basis}
+                          <strong>Cutoff C/L:</strong> {percent(d.threshold)} ({d.cost_weight}/{d.loss_weight}) ·{" "}
+                          <strong>Score:</strong> {percent(d.p_event)} · <strong>Basis:</strong> {d.basis === "zone_air" ? "zone air" : d.basis}
                         </p>
                         <p style={{ margin: "0.35rem 0", fontSize: "0.86rem" }}>
                           <strong>Decision time:</strong>{" "}
@@ -618,7 +624,7 @@ export default function App() {
         {activeTab === "dispatch" && (
           <div>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.5rem" }}>
-              <h2 style={{ margin: 0 }}>Shelter &amp; Volunteer Dispatch ({dispatchData?.state || "SCRIPTED"})</h2>
+              <h2 style={{ margin: 0 }}>Shelter &amp; Volunteer Dispatch</h2>
               <label style={{ fontSize: "0.9rem" }}>
                 Dispatch role:{" "}
                 <select value={volunteerId} disabled={actionBusy} onChange={(e) => { setVolunteerId(e.target.value); setReroute(null); }} style={{ padding: "0.3rem 0.5rem" }}>
@@ -656,10 +662,10 @@ export default function App() {
                     }}
                   >
                     <div>
-                      {reroute === b.bundle_id && <div style={{ color: "#115e59", fontWeight: 700 }}>Suggested for {volunteerId}</div>}
-                      <strong>{b.bundle_id}</strong> · {b.quantity} {b.item_type}s · Point {b.point_id} → {b.destination_zone_id}
+                      {reroute === b.bundle_id && <div style={{ color: "#115e59", fontWeight: 700 }}>Suggested for {VOLUNTEERS[volunteerId] ?? volunteerId}</div>}
+                      <strong>{b.bundle_id}</strong> · {b.quantity} {b.item_type}s · {(dispatchData.points ?? dispatchData.collection_points ?? []).find(p => p.point_id === b.point_id)?.name ?? b.point_id} → {zoneName(b.destination_zone_id)}
                       <div style={{ fontSize: "0.82rem", color: "#475569" }}>
-                        Status: <strong>{b.status}</strong>{b.volunteer_id ? ` by ${b.volunteer_id}` : ""}
+                        Status: <strong>{b.status}</strong>{b.volunteer_id ? ` by ${VOLUNTEERS[b.volunteer_id] ?? b.volunteer_id}` : ""}
                       </div>
                     </div>
                     {volunteerId !== "C1" && (b.status === "available" || (b.status === "claimed" && !b.revision)) &&
@@ -676,7 +682,7 @@ export default function App() {
                         fontWeight: 600,
                       }}
                     >
-                      {b.status === "claimed" ? `Test Claim Conflict (${volunteerId})` : reroute === b.bundle_id ? `Accept ${b.bundle_id} as ${volunteerId}` : `Claim as ${volunteerId}`}
+                      {b.status === "claimed" ? `Try ${b.bundle_id} as ${VOLUNTEERS[volunteerId]} (conflict test)` : reroute === b.bundle_id ? `Accept ${b.bundle_id} as ${VOLUNTEERS[volunteerId]}` : `Reserve as ${VOLUNTEERS[volunteerId]}`}
                     </button>}
                   </div>
                 ))}
