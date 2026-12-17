@@ -8,7 +8,7 @@ need() { command -v "$1" >/dev/null 2>&1 || { echo "Missing $1. $2" >&2; exit 1;
 need python3 "Install Python 3.11 or newer."
 need npm "Install Node 20 or newer."
 python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' || { echo "Python 3.11 or newer is required." >&2; exit 1; }
-node -e 'process.exit(Number(process.versions.node.split(".")[0]) < 20)' || { echo "Node 20 or newer is required." >&2; exit 1; }
+node -e 'process.exit(Number(process.versions.node.split(".")[0]) < 20 ? 1 : 0)' || { echo "Node 20 or newer is required." >&2; exit 1; }
 
 for port in 8765 5173; do
   if lsof -iTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1; then
