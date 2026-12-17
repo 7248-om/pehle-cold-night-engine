@@ -27,7 +27,7 @@ class RuntimeTests(unittest.TestCase):
         for params in ({"scenario": "live"}, {"as_of": "yesterday"}, {"zone_id": "other"}):
             self.assertEqual(preview.handler({"queryStringParameters": params})["statusCode"], 400)
 
-    def test_voice_only_writes_fixed_test_clip(self):
+    def test_voice_reuses_private_clip(self):
         polly, bucket, sdk = Mock(), Mock(), Mock()
         sdk.client.side_effect = {"polly": polly, "s3": bucket}.__getitem__
         audio = io.BytesIO(b"demo")
@@ -35,13 +35,22 @@ class RuntimeTests(unittest.TestCase):
         with patch.dict(sys.modules, boto3=sdk), patch.dict(
             os.environ, PEHLE_S3_BUCKET="demo", POLLY_ENGINE="neural", POLLY_HINDI_VOICE_ID="Kajal"
         ):
-            voice.handler({"key": "unexpected", "text": "unexpected"})
+            bucket.list_objects_v2.return_value = {}
+            first = voice.handler({"key": "unexpected", "text": "unexpected"})
+            key = first["audio_key"]
+            self.assertRegex(key, r"^audio/demo/[0-9a-f]{64}\.mp3$")
+            self.assertFalse(first["cached"])
+            bucket.list_objects_v2.return_value = {"Contents": [{"Key": key, "Size": 4}]}
+            self.assertTrue(voice.handler({})["cached"])
+            polly.synthesize_speech.assert_called_once()
+            with self.assertRaises(ValueError):
+                voice.handler({"preset": "unknown"})
         args = polly.synthesize_speech.call_args.kwargs
         self.assertEqual((args["VoiceId"], args["Engine"], args["LanguageCode"]),
                          ("Kajal", "neural", "hi-IN"))
         self.assertNotIn("unexpected", args["Text"])
         self.assertTrue(audio.closed)
-        bucket.put_object.assert_called_once_with(Bucket="demo", Key="audio/demo/hindi-test.mp3",
+        bucket.put_object.assert_called_once_with(Bucket="demo", Key=key,
                                                   Body=b"demo", ContentType="audio/mpeg")
 
     def test_clean_lambda_package(self):

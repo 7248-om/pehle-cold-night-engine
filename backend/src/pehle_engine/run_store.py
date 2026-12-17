@@ -7,8 +7,11 @@ import json
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
+from threading import RLock
 from typing import Any
 
+from .escalation import changes
+from .fulfillment import history, transition, StaleDispatch
 from .storage import ENTITIES, Run, request_key, token, utc
 
 DATA = Path(__file__).resolve().parents[2] / "data"
@@ -56,6 +59,7 @@ class RunStore:
 
     items: dict[tuple[str, str], dict[str, Any]] = field(default_factory=dict)
     _run_counter: int = 0
+    _inventory_lock: RLock = field(default_factory=RLock, init=False, repr=False, compare=False)
 
     def _put_if_absent(self, item: dict[str, Any]) -> tuple[dict[str, Any], bool]:
         key = (item["pk"], item["sk"])
@@ -157,6 +161,9 @@ class RunStore:
         run = Run(run_id)
         meta = self.items[(run.pk, "META")]
         if datetime.fromisoformat(as_of) > datetime.fromisoformat(meta["as_of"]):
+            for alert in self._collection(run, "ALERT"):
+                fields = changes(alert, datetime.fromisoformat(as_of))
+                self.items[(alert["pk"], alert["sk"])].update(fields)
             meta["as_of"] = as_of
         return meta["as_of"]
 
@@ -363,7 +370,29 @@ class RunStore:
             ],
         }
 
+    def update_dispatch(self, run_id, role, actor, body):
+        with self._inventory_lock:
+            run = Run(run_id)
+            meta = self.get_run_meta(run_id)
+            if meta["state"] != "READY":
+                raise ConflictError("RUN_NOT_READY", "Run is not ready.")
+            if role == "coordinator" and actor != meta["coordinator_id"]:
+                raise PermissionError("Only the run coordinator can change assignments.")
+
+            def get(key):
+                return self.items.get((key["pk"], key["sk"]))
+            try:
+                writes = transition(run, get, self._collection(run, "SHELTER"), role, actor, body, meta["as_of"])
+            except StaleDispatch as exc:
+                raise ConflictError("STATE_CHANGED", str(exc)) from exc
+            self.items.update({(row["pk"], row["sk"]): row for row, _ in writes})
+            return self._dispatch_snapshot(run_id, None)
+
     def get_dispatch(self, run_id: str, as_of: str | None = None) -> dict[str, Any]:
+        with self._inventory_lock:
+            return self._dispatch_snapshot(run_id, as_of)
+
+    def _dispatch_snapshot(self, run_id, as_of):
         run = Run(run_id)
         meta = self.get_run_meta(run_id)
         bundles = self._collection(run, "BUNDLE")
@@ -375,9 +404,11 @@ class RunStore:
             "as_of": as_of or meta["as_of"],
             "simulated": meta["simulated"],
             "state": "SCRIPTED",
+            "events": history(self._collection(run, "AUDIT")),
             "bundles": [
                 {
                     "bundle_id": b["bundle_id"],
+                    **({"revision": b["revision"]} if "revision" in b else {}),
                     "point_id": b["point_id"],
                     "destination_zone_id": b["destination_zone_id"],
                     "item_type": b["item_type"],
@@ -409,6 +440,10 @@ class RunStore:
         at: str,
     ) -> tuple[dict[str, Any], bool]:
         """Atomically claim a bundle; repeat by winner returns original claim, else 409 reroute."""
+        with self._inventory_lock:
+            return self._claim_locked(run_id, bundle_id, volunteer_id, at)
+
+    def _claim_locked(self, run_id, bundle_id, volunteer_id, at):
         run = Run(run_id)
         meta = self.get_run_meta(run_id)
         if meta.get("state") != "READY":
@@ -425,6 +460,8 @@ class RunStore:
 
         claim_key = run.key("CLAIM", bundle_id=bundle_id)
         existing_claim = self.items.get((claim_key["pk"], claim_key["sk"]))
+        if bundle["status"] not in ("claimed", "available") or bundle.get("reassigned"):
+            raise ConflictError("STATE_CHANGED", "Bundle already assigned or delivered.")
         if bundle["status"] == "claimed":
             if existing_claim is not None and existing_claim["volunteer_id"] == volunteer_id:
                 return {
@@ -438,6 +475,8 @@ class RunStore:
                     b["bundle_id"]
                     for b in self._collection(run, "BUNDLE")
                     if b["status"] == "available" and b["bundle_id"] != bundle_id
+                    and self.items.get((run.pk, run.key("STOCK", **b)["sk"]), {}).get("quantity", 0)
+                    >= b["quantity"]
                 ),
                 None,
             )
@@ -457,6 +496,7 @@ class RunStore:
         if stock is None or stock["quantity"] < qty:
             raise ConflictError("INSUFFICIENT_STOCK", "Stock unavailable for bundle.")
 
+        audit_time = utc(at)
         stock["quantity"] -= qty
         bundle["status"] = "claimed"
         bundle["volunteer_id"] = volunteer_id
@@ -475,7 +515,7 @@ class RunStore:
         audit = run.item(
             "AUDIT",
             {
-                "timestamp": utc(at),
+                "timestamp": audit_time,
                 "event_id": f"claimed.{bundle_id}",
                 "event": "claimed",
                 "entity_id": bundle_id,

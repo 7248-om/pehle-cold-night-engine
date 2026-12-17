@@ -57,6 +57,7 @@ class TemplateTests(unittest.TestCase):
             ("ApiFunction", "PUT", "/v1/runs/{run_id}/alerts/{alert_id}/confirmation"),
             ("ApiFunction", "GET", "/v1/runs/{run_id}/dashboard"),
             ("ApiFunction", "GET", "/v1/runs/{run_id}/dispatch"),
+            ("ApiFunction", "PUT", "/v1/runs/{run_id}/dispatch"),
             ("ApiFunction", "PUT", "/v1/runs/{run_id}/bundles/{bundle_id}/claim"),
         }
         self.assertEqual(routes, expected)

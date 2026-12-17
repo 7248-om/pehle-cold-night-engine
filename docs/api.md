@@ -27,7 +27,7 @@ This simulator binds to 127.0.0.1:8765. Browser requests are allowed from http:/
 3. POST /v1/runs returns 201 with a new ID. A repeated request ID returns 200 with the existing run. Select a fresh session scoped to the returned ID. GET / continues to identify the default run.
 4. [Clock and reset commands](../infra/README.md#replay-clock) also require the coordinator token and X-Pehle-Local header. Advance the clock explicitly between writes to reproduce the example minutes. Closed runs reject further API actions. A conflict can also indicate changed inventory or a closed run. Refresh before trying another bundle.
 
-The SAM template defines IAM-protected preview and replay routes. Its lightweight Lambda adapter keeps state in process memory. Cloud deployment and durable multi-instance persistence are unverified. Zone ranking and reminders are later tasks.
+The SAM template defines IAM-protected preview and replay routes. Its lightweight Lambda adapter keeps state in process memory. Cloud deployment and durable multi-instance persistence are unverified. The dispatch view combines shelter data with the [shared exposure signal](zone-priorities.md) to rank zones. The replay clock drives in-app reminders and coordinator notifications.
 
 ## Local replay clock
 
@@ -51,3 +51,16 @@ Rewinding recomputes the result from eligible captures only. Before the first ca
 The first qualifying capture fixes `first_crossing`, `crossing_reason` and the original `action_window`. The target is the earliest forecast point meeting the audience rule, or the coldest point for a near miss. The demo reserves 120 minutes for farmers, 60 for shelters and 30 for volunteers before that target. If the buffer no longer fits, the target becomes the deadline. A target already reached gives no usable window. These buffers are illustrative.
 
 Use `timing_state` for the action button. Only OPEN is actionable, from start inclusive until end exclusive. WAITING means no crossing yet. CLEARED means the current score has fallen back to or below threshold. EXPIRED means the deadline has passed, even if `should_alert` remains true. This calculation sends no notifications and stores no state.
+
+## Bundle handoffs
+
+Use `PUT /v1/runs/{run_id}/dispatch` with a JSON object containing the action and bundle ID. A successful write returns the updated dispatch snapshot, including the run's dispatch events. The role controls in the local demo use fictional profiles.
+
+| Action | Actor | Other fields | Effect |
+| --- | --- | --- | --- |
+| donate | Coordinator | point_id, destination_zone_id, quantity | Adds 1–999 adult blankets and one available bundle with a new ID such as D1. |
+| reassign | Coordinator | revision, volunteer_id, destination_zone_id | Changes the owner or route before pickup and records both sides of the change. |
+| pickup | Assigned volunteer | revision | Moves a claimed bundle into transit. |
+| deliver | Assigned volunteer | revision | Credits the destination shelter once and closes the bundle. |
+
+Use the current bundle revision or zero if absent. Duplicate donations, stale revisions and out-of-order handoffs return 409. The original claim remains in history. The replay uses one shelter per zone and shows reassignment notices in the volunteer view. Switch roles within the same replay to inspect the shared state. Separate tabs do not receive push notifications. Reset creates a new run and restarting the local API clears in-memory data.

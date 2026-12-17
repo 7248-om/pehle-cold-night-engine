@@ -1,0 +1,69 @@
+import React, { useEffect, useRef, useState } from "react";
+
+export default function HindiAudio({ text, url }) {
+  const synth = window.speechSynthesis;
+  const active = useRef(null);
+  const [voice, setVoice] = useState(null);
+  const [playing, setPlaying] = useState(false);
+  const [played, setPlayed] = useState(false);
+  const [failure, setFailure] = useState(null);
+
+  useEffect(() => {
+    if (!synth) return;
+    const refresh = () => setVoice(synth.getVoices().find(
+      v => v.localService && /^hi([-_]IN)?$/i.test(v.lang)
+    ));
+    refresh();
+    synth.addEventListener("voiceschanged", refresh);
+    return () => {
+      synth.removeEventListener("voiceschanged", refresh);
+      if (active.current) {
+        active.current = null;
+        synth.cancel();
+      }
+    };
+  }, [synth]);
+
+  function toggle() {
+    if (active.current) {
+      active.current = null;
+      synth.cancel();
+      setPlaying(false);
+      return;
+    }
+    const clip = new SpeechSynthesisUtterance(text);
+    clip.voice = voice;
+    clip.lang = "hi-IN";
+    clip.rate = 0.9;
+    active.current = clip;
+    clip.onend = clip.onerror = event => {
+      if (active.current !== clip) return;
+      active.current = null;
+      setPlaying(false);
+      if (event.type === "error") setFailure("device");
+    };
+    setPlaying(true);
+    setPlayed(true);
+    try {
+      synth.speak(clip);
+    } catch {
+      active.current = null;
+      setPlaying(false);
+      setFailure("device");
+    }
+  }
+
+  if (url && !failure) {
+    return <audio controls preload="none" src={url} onError={() => setFailure("url")}
+      aria-label="हिंदी संदेश" style={{ width: "100%" }} />;
+  }
+  if (!voice || failure === "device") {
+    return <p role="status">हिंदी आवाज़ उपलब्ध नहीं है। ऊपर लिखा संदेश पढ़ें।</p>;
+  }
+  return (
+    <button type="button" onClick={toggle}
+      style={{ width: "100%", padding: "0.65rem", borderRadius: 8, border: "1px solid #94a3b8", marginBottom: "0.5rem" }}>
+      {playing ? "आवाज़ रोकें" : played ? "फिर से सुनें" : "हिंदी में सुनें · डिवाइस की आवाज़"}
+    </button>
+  );
+}

@@ -1,55 +1,150 @@
 {
-  "Comment": "Pehle alert escalation workflow: send -> wait N min -> re-nudge -> wait M min -> flag & notify coordinator",
+  "Comment": "In-app delivery for an existing farmer alert. Each conditional write checks confirmation atomically.",
   "StartAt": "SendInitialAlert",
   "States": {
     "SendInitialAlert": {
-      "Type": "Pass",
-      "Comment": "Replace with Lambda invoke to create alert with idempotency key and Polly audio key.",
-      "Next": "WaitForFirstConfirmation"
-    },
-    "WaitForFirstConfirmation": {
-      "Type": "Wait",
-      "SecondsPath": "$.wait_initial_seconds",
-      "Next": "CheckConfirmationAfterInitial"
-    },
-    "CheckConfirmationAfterInitial": {
-      "Type": "Choice",
-      "Choices": [
+      "Type": "Task",
+      "Resource": "arn:aws:states:::dynamodb:updateItem",
+      "Parameters": {
+        "TableName": "${TableName}",
+        "Key": {
+          "pk": {
+            "S.$": "States.Format('RUN#{}', $.run_id)"
+          },
+          "sk": {
+            "S.$": "States.Format('ALERT#{}', $.alert_id)"
+          }
+        },
+        "ConditionExpression": "#s = :before AND audience = :farmer AND attribute_not_exists(delivered_at)",
+        "UpdateExpression": "SET #s = :after, delivered_at = :at",
+        "ExpressionAttributeNames": {
+          "#s": "status"
+        },
+        "ExpressionAttributeValues": {
+          ":before": {
+            "S": "PENDING"
+          },
+          ":after": {
+            "S": "PENDING"
+          },
+          ":farmer": {
+            "S": "farmer"
+          },
+          ":at": {
+            "S.$": "$$.State.EnteredTime"
+          }
+        }
+      },
+      "ResultPath": null,
+      "Catch": [
         {
-          "Variable": "$.confirmed",
-          "BooleanEquals": true,
-          "Next": "ConfirmedEnd"
+          "ErrorEquals": [
+            "DynamoDB.ConditionalCheckFailedException"
+          ],
+          "Next": "AlreadyHandled"
         }
       ],
-      "Default": "SendReNudge"
+      "Next": "WaitBeforeRemindOnce"
     },
-    "SendReNudge": {
-      "Type": "Pass",
-      "Comment": "Replace with Lambda invoke to send voice/SMS re-nudge.",
-      "Next": "WaitForSecondConfirmation"
-    },
-    "WaitForSecondConfirmation": {
+    "WaitBeforeRemindOnce": {
       "Type": "Wait",
-      "SecondsPath": "$.wait_renudge_seconds",
-      "Next": "CheckConfirmationAfterReNudge"
+      "Seconds": 3600,
+      "Next": "RemindOnce"
     },
-    "CheckConfirmationAfterReNudge": {
-      "Type": "Choice",
-      "Choices": [
+    "RemindOnce": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::dynamodb:updateItem",
+      "Parameters": {
+        "TableName": "${TableName}",
+        "Key": {
+          "pk": {
+            "S.$": "States.Format('RUN#{}', $.run_id)"
+          },
+          "sk": {
+            "S.$": "States.Format('ALERT#{}', $.alert_id)"
+          }
+        },
+        "ConditionExpression": "#s = :before AND audience = :farmer AND attribute_not_exists(reminded_at)",
+        "UpdateExpression": "SET #s = :after, reminded_at = :at",
+        "ExpressionAttributeNames": {
+          "#s": "status"
+        },
+        "ExpressionAttributeValues": {
+          ":before": {
+            "S": "PENDING"
+          },
+          ":after": {
+            "S": "REMINDED"
+          },
+          ":farmer": {
+            "S": "farmer"
+          },
+          ":at": {
+            "S.$": "$$.State.EnteredTime"
+          }
+        }
+      },
+      "ResultPath": null,
+      "Catch": [
         {
-          "Variable": "$.confirmed",
-          "BooleanEquals": true,
-          "Next": "ConfirmedEnd"
+          "ErrorEquals": [
+            "DynamoDB.ConditionalCheckFailedException"
+          ],
+          "Next": "AlreadyHandled"
         }
       ],
-      "Default": "FlagAndNotifyCoordinator"
+      "Next": "WaitBeforeFlagAndNotifyCoordinator"
+    },
+    "WaitBeforeFlagAndNotifyCoordinator": {
+      "Type": "Wait",
+      "Seconds": 7200,
+      "Next": "FlagAndNotifyCoordinator"
     },
     "FlagAndNotifyCoordinator": {
-      "Type": "Pass",
-      "Comment": "Replace with Lambda invoke to flag farmer case on dashboard and notify village coordinator.",
+      "Type": "Task",
+      "Resource": "arn:aws:states:::dynamodb:updateItem",
+      "Parameters": {
+        "TableName": "${TableName}",
+        "Key": {
+          "pk": {
+            "S.$": "States.Format('RUN#{}', $.run_id)"
+          },
+          "sk": {
+            "S.$": "States.Format('ALERT#{}', $.alert_id)"
+          }
+        },
+        "ConditionExpression": "#s = :before AND audience = :farmer AND attribute_not_exists(notified_at)",
+        "UpdateExpression": "SET #s = :after, notified_at = :at",
+        "ExpressionAttributeNames": {
+          "#s": "status"
+        },
+        "ExpressionAttributeValues": {
+          ":before": {
+            "S": "REMINDED"
+          },
+          ":after": {
+            "S": "FLAGGED"
+          },
+          ":farmer": {
+            "S": "farmer"
+          },
+          ":at": {
+            "S.$": "$$.State.EnteredTime"
+          }
+        }
+      },
+      "ResultPath": null,
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "DynamoDB.ConditionalCheckFailedException"
+          ],
+          "Next": "AlreadyHandled"
+        }
+      ],
       "End": true
     },
-    "ConfirmedEnd": {
+    "AlreadyHandled": {
       "Type": "Succeed"
     }
   }

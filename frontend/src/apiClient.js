@@ -147,3 +147,9 @@ export function claimBundle(runId, bundleId, volunteerId) {
     }
   );
 }
+
+export function updateDispatch(runId, actorId, body) {
+  return request(`/v1/runs/${encodeURIComponent(runId)}/dispatch`, {
+    method: "PUT", role: actorId === "C1" ? "coordinator" : "volunteer", actorId, body,
+  });
+}

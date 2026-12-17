@@ -43,6 +43,37 @@ class DynamoTests(unittest.TestCase):
     def rows(self, kind):
         return self.table.query(**self.run.collection(kind))["Items"]
 
+    def test_workflow_writes_once_and_confirmation_wins_race(self):
+        states = json.loads((ROOT.parent / "infra/escalation_workflow.asl.json").read_text())["States"]
+        for alert in SEED["alerts"]:
+            self.table.put_item(Item=self.run.item("ALERT", alert))
+
+        def step(name, alert_id):
+            params = dict(states[name]["Parameters"])
+            params.update(TableName=self.table.name, Key={
+                "pk": {"S": self.run.pk}, "sk": {"S": "ALERT#" + alert_id}})
+            params["ExpressionAttributeValues"] = {**params["ExpressionAttributeValues"], ":at": {"S": NOW}}
+            self.client.update_item(**params)
+
+        rejected = self.client.exceptions.ConditionalCheckFailedException
+        for key in ("A07", "A08", "A09"):
+            step("SendInitialAlert", key)
+            with self.assertRaises(rejected):
+                step("SendInitialAlert", key)
+        self.commit(confirm(self.run, "A07", "F07", NOW))
+        with self.assertRaises(rejected):
+            step("RemindOnce", "A07")
+        for key in ("A08", "A09"):
+            step("RemindOnce", key)
+            with self.assertRaises(rejected):
+                step("RemindOnce", key)
+        self.commit(confirm(self.run, "A08", "F08", NOW))
+        with self.assertRaises(rejected):
+            step("FlagAndNotifyCoordinator", "A08")
+        step("FlagAndNotifyCoordinator", "A09")
+        with self.assertRaises(rejected):
+            step("FlagAndNotifyCoordinator", "A09")
+
     def test_forecast_query_filters_future_zone_and_run(self):
         for run in (Run("R2"), self.run):
             for zone in ("z1", "z2"):

@@ -1,69 +1,27 @@
-# Pehle (पहले): Cold-Night Decision Engine
+# Pehle · पहले
 
-[Implementation checklist](docs/project-tasks.md)
+**One cold night. Three decisions before dawn.** In a simulated Khandauli village, Sita needs time to review a frost advisory. A shelter has to prepare supplies. Two volunteers might reserve the same five blankets. Pehle shows when each decision becomes worthwhile and records who responded.
 
-> **Winter Hacks 2026 (WeMakeDevs x AWS)** — Bring-your-own-idea entry combining *Paala* (frost alerts) and *Thandi Raat Dispatch* (cold-wave pre-positioning).
+[Run locally](#quick-start) · [Decision rule](docs/cost-loss.md) · [Demo script](content/demo_script.md) · [Project checklist](docs/project-tasks.md) · [Competition review](docs/competition-review.md)
 
-**Status note:** This repository is initialized from the project proposal and build plan. See [crop evidence](docs/crop-evidence.md) for potato and wheat references. The mustard cutoff and all cost weights are demo placeholders. Frost replay and alert histories include simulated data.
+## What to try
 
----
+1. Start on the Market replay at 21:15 IST. One of three models reaches the demo crop boundary. This crosses Sita’s 20% review cutoff while shelter and volunteer thresholds remain unmet.
+2. Choose **Review crop advice**. Read or play the Hindi message and tap **Done**. In **Community Dashboard**, confirmations increase from six to seven. This records acknowledgment only.
+3. Return to **Cost-Loss Screen** and move to midnight. Open **Prepare supplies**. There are 27 missing blankets across shelters and 15 at collection points. The plan leaves 12 still needed.
+4. Move to 03:00 IST. Select **Race Isha and Kabir for B1** in dispatch. One reservation deducts five blankets. The other volunteer can accept B2.
 
-## 1. Pitch & Core Idea
+## Where AWS runs
 
-Cold nights are forecast hours ahead, but action starts after the damage. **Pehle** converts one cold-night forecast and uncertainty band into timed, audience-specific actions before dawn:
+The default replay uses the [AWS SDK for Python](https://github.com/boto/boto3) to read and write forecast snapshots and transact inventory changes. [Moto](https://github.com/getmoto/moto) emulates S3 and DynamoDB locally. The [AWS SAM template](infra/template.yaml) can be built locally. No AWS account is required for this path.
 
-1. **Smallholder farmers:** Crop-aware frost action windows with Hindi voice alerts (Amazon Polly) and "Done" confirmation loops.
-2. **Shelters & outreach workers:** Priority zone list and estimated blanket/bed needs.
-3. **Donation volunteers:** Ranked pre-positioning plan with atomic bundle claims (DynamoDB conditional writes) to prevent double-claiming.
+The people, alert history, January weather and delivery are simulated. The phone uses an installed Hindi voice when available. The separate Polly function, Step Functions workflow and hosted deployment have no live verification. The app uses scripted alert records alongside computed decisions. No messages are sent to real people.
 
-Because the cost of acting ($C$) and the loss if missed ($L$) differ by audience and crop stage, Pehle applies a transparent [cost-loss threshold](docs/cost-loss.md) ($p > C / L$) to trigger alerts at different times from the same forecast.
+[Crop evidence](docs/crop-evidence.md) explains the screening assumptions. Model agreement and illustrative costs support a demonstration. They cannot establish frost probabilities, savings or field effectiveness.
 
-## 2. Repository Structure
+## Quick start
 
-```text
-.
-├── backend/
-│   ├── pyproject.toml                  # Python package & test config
-│   ├── data/                           # Crop references, real forecast & synthetic frost scenario
-│   ├── src/pehle_engine/               # Rule-based risk & cost-loss decision engine
-│   ├── lambdas/                        # Lambda handler skeletons (ingest, score, confirm, claim)
-│   └── tests/                          # Unit tests for core decision logic
-├── infra/
-│   ├── dynamodb_schema.md              # Single-table keys, query map and transaction rules
-│   ├── escalation_workflow.asl.json    # AWS Step Functions nudge/re-nudge state machine
-│   └── template.yaml                   # AWS SAM infrastructure
-├── frontend/
-│   ├── package.json                    # Frontend workspace manifest
-│   └── src/                            # App views: farmer phone mock, dashboard, cost-loss, dispatch map
-├── content/
-│   ├── hindi_templates.md              # Hindi alert wording & Polly pronunciation checks
-│   ├── personas.md                     # Researched personas (not claimed as validated)
-│   └── demo_script.md                  # 3-minute demo flow & live-vs-simulated matrix
-└── docs/
-    ├── architecture.md                 # AWS service mapping & data flow
-    └── verification-checklist.md       # Pre-build verification checklist
-```
-
-See the [DynamoDB design and offline test instructions](infra/dynamodb_schema.md) for replay isolation, alert deduplication and inventory handling.
-
-## 3. Scope Discipline
-
-- **Build deep:** Farmer alert loop, community dashboard, cost-loss comparison screen (with visible replay scrubber).
-- **Build thin:** Shelter zone priority view, volunteer dispatch map, and conditional-write claim flow.
-- **Mention only (Roadmap):** Live shelter bed SMS updates, IVR ("press 1") via Amazon Connect, WhatsApp delivery, outcome-learned thresholds.
-
-## 4. Team Roles
-
-1. **Risk model & data:** Forecast ingestion, radiative frost rules, uncertainty band, cited crop table.
-2. **AWS pipeline:** EventBridge (or replay clock), Lambda, DynamoDB, Step Functions, S3, Polly.
-3. **Frontend:** Phone mock, community dashboard, cost-loss screen, dispatch map, replay scrubber.
-4. **Content & narrative:** Hindi templates, Polly audio checks, persona notes, 3-minute demo video.
-
-## 5. Quick Start (Local)
-
-### Run the merged demo on your Mac
-
-Use two terminals from the repository root. Python 3.11+, make and Node 20+ are required. No AWS account is needed.
+Use two terminals from the repository root. Python 3.11+ and Node 20+ are required. No AWS account is needed.
 
 **Terminal 1** starts the Moto-backed API on port 8765.
 
@@ -84,6 +42,16 @@ npm run dev
 Open [the app](http://localhost:5173). Confirm Sita’s alert, check the dashboard for 7/10, and try claiming B1 as both volunteers. Rewind to an earlier forecast for a read-only preview. Reset starts a new simulated run. Each computer has independent in-memory data.
 
 For a lightweight Python-only API, start `python3 backend/lambdas/local_server.py` instead and run `VITE_API_MODE=lite npm run dev` from frontend. This switches Vite to port 8000 and uses mock identity headers and an in-memory dictionary. The default mode exercises DynamoDB transactions and S3 through Moto. Both modes use fictional identities and should stay on loopback.
+
+### Reproduce the AWS SDK walkthrough
+
+From the repository root with the backend dependencies installed, run the following. This uses a fresh isolated replay and leaves the browser session untouched.
+
+```sh
+backend/.venv/bin/python backend/showcase.py
+```
+
+An isolated comparison starts with an empty alert store. The December forecast produces zero triggers. Processing the synthetic January forecast twice creates one farmer alert. The separate community replay checks all three first crossings, the confirmation change, the B1 conflict and remaining inventory. It counts SDK operations during execution. The two claim attempts here are sequential. The separate integration tests exercise competing reads.
 
 ### Backend tests
 

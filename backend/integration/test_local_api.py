@@ -1,16 +1,19 @@
 """Exercise the HTTP parser and Moto-backed routes without opening a network port."""
 
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier, Lock
 import io
 import json
 import sys
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from local_demo import LocalAPI, LocalHandler, Run, offline_stack
+from local_api import Problem
 
 EXAMPLES = json.loads((ROOT.parent / "docs/api-examples.json").read_text())
 ORIGIN = "http://localhost:5173"
@@ -65,13 +68,106 @@ class LocalApiTests(unittest.TestCase):
         dashboard = self.example("dashboard", "C1")
         for key, value in EXAMPLES["dashboard"]["response"].items():
             self.assertEqual(dashboard[key], value)
-        self.assertEqual(self.example("alert", "F07")["status"], "CONFIRMED")
+        refreshed = self.example("alert", "F07")
+        self.assertEqual({k: refreshed[k] for k in confirmed}, confirmed)
         self.send("POST", "/runs/R1/clock?as_of=2026-01-14T16:00Z", 200, "C1")
         self.assertEqual(self.example("confirm", "F07"), confirmed)
         self.assertEqual(len(list(self.server.demo.rows(Run("R1"), "AUDIT"))), 1)
 
+    def test_reminder_boundary_and_follow_up(self):
+        def tick(at):
+            self.send("POST", "/runs/R1/clock?as_of=2026-01-14T" + at + "Z", 200, "C1")
+
+        def alerts():
+            return {a["alert_id"]: a for a in self.server.demo.rows(Run("R1"), "ALERT")}
+
+        self.example("confirm", "F07")
+        tick("16:29:59")
+        self.assertEqual(alerts()["A08"]["status"], "PENDING")
+        tick("16:30")
+        self.assertNotIn("reminded_at", alerts()["A07"])
+        self.assertEqual(alerts()["A08"]["status"], "REMINDED")
+        self.send("PUT", "/v1/runs/R1/alerts/A08/confirmation", 200, "F08", {"farmer_id": "F08"})
+        tick("17:00")
+        self.send("PUT", "/v1/runs/R1/alerts/A09/confirmation", 200, "F09", {"farmer_id": "F09"})
+        tick("18:30")
+        rows = alerts()
+        for key in ("A07", "A08", "A09"):
+            self.assertEqual(rows[key]["status"], "CONFIRMED")
+            self.assertNotIn("notified_at", rows[key])
+        self.assertEqual(rows["A10"]["reminded_at"], "2026-01-14T22:00:00+05:30")
+        self.assertEqual(rows["A10"]["notified_at"], "2026-01-15T00:00:00+05:30")
+        self.assertEqual([r["status"] for r in self.example("dashboard", "C1")["follow_up"]], ["FLAGGED"])
+        tick("18:30")
+        tick("16:30")
+        self.assertEqual(rows, alerts())
+
+    def test_competing_claims_both_read_available_before_commit(self):
+        api = self.server.api
+        run = Run("R1")
+        now = self.server.demo.metadata(run)["as_of"]
+        gate = Barrier(2, timeout=5)
+        # Moto is in-process. Serialize only its transaction execution after
+        # both callers read the missing claim, forcing a stale conditional write.
+        commit_lock = Lock()
+        client = self.server.demo.client
+        original = client.transact_write_items
+
+        def synchronized(**kwargs):
+            gate.wait()
+            with commit_lock:
+                return original(**kwargs)
+
+        def attempt(actor):
+            try:
+                return api.claim_bundle(run, actor, "B1", now)
+            except Problem as exc:
+                self.assertEqual(exc.status, 409)
+                return exc.body["error"]
+
+        with patch.object(client, "transact_write_items", synchronized):
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                responses = list(pool.map(attempt, ["V1", "V2"]))
+        winner, = [r for r in responses if r.get("status") == "claimed"]
+        conflict, = [r for r in responses if r.get("code") == "ALREADY_CLAIMED"]
+        self.assertEqual(conflict["alternative_bundle_id"], "B2")
+        self.assertEqual(api.claim_bundle(run, winner["volunteer_id"], "B1", now), winner)
+        self.assertEqual(self.example("dispatch", "C1")["stock"][0]["quantity"], 5)
+        for kind in ("CLAIM", "AUDIT"):
+            self.assertEqual(len(list(self.server.demo.rows(run, kind))), 1)
+
+    def test_donation_reassignment_and_delivery(self):
+        def update(actor, expected, **fields):
+            return self.send("PUT", "/v1/runs/R1/dispatch", expected, actor, fields)
+
+        donate = dict(action="donate", bundle_id="D1", point_id="P1",
+                      destination_zone_id="agra-khandauli-01", quantity=3)
+        update("V1", 403, **donate)
+        self.assertEqual(update("C1", 200, **donate)["stock"][0]["quantity"], 13)
+        update("C1", 409, **donate)
+        self.send("PUT", "/v1/runs/R1/bundles/D1/claim", 200, "V1", {"volunteer_id": "V1"})
+        move = dict(action="reassign", bundle_id="D1", revision=1, volunteer_id="V2",
+                    destination_zone_id="agra-khandauli-02")
+        update("C1", 200, **move)
+        update("C1", 409, **move)
+        update("V1", 403, action="pickup", bundle_id="D1", revision=2)
+        update("V2", 409, action="deliver", bundle_id="D1", revision=2)
+        pickup = update("V2", 200, action="pickup", bundle_id="D1", revision=2)
+        self.assertEqual(pickup["shelters"][1]["blankets_available"], 4)
+        update("C1", 409, **move)
+        result = update("V2", 200, action="deliver", bundle_id="D1", revision=3)
+        update("V2", 409, action="deliver", bundle_id="D1", revision=3)
+        self.assertEqual(result["shelters"][1]["blankets_available"], 7)
+        self.assertEqual(result["stock"][0]["quantity"], 10)
+        self.assertEqual(result["bundles"][-1]["status"], "delivered")
+        self.assertCountEqual([e["event"] for e in result["events"]],
+                              ["donated", "claimed", "reassigned", "picked_up", "delivered"])
+        for actor in ("V1", "V2", "C1"):
+            self.assertEqual(self.example("dispatch", actor), result)
+
     def test_claim_retry_and_reroute(self):
         before = self.example("dispatch", "V1")
+        self.assertEqual(before["zones"][0]["vulnerability_score"], 0.85)
         self.assertEqual(before["bundles"], [{**b, "item_type": "blanket"} for b in EXAMPLES["dispatch"]["response"]["bundles"]])
         winner = self.example("claim", "V1")
         self.assertEqual(self.example("claim", "V1"), winner)

@@ -168,7 +168,13 @@ Resources:
                     aws:RequestedRegion: !Ref AWS::Region
               - Effect: Allow
                 Action: s3:PutObject
-                Resource: !Sub '${PehleArtifactsBucket.Arn}/audio/demo/hindi-test.mp3'
+                Resource: !Sub '${PehleArtifactsBucket.Arn}/audio/demo/*.mp3'
+              - Effect: Allow
+                Action: s3:ListBucket
+                Resource: !GetAtt PehleArtifactsBucket.Arn
+                Condition:
+                  StringLike:
+                    s3:prefix: 'audio/demo/*.mp3'
 
   PehleApi:
     Type: AWS::Serverless::HttpApi
@@ -214,6 +220,9 @@ Resources:
         GetDispatch:
           Type: HttpApi
           Properties: {ApiId: !Ref PehleApi, Path: '/v1/runs/{run_id}/dispatch', Method: GET}
+        UpdateDispatch:
+          Type: HttpApi
+          Properties: {ApiId: !Ref PehleApi, Path: '/v1/runs/{run_id}/dispatch', Method: PUT}
         ClaimBundle:
           Type: HttpApi
           Properties: {ApiId: !Ref PehleApi, Path: '/v1/runs/{run_id}/bundles/{bundle_id}/claim', Method: PUT}
@@ -250,6 +259,22 @@ Resources:
     Properties:
       Handler: lambdas.evaluate_night.handler
       Role: !GetAtt ComputeRole.Arn
+
+  AlertEscalation:
+    Type: AWS::Serverless::StateMachine
+    Properties:
+      Type: STANDARD
+      DefinitionUri: escalation_workflow.asl.json
+      DefinitionSubstitutions:
+        TableName: !Ref PehleStateTable
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: dynamodb:UpdateItem
+              Resource: !GetAtt PehleStateTable.Arn
+              Condition:
+                ForAllValues:StringLike:
+                  dynamodb:LeadingKeys: ['RUN#*']
 
   ConfirmAlertFunction:
     Type: AWS::Serverless::Function

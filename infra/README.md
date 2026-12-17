@@ -39,13 +39,13 @@ The [Makefile](../backend/Makefile) copies runtime modules and data into the Lam
 | NightWorkflowArn | Manual input `{"zone_id":"agra-khandauli-01"}`. Calls ingestion and passes its complete result into evaluation. A missing forecast fails the execution. Inspect the output for age and fallback warnings. |
 | ForecastMode | Defaults to `snapshot` using the packaged December fixture. `live` opts into Open-Meteo. This setting is independent of the January preview. |
 | EnableNightlyCheck | The [Scheduler event](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/sam-property-statemachine-statemachineschedulev2.html) runs at 21:00 Asia/Kolkata only when this parameter is `true` **and** ForecastMode is `live`. Keep disabled for the demo. |
-| VoiceFunction | Private manual test only. Calls Polly in the stack region and overwrites a fixed private MP3. It can consume credits. No scheduled or HTTP trigger. |
+| VoiceFunction | Private manual test only. Calls Polly in the stack region and caches approved Hindi scripts as private MP3s. It can consume credits. No scheduled or HTTP trigger. |
 | ConfirmAlertFunction and ClaimBundleFunction | Private in-memory handlers with no triggers. The [transaction design](dynamodb_schema.md) is ready for Tasks 21 and 26. |
 
 ## Permissions and operations
 
 - Preview and evaluation have log access only. Ingestion has forecast object read/write access under `runs/*/forecasts/*` for later persistence. The current handler still uses packaged data and the process cache.
-- The shared record role limits [transaction operations](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/transaction-apis-iam.html) to the stack table and RUN partitions. Role and ownership checks for each request belong in Task 17. Voice can synthesize speech in-region and write one object. S3 blocks public access and denies insecure transport.
+- The shared record role limits [transaction operations](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/transaction-apis-iam.html) to the stack table and RUN partitions. Role and ownership checks for each request belong in Task 17. Voice can synthesize speech in-region and list and write MP3s under `audio/demo/`. S3 blocks public access and denies insecure transport.
 - The generated workflow role invokes only ingestion and evaluation. Scheduler starts the workflow. The existing [escalation outline](escalation_workflow.asl.json) contains placeholder steps and stays outside the stack until Task 22.
 - Function logs share a seven-day log group. CloudWatch alarms track Lambda errors, workflow failures and HTTP 5xx responses in five-minute windows. Inspect alarms in CloudWatch. No external recipient, alarm action or billing alert is configured.
 - Cloud deployment requires account verification, a cost review and deployment permissions. Generated bucket and table names are exposed through outputs. Before teardown, remove only this stack’s demo objects from its bucket. Deleting the stack removes its demo table.
@@ -97,3 +97,11 @@ The clock accepts offset-aware timestamps from 21:00 IST on 14 January through 0
 - Advancing across captures commits new DECISION versions and the clock revision together. Midnight brings the count to 16, and 03:00 brings it to 24. Skipping a step still processes all eligible captures. Between updates the clock can expire windows without creating new versions.
 - Retrying the same step reuses stored scores. Earlier timestamps are read-only previews. They leave the cursor and alert records unchanged. The ten community alerts remain scripted and separate from these decision records.
 - State lasts until the server stops. Reset creates a new independent replay.
+
+## Alert escalation
+
+The local replay starts with one seeded alert per farmer at 21:00 IST. Advance to 22:00 for a single in-app reminder, then midnight for a coordinator notice. Jumping directly to midnight records both scheduled times. Rewinding only previews earlier forecasts. Done clears outstanding follow-up, including after a flag.
+
+The manual Standard workflow accepts `{"run_id":"R1","alert_id":"A07"}` for an existing pending farmer alert in the stack table. It records delivery, waits one hour, records a reminder and waits two more hours before flagging. Conditional writes stop further delivery if confirmation commits first. If a reminder commits first, Done still blocks the flag. The waits finish before the next conditional write checks for confirmation.
+
+The local clock simulates these transitions without running AWS. The cloud workflow has no automatic trigger. It requires seeded DynamoDB records and a confirmation writer using the same table. The in-memory Lambda API does not share that storage. No SMS, calls or external notifications are sent.

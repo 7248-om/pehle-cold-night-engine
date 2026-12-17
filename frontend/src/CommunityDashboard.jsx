@@ -1,0 +1,69 @@
+import React from "react";
+import "./community.css";
+
+const stages = {
+  FLAGGED: { rank: 0, hint: "Check in directly" },
+  REMINDED: { rank: 1, hint: "Awaiting reply after reminder" },
+  PENDING: { rank: 2, hint: "Awaiting first reply" },
+};
+const outcomes = { false_alarm: "False alarm", correct_alert: "Correct alert" };
+const day = new Intl.DateTimeFormat("en-IN", {
+  day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata",
+});
+
+export default function CommunityDashboard({ data }) {
+  const { confirmed, total, follow_up: queue, history } = data;
+  const flagged = queue.filter(row => row.status === "FLAGGED");
+  const sorted = [...queue].sort((a, b) => stages[a.status].rank - stages[b.status].rank);
+  return (
+    <div className="community">
+      <section className="community-summary" aria-label="Confirmation progress">
+        <div className="community-line">
+          <div><strong>{confirmed} / {total}</strong> farmers confirmed</div>
+          <span>{queue.length} awaiting confirmation</span>
+        </div>
+        <progress aria-label="Farmers confirmed" max={total || 1} value={confirmed} />
+        <div className="community-line">
+          <span>{queue.filter(r => r.status === "PENDING").length} pending</span>
+          <span>{queue.filter(r => r.status === "REMINDED").length} reminded</span>
+          <span>{flagged.length} flagged</span>
+        </div>
+      </section>
+      {flagged.length > 0 && (
+        <p role="alert"><strong>Coordinator follow-up needed</strong> · No reply after the reminder from {flagged.map(r => r.name).join(", ")}.</p>
+      )}
+      <div className="community-columns">
+        <section>
+          <h3>Follow-up queue</h3>
+          {sorted.length === 0 && <p>All farmers have confirmed.</p>}
+          <ul>
+            {sorted.map(row => (
+              <li className="community-line" key={row.alert_id}>
+                <div>
+                  <strong>{row.name}</strong> · {row.farmer_id}
+                  <small>{row.zone} · {row.alert_id}</small>
+                </div>
+                <div>
+                  <span className="stage" data-stage={row.status}>{row.status}</span>
+                  <small>{stages[row.status].hint}</small>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+        <section>
+          <h3>Simulated alert history</h3>
+          <p>Fictional outcomes for the demo. A farmer’s reply only confirms they reviewed the advice.</p>
+          <ul>
+            {history.map((row, index) => (
+              <li className="community-line" key={row.night + index}>
+                <time dateTime={row.night}>{day.format(new Date(row.night))}</time>
+                <strong>{outcomes[row.outcome] || row.outcome}</strong>
+              </li>
+            ))}
+          </ul>
+        </section>
+      </div>
+    </div>
+  );
+}

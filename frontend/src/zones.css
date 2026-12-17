@@ -1,0 +1,26 @@
+.zones { color: #183347; font-size: .91rem; }
+.zones h3 { font-size: 1.2rem; margin: 0; }
+.zones ol { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: .8rem; padding: 0; list-style: none; }
+.zones li { padding: 1rem; border: 1px solid #d9e3e7; border-top: 4px solid var(--ink); border-radius: 12px; }
+.zones [data-risk=High] { --ink: #a12530; --wash: #ffe4e6; }
+.zones [data-risk=Moderate] { --ink: #854d0e; --wash: #fef3c7; }
+.zones [data-risk=Low] { --ink: #116456; --wash: #d1fae5; }
+.zone-head { display: flex; flex-wrap: wrap; gap: .35rem; justify-content: space-between; align-items: center; line-height: 1.75; }
+.zones li .zone-head:first-child span { font-size: .8rem; font-weight: 700; background: var(--wash); color: var(--ink); padding: .1rem .6rem; border-radius: 20px; }
+.zones li p { color: #475569; font-size: .85rem; }
+.zones summary { cursor: pointer; color: #115e59; font-weight: 600; }
+.blanket-plan { padding: 1rem; border-radius: 14px; background: #f0fdfa; color: #134e4a; font-size: .92rem; }
+.blanket-plan h3, .blanket-plan ul { margin: 0; padding: 0; }
+.blanket-plan p:last-child { margin-bottom: 0; }
+.blanket-plan li { padding: .5rem 0; border-bottom: 1px solid #99d9ce; }
+.plan-points { display: flex; flex-wrap: wrap; gap: .6rem; margin-bottom: .5rem; }
+.plan-points > div { flex: 1 1 13rem; padding: .75rem; background: white; border-radius: 10px; }
+.fulfill { background: #f1f5f9; padding: 1rem; border-radius: 14px; font-size: .92rem; }
+.fulfill h3 { margin: 0 0 .8rem; }
+.fulfill form { display: flex; align-items: end; flex-wrap: wrap; gap: .7rem; }
+.fulfill label { display: grid; gap: .25rem; }
+.fulfill :is(button,input,select) { padding: .65rem; border-radius: 8px; border: 1px solid #94a3b8; font-size: .9rem; }
+.fulfill button { background: #134e4a; color: white; cursor: pointer; }
+.fulfill details { margin-top: 1rem; line-height: 1.7; }
+.fulfill summary { cursor: pointer; font-weight: 600; }
+.fulfill [role=status] { padding: .65rem; background: #fef3c7; color: #78350f; }

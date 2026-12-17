@@ -22,7 +22,7 @@
   "alert": {
     "method": "GET", "path": "/v1/runs/R1/alerts/A07",
     "status": 200,
-    "response": {"alert_id":"A07","farmer_id":"F07","status":"PENDING","send_time":"2026-01-14T21:00:00+05:30","language":"hi-IN","text":"सुबह ३ बजे से पहले स्थानीय कृषि विभाग की सलाह देखें।","action_by":"2026-01-15T03:00:00+05:30","audio_url":null,"simulated":true}
+    "response": {"alert_id":"A07","farmer_id":"F07","status":"PENDING","send_time":"2026-01-14T21:00:00+05:30","language":"hi-IN","text":"यह एक अभ्यास है। पाले से आलू की हरी पत्तियों को नुकसान हो सकता है। सुबह तीन बजे से पहले स्थानीय कृषि विभाग की सलाह देखें। काम पूरा होने पर ही हो गया दबाएँ।","action_by":"2026-01-15T03:00:00+05:30","audio_url":null,"simulated":true}
   },
   "confirm": {
     "method": "PUT", "path": "/v1/runs/R1/alerts/A07/confirmation",

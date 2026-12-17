@@ -7,7 +7,7 @@ Reviewed 17 December 2026. Public requirements are checked below. Account checks
 - [x] [Official rules, schedule and judging](https://www.wemakedevs.org/aws/winter) cover 17 Dec at 08:00 IST through midnight at the end of Sunday 20 Dec 2026. Aim to submit by 22:00 IST on Sunday for a buffer.
 - [ ] Check in and verify student enrollment on AWS Builder Center. Teams can have 1–4 students. Verification can follow submission.
 - [ ] Submit repository, write-up and recorded video **under three minutes**. Target 2:50. No live presentation. Show who benefits, AWS usage, usability and working features. These and the recording itself are the five judging areas.
-- [ ] Demonstrate meaningful AWS usage for prize eligibility. Local AWS open-source tools qualify. If building locally, run a real replay through [AWS SAM CLI](https://github.com/aws/aws-sam-cli) with Docker and show the result. A template alone doesn't demonstrate execution.
+- [ ] Demonstrate meaningful AWS usage for prize eligibility. Local AWS open-source tools qualify. Record the [Boto3 walkthrough](../backend/showcase.py) and identify Moto as the local emulator. A SAM build can also be shown. Docker is optional.
 
 ## Data and delivery
 

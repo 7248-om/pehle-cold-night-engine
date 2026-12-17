@@ -1,5 +1,7 @@
 """Tests for API routes, validation, role enforcement, CORS, and contact sanitization (Task 17)."""
 
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 import json
 import sys
 import unittest
@@ -84,6 +86,11 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(status_c2, 200)
         self.assertEqual(conf1["confirmed_at"], conf2["confirmed_at"])
 
+        _, _, refreshed = _req(
+            self.app, "GET", f"/v1/runs/{run_id}/alerts/A07", role="farmer", actor_id="F07",
+        )
+        self.assertEqual(refreshed["confirmed_at"], conf1["confirmed_at"])
+
         # 4. Dashboard reflects 7/10 confirmed
         status_dash, _, dash = _req(self.app, "GET", f"/v1/runs/{run_id}/dashboard", role="coordinator", actor_id="C1")
         self.assertEqual(status_dash, 200)
@@ -117,6 +124,55 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(status_cl2, 409)
         self.assertEqual(cl2["error"]["code"], "ALREADY_CLAIMED")
         self.assertEqual(cl2["error"]["alternative_bundle_id"], "B2")
+
+    def test_two_volunteers_race_and_retry(self):
+        store = self.app.store
+        meta, _ = store.create_or_get_run("C1", "community.demo", "race")
+        rid = meta["run_id"]
+        gate = Barrier(2, timeout=5)
+
+        def attempt(actor):
+            gate.wait()
+            return _req(self.app, "PUT", f"/v1/runs/{rid}/bundles/B1/claim",
+                        role="volunteer", actor_id=actor, body={"volunteer_id": actor})
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = sorted(pool.map(attempt, ["V1", "V2"]), key=lambda result: result[0])
+        self.assertEqual([r[0] for r in results], [200, 409])
+        self.assertEqual(results[1][2]["error"]["alternative_bundle_id"], "B2")
+        winner = results[0][2]["volunteer_id"]
+        loser = "V2" if winner == "V1" else "V1"
+        receipt, created = store.claim_bundle(rid, "B1", winner, meta["as_of"])
+        self.assertFalse(created)
+        self.assertEqual(receipt, results[0][2])
+        self.assertEqual(store.get_dispatch(rid)["stock"][0]["quantity"], 5)
+        self.assertEqual(len(store._collection(Run(rid), "CLAIM")), 1)
+        self.assertEqual(len(store._collection(Run(rid), "AUDIT")), 1)
+        store.claim_bundle(rid, "B2", loser, meta["as_of"])
+        self.assertEqual(store.get_dispatch(rid)["stock"][1]["quantity"], 0)
+
+    def test_dispatch_lifecycle(self):
+        store = self.app.store
+        meta, _ = store.create_or_get_run("C1", "community.demo", "dispatch")
+        rid = meta["run_id"]
+        store.claim_bundle(rid, "B1", "V1", meta["as_of"])
+
+        def change(actor, status, action, revision, **fields):
+            result, _, payload = _req(self.app, "PUT", f"/v1/runs/{rid}/dispatch",
+                actor_id=actor, role="coordinator" if actor == "C1" else "volunteer",
+                body=dict(action=action, revision=revision, bundle_id="B1", **fields))
+            self.assertEqual(result, status, payload)
+            return payload
+
+        change("C1", 200, "reassign", 0, volunteer_id="V2", destination_zone_id="agra-khandauli-02")
+        change("V1", 403, "pickup", 1)
+        change("V2", 200, "pickup", 1)
+        change("V2", 409, "pickup", 1)
+        result = change("V2", 200, "deliver", 2)
+        change("V2", 409, "deliver", 2)
+        self.assertEqual(result["stock"][0]["quantity"], 5)
+        self.assertEqual(result["shelters"][1]["blankets_available"], 9)
+        self.assertEqual(len(result["events"]), 4)
 
     def test_validation_and_role_denials(self):
         _, _, run = _req(

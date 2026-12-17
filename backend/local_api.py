@@ -8,8 +8,10 @@ from uuid import uuid4
 
 from botocore.exceptions import ClientError
 
+from pehle_engine.fulfillment import conditional_put, history, transition, StaleDispatch
 from pehle_engine.presentation import decision_view
 from pehle_engine.storage import Run, request_key, token
+from pehle_engine.hindi import demo_alert
 from pehle_engine.timing import timestamp
 from pehle_engine.transactions import claim, confirm, transact_items
 from replay import advance, native
@@ -109,13 +111,14 @@ class LocalAPI:
 
     def dispatch(self, run, meta):
         fields = {
-            "bundles": ("BUNDLE", "bundle_id", "point_id", "destination_zone_id", "quantity", "status", "item_type", "volunteer_id"),
+            "bundles": ("BUNDLE", "bundle_id", "point_id", "destination_zone_id", "quantity", "status", "item_type", "volunteer_id", "revision"),
             "stock": ("STOCK", "point_id", "item_type", "size", "quantity"),
             "points": ("POINT", "point_id", "name", "zone_id"),
-            "zones": ("ZONE", "zone_id", "name", "lat", "lon", "people_needing_shelter"),
+            "zones": ("ZONE", "zone_id", "name", "lat", "lon", "people_needing_shelter", "vulnerability_score"),
             "shelters": ("SHELTER", "shelter_id", "zone_id", "beds_total", "beds_occupied", "blankets_available"),
         }
         return {"as_of": meta["as_of"], "state": "SCRIPTED", "simulated": True,
+                "events": history(self.demo.rows(run, "AUDIT")),
                 **{k: [pick(row, *cols) for row in self.demo.rows(run, kind)]
                    for k, (kind, *cols) in fields.items()}}
 
@@ -142,6 +145,8 @@ class LocalAPI:
         bundle = self.get(run.key("BUNDLE", bundle_id=bundle_id))
         if not bundle:
             missing()
+        if bundle.get("reassigned") or bundle["status"] not in ("available", "claimed"):
+            raise Problem(409, "STATE_CHANGED", "Bundle already assigned or delivered.")
         row = self.write_once(run.key("CLAIM", bundle_id=bundle_id), claim(run, bundle, actor, now))
         if row["volunteer_id"] != actor:
             alternative = None
@@ -191,6 +196,24 @@ class LocalAPI:
         if action == "dashboard" and method == "GET":
             require(coordinator)
             return 200, self.dashboard(run, meta)
+        if action == "dispatch" and method == "PUT":
+            try:
+                changes = transition(run, self.get, self.demo.rows(run, "SHELTER"),
+                                     role.lower(), actor, body or {}, meta["as_of"])
+                plan = [{"ConditionCheck": {"Key": run.meta, "ConditionExpression": "#s = :ready",
+                         "ExpressionAttributeNames": {"#s": "state"},
+                         "ExpressionAttributeValues": {":ready": "READY"}}}]
+                plan.extend(conditional_put(*change) for change in changes)
+                self.demo.client.transact_write_items(TransactItems=transact_items(self.demo.table.name, plan))
+            except PermissionError as exc:
+                raise Problem(403, "FORBIDDEN", str(exc)) from exc
+            except StaleDispatch as exc:
+                raise Problem(409, "STATE_CHANGED", str(exc)) from exc
+            except ClientError as exc:
+                if exc.response["Error"]["Code"] != "TransactionCanceledException":
+                    raise
+                raise Problem(409, "STATE_CHANGED", "Refresh dispatch.") from exc
+            return 200, native(self.dispatch(run, meta))
         if action == "dispatch" and method == "GET":
             require(coordinator or role == "VOLUNTEER")
             return 200, native(self.dispatch(run, meta))
@@ -203,10 +226,13 @@ class LocalAPI:
             require(row["farmer_id"] == actor)
             if method == "GET" and not alert[2]:
                 farmer = self.get(run.key("FARMER", farmer_id=actor))
-                return 200, {"farmer_name": farmer["name"], **pick(farmer, "crop", "stage"),
+                receipt = {}
+                if row.get("confirmed_at"):
+                    receipt["confirmed_at"] = timestamp(row["confirmed_at"]).isoformat()
+                return 200, {**receipt, "farmer_name": farmer["name"], **pick(farmer, "crop", "stage"),
                              **pick(row, "alert_id", "farmer_id", "status", "send_time"),
                              "language": "hi-IN", "simulated": True, "audio_url": None,
-                             "text": "सुबह ३ बजे से पहले स्थानीय कृषि विभाग की सलाह देखें।",
+                             "text": demo_alert(farmer.get("crop"), farmer.get("stage")),
                              "action_by": (timestamp(row["send_time"]) + timedelta(hours=6)).isoformat()}
             if method == "PUT" and alert[2]:
                 validate(body, "farmer_id")

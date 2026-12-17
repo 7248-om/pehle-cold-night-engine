@@ -1,8 +1,15 @@
+import NightOverview from "./NightOverview.jsx";
+import Fulfillment from "./Fulfillment.jsx";
+import BlanketPlan from "./BlanketPlan.jsx";
+import ZoneRanking from "./ZoneRanking.jsx";
+import CommunityDashboard from "./CommunityDashboard.jsx";
+import FarmerPhone from "./FarmerPhone.jsx";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 
 import catalogue from "../../backend/data/crops.json";
 import ForecastBandChart from "./ForecastBandChart.jsx";
 import {
+  updateDispatch,
   claimBundle,
   confirmAlert,
   fetchAlert,
@@ -13,16 +20,17 @@ import {
 } from "./apiClient.js";
 
 const TABS = [
-  { id: "cost-loss", label: "Cost-Loss Screen (Core)" },
-  { id: "farmer", label: "Farmer Phone Mock (Deep)" },
-  { id: "dashboard", label: "Community Dashboard (Deep)" },
-  { id: "dispatch", label: "Shelter & Volunteer Dispatch (Thin)" },
+  { id: "cost-loss", label: "Cost-Loss Screen" },
+  { id: "farmer", label: "Farmer Phone" },
+  { id: "dashboard", label: "Community Dashboard" },
+  { id: "dispatch", label: "Shelter & Volunteer Dispatch" },
 ];
 
 const REPLAY_TICKS = [
   { iso: "2026-01-14T20:59:00+05:30", short: "20:59 (Pre-forecast)" },
   { iso: "2026-01-14T21:00:00+05:30", short: "21:00 IST" },
   { iso: "2026-01-14T21:15:00+05:30", short: "21:15 IST (Start)" },
+  { iso: "2026-01-14T22:00:00+05:30", short: "22:00 IST (Reminder)" },
   { iso: "2026-01-15T00:00:00+05:30", short: "00:00 IST (Model D)" },
   { iso: "2026-01-15T03:00:00+05:30", short: "03:00 IST (Revise)" },
   { iso: "2026-01-15T05:00:00+05:30", short: "05:00 IST (End)" },
@@ -58,6 +66,18 @@ function formatIst(iso) {
   })} IST`;
 }
 
+const replayKey = "pehle.demo.request";
+
+function resumeRequest() {
+  try {
+    const saved = sessionStorage.getItem(replayKey);
+    if (saved) return saved;
+  } catch {
+    // Storage can be disabled in private browsing.
+  }
+  return `start-${Date.now()}`;
+}
+
 export default function App() {
   const [activeTab, setActiveTab] = useState("cost-loss");
   const [tickIndex, setTickIndex] = useState(2); // 21:15 IST default
@@ -73,10 +93,12 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [actionBusy, setActionBusy] = useState(false);
   const [error, setError] = useState(null);
+  const [reroute, setReroute] = useState(null);
   const [actionNote, setActionNote] = useState("");
 
   const generation = useRef(0);
-  const initialRequest = useRef(`start-${Date.now()}`);
+  const [initialRequest] = useState(resumeRequest);
+  const confirming = useRef(false);
   const currentTick = REPLAY_TICKS[tickIndex];
 
   const loadRunState = useCallback(async (runId, asOfIso, selectedFarmer) => {
@@ -126,8 +148,20 @@ export default function App() {
       setActionNote("");
       try {
         const meta = await startRun(reqId);
-        setTickIndex(2);
-        setFarmerId("F07");
+        let selected = "F07";
+        try {
+          if (sessionStorage.getItem(replayKey) === reqId) {
+            const saved = sessionStorage.getItem("pehle.demo.farmer");
+            if (FARMER_PROFILES.some(profile => profile.farmerId === saved)) selected = saved;
+          }
+          sessionStorage.setItem(replayKey, reqId);
+          sessionStorage.setItem("pehle.demo.farmer", selected);
+        } catch {
+          // Continue with an in-memory replay when storage is unavailable.
+        }
+        const cursor = REPLAY_TICKS.findIndex(t => Date.parse(t.iso) >= Date.parse(meta.as_of));
+        setTickIndex(cursor < 0 ? REPLAY_TICKS.length - 1 : Math.max(2, cursor));
+        setFarmerId(selected);
         setVolunteerId("V1");
         setRunMeta(meta);
       } catch (err) {
@@ -144,17 +178,19 @@ export default function App() {
   );
 
   useEffect(() => {
-    initDemoRun(initialRequest.current);
-  }, [initDemoRun]);
+    initDemoRun(initialRequest);
+  }, [initDemoRun, initialRequest]);
 
   useEffect(() => {
     if (!runMeta?.run_id) return;
+    setReroute(null);
     setActionNote("");
     loadRunState(runMeta.run_id, currentTick.iso, farmerId);
   }, [runMeta?.run_id, currentTick.iso, farmerId, loadRunState]);
 
   const handleConfirmDone = async () => {
-    if (!runMeta?.run_id || !alertData) return;
+    if (!runMeta?.run_id || !alertData || alertData.status === "CONFIRMED" || confirming.current) return;
+    confirming.current = true;
     setActionBusy(true);
     setActionNote("");
     try {
@@ -164,28 +200,59 @@ export default function App() {
     } catch (err) {
       setError({ status: err.status, code: err.code, message: err.message, retryable: err.retryable });
     } finally {
+      confirming.current = false;
       setActionBusy(false);
     }
   };
 
-  const handleClaimBundle = async (bundleId) => {
-    if (!runMeta?.run_id) return;
+  const handleDispatch = async body => {
+    if (actionBusy || !runMeta?.run_id) return;
     setActionBusy(true);
     setActionNote("");
+    setReroute(null);
+    setError(null);
     try {
-      const res = await claimBundle(runMeta.run_id, bundleId, volunteerId);
-      setActionNote(`Claimed ${res.bundle_id} as ${res.volunteer_id} at ${formatIst(res.claimed_at)}.`);
-      await loadRunState(runMeta.run_id, currentTick.iso, farmerId);
+      const next = await updateDispatch(runMeta.run_id, volunteerId, body);
+      setDispatchData(next);
+      const labels = { donate: "Donation recorded", reassign: "Reassigned", pickup: "Picked up", deliver: "Delivered" };
+      setActionNote(labels[body.action] + " · " + body.bundle_id);
     } catch (err) {
-      if (err.code === "ALREADY_CLAIMED") {
-        setActionNote(
-          err.alternativeBundleId
-            ? `409 Conflict: ${bundleId} already claimed. Rerouted suggestion: ${err.alternativeBundleId}.`
-            : `409 Conflict: ${bundleId} already claimed and no fallback bundles remain.`
-        );
-      } else {
-        setError({ status: err.status, code: err.code, message: err.message, retryable: err.retryable });
+      if (err.status === 409) await loadRunState(runMeta.run_id, currentTick.iso, farmerId);
+      setError(err);
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleClaimBundle = async (bundleId, race = false) => {
+    if (!runMeta?.run_id || actionBusy) return;
+    setActionBusy(true);
+    setActionNote("");
+    setReroute(null);
+    const actors = race ? ["V1", "V2"] : [volunteerId];
+    try {
+      const results = await Promise.allSettled(
+        actors.map(actor => claimBundle(runMeta.run_id, bundleId, actor))
+      );
+      const notes = [];
+      let failure;
+      for (const [i, result] of results.entries()) {
+        if (result.status === "fulfilled") {
+          const res = result.value;
+          notes.unshift(`Claimed ${res.bundle_id} as ${res.volunteer_id} at ${formatIst(res.claimed_at)}.`);
+        } else if (result.reason.code === "ALREADY_CLAIMED") {
+          const next = result.reason.alternativeBundleId;
+          setVolunteerId(actors[i]);
+          setReroute(next);
+          notes.push(`409 Conflict: ${actors[i]} missed ${bundleId}. ` +
+            (next ? `Rerouted suggestion: ${next}.` : "No stocked bundles remain."));
+        } else {
+          failure = result.reason;
+        }
       }
+      await loadRunState(runMeta.run_id, currentTick.iso, farmerId);
+      setActionNote(notes.join(" "));
+      if (failure) setError(failure);
     } finally {
       setActionBusy(false);
     }
@@ -195,9 +262,9 @@ export default function App() {
     <main style={{ fontFamily: "system-ui, sans-serif", maxWidth: 980, margin: "1.5rem auto", padding: "0 1rem", color: "#0f172a" }}>
       <header style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "1rem", flexWrap: "wrap", marginBottom: "1rem" }}>
         <div>
-          <h1 style={{ margin: 0 }}>Pehle (पहले): Cold-Night Decision Engine</h1>
+          <h1 style={{ margin: 0 }}>Pehle · पहले</h1>
           <p style={{ margin: "0.35rem 0 0", color: "#475569", fontSize: "0.92rem" }}>
-            Replay Mode · Simulated forecast &amp; community run ({runMeta?.run_id || "connecting..."})
+            One cold night in Khandauli · Simulated forecast and community
           </p>
         </div>
         <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
@@ -211,7 +278,7 @@ export default function App() {
               color: "#1e40af",
             }}
           >
-            REPLAY MODE · SCHEDULE DISABLED
+            LOCAL REPLAY
           </span>
           <button
             onClick={() => initDemoRun(`reset-${Date.now()}`)}
@@ -261,6 +328,7 @@ export default function App() {
             max={REPLAY_TICKS.length - 1}
             step={1}
             disabled={actionBusy}
+            aria-valuetext={formatIst(currentTick.iso)}
             value={tickIndex}
             onChange={(e) => setTickIndex(Number(e.target.value))}
             style={{ flex: 1, minWidth: 220 }}
@@ -327,11 +395,16 @@ export default function App() {
         </div>
       )}
 
+      {activeTab === "cost-loss" && decisionsData && (
+        <NightOverview forecast={decisionsData} onSelect={setActiveTab} busy={actionBusy} />
+      )}
+
       {/* Navigation Tabs */}
       <nav style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", marginBottom: "1rem" }}>
         {TABS.map((tab) => (
           <button
             key={tab.id}
+            aria-pressed={activeTab === tab.id}
             onClick={() => setActiveTab(tab.id)}
             style={{
               padding: "0.5rem 0.9rem",
@@ -356,7 +429,14 @@ export default function App() {
               <h2 style={{ margin: 0 }}>Shared Forecast &amp; Cost-Loss Thresholds</h2>
               <label style={{ fontSize: "0.9rem" }}>
                 Farmer / Crop:{" "}
-                <select value={farmerId} onChange={(e) => setFarmerId(e.target.value)} style={{ padding: "0.3rem 0.5rem" }}>
+                <select value={farmerId} onChange={(e) => {
+                  setFarmerId(e.target.value);
+                  try {
+                    sessionStorage.setItem("pehle.demo.farmer", e.target.value);
+                  } catch {
+                    // Selection still works for the current page.
+                  }
+                }} style={{ padding: "0.3rem 0.5rem" }}>
                   {FARMER_PROFILES.map((p) => (
                     <option key={p.farmerId} value={p.farmerId}>
                       {p.label}
@@ -377,7 +457,7 @@ export default function App() {
                     )}
                   </div>
                   <div style={{ padding: "0.75rem", background: "#f8fafc", borderRadius: 8 }}>
-                    <div style={{ fontSize: "0.78rem", color: "#64748b" }}>Crop Event Likelihood (p)</div>
+                    <div style={{ fontSize: "0.78rem", color: "#64748b" }}>Crop screening score (p)</div>
                     <strong style={{ fontSize: "1.25rem" }}>{decisionsData.p_event.toFixed(2)}</strong>
                     <div style={{ fontSize: "0.78rem", color: "#64748b" }}>Zone air p: {decisionsData.zone_p_event.toFixed(2)}</div>
                   </div>
@@ -390,10 +470,14 @@ export default function App() {
                   </div>
                 </div>
 
+                <p style={{ color: "#475569", fontSize: ".9rem" }}>
+                  These scores describe model agreement in a simulation. They are not calibrated frost probabilities.
+                  The phone and dashboard use scripted alerts to demonstrate follow-up.
+                </p>
                 <ForecastBandChart data={decisionsData} />
 
                 <h3 style={{ marginBottom: "0.5rem" }}>Audience Thresholds &amp; Decision Timing (p &gt; C/L)</h3>
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(250px, 1fr))", gap: "0.85rem" }}>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 250px), 1fr))", gap: "0.85rem" }}>
                   {decisionsData.decisions.map((d) => {
                     const pill = STATE_STYLES[d.timing_state] || STATE_STYLES.UNTIMED;
                     return (
@@ -428,7 +512,8 @@ export default function App() {
                           </p>
                         )}
                         <p style={{ margin: "0.45rem 0 0", fontSize: "0.82rem", color: "#475569" }}>
-                          {d.sensitivity_note || d.crossing_reason || d.reason}
+                          {d.crossing_reason || d.reason}
+                          {d.sensitivity_note && <span style={{ display: "block" }}>{d.sensitivity_note}</span>}
                         </p>
                       </article>
                     );
@@ -458,40 +543,10 @@ export default function App() {
 
         {activeTab === "farmer" && (
           <div>
-            <h2>Farmer Phone Mock · Alert {alertData?.alert_id || "—"}</h2>
             {alertData ? (
-              <div style={{ maxWidth: 360, border: "6px solid #0f172a", borderRadius: 28, padding: "1.25rem", background: "#ffffff" }} lang="hi">
-                <div style={{ fontSize: "0.78rem", color: "#64748b", fontWeight: 600 }}>
-                  PEHLE · {alertData.farmer_name} ({alertData.farmer_id}) · {alertData.crop}
-                </div>
-                <h3 style={{ margin: "0.5rem 0" }}>आलू की फसल पर पाले की आशंका</h3>
-                <div style={{ background: "#fef3c7", color: "#78350f", padding: "0.75rem", borderRadius: 10, margin: "0.75rem 0" }}>
-                  <strong>Action by {formatIst(alertData.action_by)}</strong>
-                  <p style={{ margin: "0.35rem 0 0" }}>{alertData.text}</p>
-                </div>
-                <button disabled style={{ width: "100%", padding: "0.6rem", borderRadius: 8, border: "1px solid #cbd5e1", marginBottom: "0.5rem" }}>
-                  {alertData.audio_url ? "Play Hindi Audio" : "ऑडियो उपलब्ध नहीं है (Text fallback active)"}
-                </button>
-                <button
-                  onClick={handleConfirmDone}
-                  disabled={loading || actionBusy || alertData.status === "CONFIRMED"}
-                  style={{
-                    width: "100%",
-                    padding: "0.7rem",
-                    borderRadius: 8,
-                    border: "none",
-                    background: alertData.status === "CONFIRMED" ? "#94a3b8" : "#146454",
-                    color: "#ffffff",
-                    fontWeight: 700,
-                    cursor: alertData.status === "CONFIRMED" ? "default" : "pointer",
-                  }}
-                >
-                  {alertData.status === "CONFIRMED" ? "पुष्टि दर्ज हो गई (CONFIRMED)" : "सलाह देख ली · हो गया (Done)"}
-                </button>
-                <p style={{ fontSize: "0.82rem", color: "#475569", marginTop: "0.6rem" }}>
-                  Status: <strong>{alertData.status}</strong>
-                </p>
-              </div>
+              <FarmerPhone key={alertData.alert_id} alert={alertData} forecast={decisionsData}
+                communityTotal={dashboardData?.total} communityConfirmed={dashboardData?.confirmed}
+                busy={loading || actionBusy} onDone={handleConfirmDone} />
             ) : (
               <p>{loading ? "Loading…" : "Unavailable for this replay time."}</p>
             )}
@@ -502,42 +557,7 @@ export default function App() {
           <div>
             <h2>Community Coordinator Dashboard</h2>
             {dashboardData ? (
-              <>
-                <p>
-                  <strong>{dashboardData.confirmed} / {dashboardData.total}</strong> farmers confirmed ·{" "}
-                  <strong>{dashboardData.follow_up.length}</strong> pending follow-up
-                </p>
-                <progress max={dashboardData.total} value={dashboardData.confirmed} style={{ width: "100%", height: 18 }} />
-                <h3 style={{ marginTop: "1rem" }}>Follow-up Queue</h3>
-                <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left" }}>
-                  <thead>
-                    <tr style={{ borderBottom: "1px solid #cbd5e1" }}>
-                      <th style={{ padding: "0.5rem 0.25rem" }}>Farmer</th>
-                      <th>Zone</th>
-                      <th>Alert</th>
-                      <th>Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {dashboardData.follow_up.map((row) => (
-                      <tr key={row.alert_id} style={{ borderBottom: "1px solid #e2e8f0" }}>
-                        <td style={{ padding: "0.5rem 0.25rem" }}>{row.name} ({row.farmer_id})</td>
-                        <td>{row.zone}</td>
-                        <td>{row.alert_id}</td>
-                        <td>{row.status}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                <h3 style={{ marginTop: "1rem" }}>Simulated Alert History</h3>
-                <ul>
-                  {dashboardData.history.map((h) => (
-                    <li key={h.night}>
-                      {h.night}: <strong>{h.outcome}</strong> {h.simulated ? "(simulated)" : ""}
-                    </li>
-                  ))}
-                </ul>
-              </>
+              <CommunityDashboard data={dashboardData} />
             ) : (
               <p>{loading ? "Loading…" : "Unavailable for this replay time."}</p>
             )}
@@ -549,15 +569,27 @@ export default function App() {
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.5rem" }}>
               <h2 style={{ margin: 0 }}>Shelter &amp; Volunteer Dispatch ({dispatchData?.state || "SCRIPTED"})</h2>
               <label style={{ fontSize: "0.9rem" }}>
-                Acting as Volunteer:{" "}
-                <select value={volunteerId} onChange={(e) => setVolunteerId(e.target.value)} style={{ padding: "0.3rem 0.5rem" }}>
+                Dispatch role:{" "}
+                <select value={volunteerId} disabled={actionBusy} onChange={(e) => { setVolunteerId(e.target.value); setReroute(null); }} style={{ padding: "0.3rem 0.5rem" }}>
                   <option value="V1">Isha (V1)</option>
                   <option value="V2">Kabir (V2)</option>
+                  <option value="C1">Coordinator (C1)</option>
                 </select>
               </label>
             </div>
             {dispatchData ? (
               <div style={{ display: "grid", gap: "0.75rem", marginTop: "1rem" }}>
+                <ZoneRanking dispatch={dispatchData} forecast={decisionsData} />
+                <BlanketPlan dispatch={dispatchData} forecast={decisionsData} />
+                <Fulfillment key={volunteerId} actor={volunteerId} data={dispatchData} busy={actionBusy} submit={handleDispatch} />
+                <h3 style={{ marginBottom: 0 }}>Bundle register</h3>
+                <small>Practice claims are available throughout the replay. Claiming reserves stock without marking it delivered.</small>
+                {volunteerId !== "C1" && dispatchData.bundles.some(b => b.bundle_id === "B1" && b.status === "available") && (
+                  <button disabled={actionBusy || loading} onClick={() => handleClaimBundle("B1", true)}
+                    style={{ padding: "0.8rem", borderRadius: 10, background: "#134e4a", color: "white", border: 0 }}>
+                    Race Isha and Kabir for B1
+                  </button>
+                )}
                 {dispatchData.bundles.map((b) => (
                   <div
                     key={b.bundle_id}
@@ -573,11 +605,13 @@ export default function App() {
                     }}
                   >
                     <div>
+                      {reroute === b.bundle_id && <div style={{ color: "#115e59", fontWeight: 700 }}>Suggested for {volunteerId}</div>}
                       <strong>{b.bundle_id}</strong> · {b.quantity} {b.item_type}s · Point {b.point_id} → {b.destination_zone_id}
                       <div style={{ fontSize: "0.82rem", color: "#475569" }}>
                         Status: <strong>{b.status}</strong>{b.volunteer_id ? ` by ${b.volunteer_id}` : ""}
                       </div>
                     </div>
+                    {volunteerId !== "C1" && (b.status === "available" || (b.status === "claimed" && !b.revision)) &&
                     <button
                       onClick={() => handleClaimBundle(b.bundle_id)}
                       disabled={loading || actionBusy}
@@ -591,8 +625,8 @@ export default function App() {
                         fontWeight: 600,
                       }}
                     >
-                      {b.status === "claimed" ? `Test Claim Conflict (${volunteerId})` : `Claim as ${volunteerId}`}
-                    </button>
+                      {b.status === "claimed" ? `Test Claim Conflict (${volunteerId})` : reroute === b.bundle_id ? `Accept ${b.bundle_id} as ${volunteerId}` : `Claim as ${volunteerId}`}
+                    </button>}
                   </div>
                 ))}
               </div>

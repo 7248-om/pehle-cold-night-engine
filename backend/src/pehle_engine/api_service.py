@@ -13,6 +13,7 @@ from typing import Any
 from lambdas import preview as preview_lambda
 from lambdas import run_cycle
 from pehle_engine.run_store import ConflictError, NotFoundError, RunStore, strip_contact_details
+from pehle_engine.hindi import demo_alert
 from pehle_engine.timing import timestamp
 from pehle_engine.presentation import decision_view
 
@@ -284,9 +285,10 @@ class PehleApiApp:
                 "crop": farmer.get("crop"),
                 "stage": farmer.get("stage"),
                 "status": alert["status"],
+                **({"confirmed_at": alert["confirmed_at"]} if alert.get("confirmed_at") else {}),
                 "send_time": alert["send_time"],
                 "language": farmer.get("language", "hi-IN"),
-                "text": alert.get("text") or "सुबह ३ बजे से पहले स्थानीय कृषि विभाग की सलाह देखें।",
+                "text": alert.get("text") or demo_alert(farmer.get("crop"), farmer.get("stage")),
                 "action_by": alert.get("action_by") or "2026-01-15T03:00:00+05:30",
                 "audio_url": alert.get("audio_url"),
                 "simulated": meta["simulated"],
@@ -321,6 +323,9 @@ class PehleApiApp:
             return _ok(200, self.store.get_dashboard(run_id, as_of=as_of), headers=headers)
 
         if match := DISPATCH_ROUTE.match(path):
+            if method == "PUT":
+                result = self.store.update_dispatch(match.group(1), caller.role, caller.actor_id, body)
+                return _ok(200, result, headers=headers)
             if method != "GET":
                 return _error(405, "METHOD_NOT_ALLOWED", "Method not allowed.", headers=headers)
             if caller.role not in ("volunteer", "coordinator"):
@@ -343,7 +348,7 @@ class PehleApiApp:
             if caller.actor_id != volunteer_id:
                 raise PermissionError("Caller identity does not match volunteer_id.")
             meta = self.store.get_run_meta(run_id)
-            server_time = _advance_clock(meta["as_of"], minutes=2)
+            server_time = meta["as_of"]
             res, _ = self.store.claim_bundle(run_id, bundle_id, volunteer_id, server_time)
             return _ok(200, res, headers=headers)
 

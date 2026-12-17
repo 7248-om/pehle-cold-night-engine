@@ -4,6 +4,7 @@ import json
 from decimal import Decimal
 
 from lambdas import evaluate_night, ingest_forecast
+from pehle_engine.escalation import updates
 from pehle_engine.forecast import night_hours
 from pehle_engine.timing import timestamp, timed_decisions
 from pehle_engine.transactions import transact_items
@@ -76,6 +77,8 @@ def advance(demo, run, as_of, farmer_id="F07"):
             result = timed_decisions(history, now)
 
     if not preview and (pending or now > cursor):
+        for alert in demo.rows(run, "ALERT"):
+            pending.extend(updates(alert, now))
         # Commit every newly crossed capture and the cursor together, or neither.
         pending.append({"Update": {
             "Key": run.meta,

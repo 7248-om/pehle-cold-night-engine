@@ -4,13 +4,15 @@
 
 Based on the Pehle project PDF and repository scaffold. Work down the numbered tasks. Check each box after verifying its result. The farmer loop, community dashboard and cost-loss comparison take priority over dispatch polish.
 
+[Competition risk review](competition-review.md) · [Recorded demo plan](../content/demo_script.md)
+
 ## Already in the repository
 
 - [x] Create the Python package, initial risk and cost-loss functions, unit test file and four Lambda entry points.
 - [x] Scaffold the React tabs and replay slider.
 - [x] Draft the [architecture](architecture.md), schema, workflow, SAM template, personas, Hindi copy and demo script.
 
-These checks cover file contents only. Deployment, test results and placeholder values remain unverified.
+The local replay and automated tests run offline. Cloud deployment and field validation remain open.
 
 ## 1. Establish a reproducible night
 
@@ -55,19 +57,21 @@ Run the full suite from `backend/` with `python3 -m unittest discover -s tests -
 ## 4. Close the farmer loop
 
 - [ ] **19** Review [Hindi templates](../content/hindi_templates.md) for plain language, crop, stage, timing and advisory wording. Generate Polly audio, cache it in S3 and listen for correct numbers, temperatures and times.
-- [ ] **20** Build the mobile alert with Hindi text, play/replay, action window, reasons, sensitivity note and Done. Keep text usable if audio fails.
-- [ ] **21** Persist Done with farmer ID, alert ID and timestamp. Make repeated taps safe and refresh the phone and dashboard from stored state.
-- [ ] **22** Finish the [escalation workflow](../infra/escalation_workflow.asl.json). Send once, wait, remind once, wait, flag and notify the coordinator. Stop on confirmation. Test confirmation during either wait and at the reminder boundary.
-- [ ] **23** Show confirmed count, pending list, follow-up status, anonymized neighbour prompt and labelled simulated history including false alarms. Keep unconfirmed actions pending or flagged.
+  - [x] Show crop and stage in Hindi, support local device speech and readable text, and test private Polly cache logic offline.
+  - [ ] Verify real Polly synthesis, S3 reuse and Hindi pronunciation. The local demo runs without AWS.
+- [x] **20** Build the mobile alert with Hindi text, play/replay, action window, reasons, sensitivity note and Done. Keep text usable if audio fails.
+- [x] **21** Persist Done with farmer ID, alert ID and timestamp. Make repeated taps safe and refresh the phone and dashboard from stored state.
+- [x] **22** Finish the [escalation workflow](../infra/escalation_workflow.asl.json). Send once, wait, remind once, wait, flag and notify the coordinator. Stop on confirmation. Test confirmation during either wait and at the reminder boundary.
+- [x] **23** Show confirmed count, pending list, follow-up status, anonymized neighbour prompt and labelled simulated history including false alarms. Keep unconfirmed actions pending or flagged.
 
 **Checkpoint** — Confirm one case and leave another unanswered. Only the second receives a reminder and coordinator flag.
 
 ## 5. Add shelter and volunteer dispatch
 
-- [ ] **24** Document a zone scoring rule using exposure, vulnerability and capacity. Display ranked zones, risk colours with text labels and estimated blanket and bed shortfalls.
-- [ ] **25** Generate a pre-positioning plan on threshold crossing. Map collection points, stock, destinations, quantities and unmet demand. Test insufficient stock.
-- [ ] **26** Implement an atomic DynamoDB claim and inventory update. Race two volunteers for one bundle. Verify one winner, one stock deduction and a useful reroute for the other volunteer.
-- [ ] **27** Track donation, assignment, pickup and delivery. Allow coordinator reassignment when demand changes, notify the affected volunteer in the demo and preserve the audit trail.
+- [x] **24** Document a [zone scoring rule](zone-priorities.md) using exposure, vulnerability and capacity. Display ranked zones, risk colours with text labels and estimated blanket and bed shortfalls.
+- [x] **25** Generate a [pre-positioning plan](zone-priorities.md#blanket-distribution-plan) on threshold crossing. Map collection points, stock, destinations, quantities and unmet demand. Test insufficient stock.
+- [x] **26** Implement an atomic DynamoDB claim and inventory update. Race two volunteers for one bundle. Verify one winner, one stock deduction and a useful reroute for the other volunteer.
+- [x] **27** Track [donation, assignment, pickup and delivery](api.md#bundle-handoffs). Allow coordinator reassignment when demand changes, notify the affected volunteer in the demo and preserve the audit trail.
 
 **Checkpoint** — Both volunteer screens and the coordinator view agree after a conflict, reassignment and delivery.
 
