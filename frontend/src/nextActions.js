@@ -14,13 +14,25 @@ export function nextActions({ dashboard, dispatch, forecast }) {
     list.push(row.name ?? row.farmer_id);
     byZone.set(row.zone, list);
   }
+  const confirmedByZone = new Map();
+  for (const ev of (dashboard?.alert_events ?? []).filter(e => e.status === "CONFIRMED" && e.zone)) {
+    const list = confirmedByZone.get(ev.zone) ?? [];
+    list.push(ev.name ?? ev.farmer_id);
+    confirmedByZone.set(ev.zone, list);
+  }
   [...byZone.entries()]
     .sort(([a], [b]) => vulnerability(b) - vulnerability(a) || String(a).localeCompare(String(b)))
-    .forEach(([zone, names]) => actions.push({
-      kind: "visit",
-      title: `Check in with ${names.join(", ")} in ${zone ?? "an unknown zone"}`,
-      reason: `No reply after the reminder · zone vulnerability ${Math.round(vulnerability(zone) * 100)}%`,
-    }));
+    .forEach(([zone, names]) => {
+      const helpers = confirmedByZone.get(zone);
+      actions.push({
+        kind: "visit",
+        title: `Check in with ${names.join(", ")} in ${zone ?? "an unknown zone"}`,
+        reason: `No reply after the reminder · zone vulnerability ${Math.round(vulnerability(zone) * 100)}%`,
+        ...(helpers?.length ? {
+          suggestion: `Suggestion: a confirmed farmer in ${zone} (${helpers.join(", ")}) could check on ${names.join(", ")}.`,
+        } : {}),
+      });
+    });
 
   const reminded = queue.filter(r => r.status === "REMINDED");
   if (reminded.length) {
