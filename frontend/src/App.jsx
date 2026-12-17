@@ -1,3 +1,4 @@
+import CropEvidence from "./CropEvidence.jsx";
 import NightOverview from "./NightOverview.jsx";
 import Fulfillment from "./Fulfillment.jsx";
 import BlanketPlan from "./BlanketPlan.jsx";
@@ -488,6 +489,8 @@ export default function App() {
                     "The phone and dashboard receive alerts only when a farmer’s rule triggers."}
                 </p>
                 <ForecastBandChart data={decisionsData} />
+                <CropEvidence key={farmerId + currentTick.iso} data={decisionsData}
+                  rule={catalogue.crops.find(r => r.crop === decisionsData.crop && r.stage === decisionsData.stage)} />
 
                 <h3 style={{ marginBottom: "0.5rem" }}>Audience Thresholds &amp; Decision Timing (p &gt; C/L)</h3>
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 250px), 1fr))", gap: "0.85rem" }}>
