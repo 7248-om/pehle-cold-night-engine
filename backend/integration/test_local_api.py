@@ -238,3 +238,19 @@ class LocalApiTests(unittest.TestCase):
         self.example("alert", "F07")
         self.send("POST", "/runs/R1/reset", 200, "C1")
         self.example("confirm", "F07", 409)
+
+    def test_forecast_dashboard_lists_unalerted_wheat_farmers(self):
+        created = self.send("POST", "/v1/runs", 201, "C1",
+                            {"scenario": "community.forecast", "request_id": "wheat-why"})
+        run_id = created["run_id"]
+        self.tokens["C1"] = self.send("POST", "/local/session", 200,
+                                      body={"actor": "C1", "run_id": run_id})["token"]
+        dash_2115 = self.send("GET", f"/v1/runs/{run_id}/dashboard", 200, "C1")
+        self.assertEqual([r["farmer_id"] for r in dash_2115["not_alerted"]], ["F03", "F09"])
+        for row in dash_2115["not_alerted"]:
+            self.assertEqual((row["crop"], row["boundary_c"], row["models_met"], row["model_count"]),
+                             ("wheat", -1.1, 0, 3))
+            self.assertIn("in this replay", row["reason"])
+        self.send("POST", f"/runs/{run_id}/clock?as_of=2026-01-14T18:30:00Z", 200, "C1")
+        dash_0000 = self.send("GET", f"/v1/runs/{run_id}/dashboard", 200, "C1")
+        self.assertEqual([r["model_count"] for r in dash_0000["not_alerted"]], [4, 4])
