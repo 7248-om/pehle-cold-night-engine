@@ -1,5 +1,5 @@
 import React from "react";
-import { dawnReport } from "./dawnReport.js";
+import { dawnReport, nightLog } from "./dawnReport.js";
 
 const clock = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit" });
 const at = iso => (iso ? clock.format(new Date(iso)) + " IST" : "Did not cross");
@@ -19,6 +19,20 @@ export default function DawnReport({ forecast, dashboard, dispatch }) {
   const report = dawnReport({ forecast, dashboard, dispatch });
   if (!report) return null;
   const { alerts, blankets, bundles } = report;
+
+  function downloadLog() {
+    const log = nightLog({ forecast, dashboard, dispatch });
+    if (!log) return;
+    const blob = new Blob([JSON.stringify(log, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `pehle-simulated-night-log${log.run_id ? `-${log.run_id}` : ""}.json`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 0);
+  }
   return (
     <section className="dawn" aria-labelledby="dawn-title">
       <h3 id="dawn-title">Night report · 05:00 IST</h3>
@@ -62,7 +76,10 @@ export default function DawnReport({ forecast, dashboard, dispatch }) {
       <ul className="dawn-pilot">
         {PILOT.map(item => <li key={item}>{item}</li>)}
       </ul>
-      <button type="button" className="dawn-print" onClick={() => window.print()}>Print night report</button>
+      <div className="dawn-actions">
+        <button type="button" className="dawn-print" onClick={() => window.print()}>Print night report</button>
+        <button type="button" className="dawn-print" onClick={downloadLog}>Download night log (JSON)</button>
+      </div>
     </section>
   );
 }
