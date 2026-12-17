@@ -71,10 +71,14 @@ def evaluate_cost_loss(p_event: float, config: AudienceConfig) -> CostLossDecisi
         raise ValueError("p_event must be between 0 and 1")
     cutoff = threshold_ratio(config.cost_weight, config.loss_weight)
     should_alert = p_event > cutoff
-    comparison = ">" if should_alert else "<="
+    shown_p, shown_cutoff = f"{p_event:.1%}", f"{cutoff:.1%}"
+    if shown_p == shown_cutoff and p_event != cutoff:
+        # Keep the strict comparison visible when one decimal place would hide it.
+        shown_p, shown_cutoff = f"{p_event:.4%}", f"{cutoff:.4%}"
+    comparison = "is above" if should_alert else "is not above"
     return CostLossDecision(
         audience=config.audience, label=config.label, p_event=p_event,
         cost_weight=config.cost_weight, loss_weight=config.loss_weight,
         threshold=cutoff, should_alert=should_alert,
-        reason=f"Heuristic p={p_event} {comparison} C/L={cutoff}",
+        reason=f"Heuristic score {shown_p} {comparison} the {shown_cutoff} cutoff (C/L).",
     )
