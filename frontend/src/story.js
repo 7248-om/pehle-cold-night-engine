@@ -56,6 +56,6 @@ export const STORY = [
     tab: "cost-loss",
     farmerId: "F07",
     role: "V1",
-    caption: "By 05:00 every window has closed. People, weather and outcomes in this replay are simulated.",
+    caption: "By 05:00 every window has closed. The night report lists who acted when, who still needs a visit and how many blankets are still short. People, weather and outcomes in this replay are simulated.",
   },
 ];
