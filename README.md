@@ -2,7 +2,7 @@
 
 **One cold night. Three decisions before dawn.** In a simulated Khandauli village, Sita needs time to review a frost advisory. A shelter has to prepare supplies. Two volunteers might reserve the same five blankets. Pehle shows when each decision becomes worthwhile and records who responded.
 
-[Run locally](#quick-start) · [Decision rule](docs/cost-loss.md) · [Demo script](content/demo_script.md) · [Project checklist](docs/project-tasks.md) · [Competition review](docs/competition-review.md)
+[Run locally](#quick-start) · [Decision rule](docs/cost-loss.md) · [Adapt to your village](docs/adapt.md) · [Demo script](content/demo_script.md) · [Project checklist](docs/project-tasks.md) · [Competition review](docs/competition-review.md)
 
 ## What to try
 
@@ -18,10 +18,10 @@ The **Cost-Loss Screen** also compares Pehle with one cold-night alarm for every
 
 Other views:
 
-- **सरल / Simple** on the farmer phone shows an icon card with the audio first and one large Done button. The icons have not been tested with farmers.
-- **Community Dashboard** starts with ranked next actions for the coordinator, each with its reason.
+- **सरल / Simple** and **बड़ा / 125%** on the farmer phone toggle an icon-first card and 125% text scale; the full view also includes a collapsed **SMS template preview** showing UCS-2 segment counts and a DLT note (no SMS is sent). The icons have not been tested with farmers.
+- **Community Dashboard** starts with ranked next actions for the coordinator (including same-zone confirmed neighbour check-in suggestions when available) and lists screened unalerted wheat farmers in **Why not alerted?**.
 - Links such as `http://localhost:5173/?at=03:00&tab=dispatch` open a given time and tab. Earlier times in an existing run open as read-only previews.
-- The night report has a **Print night report** button. The [baseline screenshots](docs/evidence/README.md) are a fallback for recording.
+- The night report has **Print night report** and **Download night log (JSON)** buttons (the exported JSON is marked `"simulated"`). The [baseline screenshots](docs/evidence/README.md) are a fallback for recording.
 
 ## Where AWS runs
 
