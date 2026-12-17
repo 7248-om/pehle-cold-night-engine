@@ -102,7 +102,8 @@
 }
 .dawn h4 { margin: 1rem 0 .2rem; font-size: .95rem; }
 .dawn-pilot { margin: 0; padding-left: 1.2rem; line-height: 1.5; font-size: .9rem; }
-.dawn-print { margin-top: .9rem; min-height: 44px; padding: .4rem .9rem; border-radius: 8px; border: 1px solid #c2410c; background: #fff; color: #9a3412; font-weight: 700; cursor: pointer; }
+.dawn-actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: .9rem; }
+.dawn-print { min-height: 44px; padding: .4rem .9rem; border-radius: 8px; border: 1px solid #c2410c; background: #fff; color: #9a3412; font-weight: 700; cursor: pointer; }
 
 /* Printing the night report prints only the report: everything that neither holds it nor sits inside it is removed. */
 @media print {
@@ -110,7 +111,7 @@
   body:has(.dawn) :has(.dawn) { margin: 0 !important; padding: 0 !important; border: 0 !important; background: none !important; box-shadow: none !important; max-width: none !important; }
   .dawn { margin: 0; border: 0; background: #fff; }
   .dawn dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .dawn-print { display: none !important; }
+  .dawn-actions, .dawn-print { display: none !important; }
 }
 .farmer-phone { font-size: 1rem; overflow-wrap: anywhere; }
 .farmer-phone[data-large=true] { font-size: 1.25rem; }
