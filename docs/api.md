@@ -52,6 +52,8 @@ The first qualifying capture fixes `first_crossing`, `crossing_reason` and the o
 
 Use `timing_state` for the action button. Only OPEN is actionable, from start inclusive until end exclusive. WAITING means no crossing yet. CLEARED means the current score has fallen back to or below threshold. EXPIRED means the deadline has passed, even if `should_alert` remains true. This calculation sends no notifications and stores no state.
 
+Timed responses also include `single_rule` for an illustrative comparison: `{"first_trigger": "<ISO time or null>", "boundary_c": 1.5}`. It marks the first capture in which any model's 2 m air temperature reaches the zone boundary, as if one cold alarm went to every audience at once. Pehle never acts on it. In the January replay it fires at 21:00, while Pehle's farmer, shelter and volunteer crossings are 21:00, 00:00 and 03:00. The December capture gives `null`. Untimed results omit it.
+
 ## Bundle handoffs
 
 Use `PUT /v1/runs/{run_id}/dispatch` with a JSON object containing the action and bundle ID. A successful write returns the updated dispatch snapshot, including the run's dispatch events. The role controls in the local demo use fictional profiles.

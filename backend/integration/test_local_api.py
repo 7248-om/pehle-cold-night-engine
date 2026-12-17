@@ -184,6 +184,7 @@ class LocalApiTests(unittest.TestCase):
         decisions = self.example("decisions", "C1")
         self.assertEqual(decisions["risk_level"], "WATCH")
         self.assertEqual(decisions["decisions"][0]["timing_state"], "OPEN")
+        self.assertEqual(decisions["single_rule"]["first_trigger"], "2026-01-14T21:00:00+05:30")
         self.assertNotIn("contact", json.dumps(decisions))
 
     def test_denial_and_input_validation(self):

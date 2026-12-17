@@ -184,6 +184,7 @@ class ApiTests(unittest.TestCase):
                                      actor_id="C1", query={"farmer_id": "F09"})
             self.assertEqual(status, 200)
             self.assertFalse(result["decisions"][0]["should_alert"])
+            self.assertEqual(result["single_rule"]["first_trigger"], "2026-01-14T21:00:00+05:30")
         self.assertEqual(_req(self.app, "GET", path + "/alerts/A09", role="farmer", actor_id="F09")[0], 404)
         _, _, alert = _req(self.app, "GET", path + "/alerts/A08", role="farmer", actor_id="F08")
         self.assertIn("रात एक बजे", alert["text"])
