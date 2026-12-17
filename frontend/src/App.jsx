@@ -8,6 +8,7 @@ import NightTimeline from "./NightTimeline.jsx";
 import StoryBar from "./StoryBar.jsx";
 import { errorNotice, freshness } from "./serviceNotice.js";
 import { STORY } from "./story.js";
+import { canClaim, claimLockMessage } from "./claimGate.js";
 import { FARMER_PROFILES, REPLAY_TICKS, TABS, linkedView } from "./replayConfig.js";
 import NightOverview from "./NightOverview.jsx";
 import Fulfillment from "./Fulfillment.jsx";
@@ -113,6 +114,9 @@ export default function App() {
   const practice = runMeta?.scenario === "community.demo";
   const currentTick = REPLAY_TICKS[tickIndex];
   const zoneName = id => dispatchData?.zones?.find(z => z.zone_id === id)?.name ?? id;
+  const volunteerDecision = decisionsData?.decisions?.find(d => d.audience === "volunteer") ?? null;
+  const claimsAllowed = canClaim(volunteerDecision, practice);
+  const claimNotice = claimLockMessage(volunteerDecision, practice);
 
   const selectFarmer = id => {
     setFarmerId(id);
@@ -268,7 +272,7 @@ export default function App() {
   };
 
   const handleClaimBundle = async (bundleId, race = false) => {
-    if (!runMeta?.run_id || actionBusy) return;
+    if (!runMeta?.run_id || actionBusy || !claimsAllowed) return;
     setActionBusy(true);
     setActionNote("");
     setReroute(null);
@@ -633,12 +637,31 @@ export default function App() {
               <div style={{ display: "grid", gap: "0.75rem", marginTop: "1rem" }}>
                 <ZoneRanking dispatch={dispatchData} forecast={decisionsData} />
                 <BlanketPlan dispatch={dispatchData} forecast={decisionsData} />
-                <Fulfillment key={volunteerId} actor={volunteerId} data={dispatchData} busy={actionBusy} submit={handleDispatch} />
+                <Fulfillment key={volunteerId} actor={volunteerId} data={dispatchData} busy={actionBusy} submit={handleDispatch}
+                  volunteerDecision={volunteerDecision} practice={practice} />
                 <h3 style={{ marginBottom: 0 }}>Bundle register</h3>
-                <small>Practice claims are available throughout the replay. Claiming reserves stock without marking it delivered.</small>
+                {claimNotice && (
+                  <p role="status" style={{ margin: 0, color: "#92400e", fontWeight: 600 }}>{claimNotice}</p>
+                )}
+                <small>
+                  {practice
+                    ? "Scripted practice allows claims at any time."
+                    : claimsAllowed
+                      ? "Pickup window is open."
+                      : "Claims unlock when the volunteer window opens."}
+                  {" "}Claiming reserves stock without marking it delivered.
+                </small>
                 {volunteerId !== "C1" && dispatchData.bundles.some(b => b.bundle_id === "B1" && b.status === "available") && (
-                  <button disabled={actionBusy || loading} onClick={() => handleClaimBundle("B1", true)}
-                    style={{ padding: "0.8rem", borderRadius: 10, background: "#134e4a", color: "white", border: 0 }}>
+                  <button disabled={actionBusy || loading || !claimsAllowed} onClick={() => handleClaimBundle("B1", true)}
+                    style={{
+                      padding: "0.8rem",
+                      borderRadius: 10,
+                      background: "#134e4a",
+                      color: "white",
+                      border: 0,
+                      opacity: claimsAllowed ? 1 : 0.55,
+                      cursor: claimsAllowed ? "pointer" : "not-allowed",
+                    }}>
                     Race Isha and Kabir for B1
                   </button>
                 )}
@@ -666,14 +689,15 @@ export default function App() {
                     {volunteerId !== "C1" && (b.status === "available" || (b.status === "claimed" && !b.revision)) &&
                     <button
                       onClick={() => handleClaimBundle(b.bundle_id)}
-                      disabled={loading || actionBusy}
+                      disabled={loading || actionBusy || !claimsAllowed}
                       style={{
                         padding: "0.45rem 0.85rem",
                         borderRadius: 8,
                         border: "1px solid #cbd5e1",
                         background: b.status === "claimed" ? "#f1f5f9" : "#0f172a",
                         color: b.status === "claimed" ? "#334155" : "#ffffff",
-                        cursor: "pointer",
+                        cursor: claimsAllowed ? "pointer" : "not-allowed",
+                        opacity: claimsAllowed ? 1 : 0.55,
                         fontWeight: 600,
                       }}
                     >
