@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { anchor, buildTimeline, labelWidth, placeLabels } from "../src/timeline.js";
+import { buildTimeline, labelWidth, placeLabels, side, span } from "../src/timeline.js";
 
 const decision = (audience, first_crossing, window) => ({
   audience, first_crossing, action_window: window && { start: window[0], end: window[1] },
@@ -55,10 +55,8 @@ test("labels whose estimated spans touch move to another row", () => {
     .map(([pct, label]) => ({ pct, label }));
   for (const trackPx of [600, 320]) {
     const placed = placeLabels(marks, trackPx);
-    const spans = placed.map(m => {
-      const width = labelWidth(m, trackPx), left = m.pct - width * anchor(m.pct);
-      return { level: m.level, left, right: left + width };
-    });
+    const spans = placed.map(m => ({ level: m.level, ...span(m.pct, labelWidth(m, trackPx)) }));
+    for (const sp of spans) assert.ok(sp.left >= 0 && sp.right <= 100 + 1e-9, `${trackPx}px: label leaves the track`);
     for (let i = 0; i < spans.length; i++) {
       for (let j = i + 1; j < spans.length; j++) {
         const [a, b] = [spans[i], spans[j]];
@@ -67,12 +65,14 @@ test("labels whose estimated spans touch move to another row", () => {
     }
   }
   assert.deepEqual(placeLabels(marks, 600).map(m => m.level), [0, 1, 2, 0]);
+  assert.ok(placeLabels(marks, 320).every(m => m.side === "after"));
 });
 
-test("edge labels are anchored inside the track", () => {
-  assert.equal(anchor(0), 0);
-  assert.equal(anchor(50), 0.5);
-  assert.equal(anchor(100), 1);
+test("labels run right of their dot unless that leaves the track", () => {
+  assert.equal(side(0, 30), "after");
+  assert.equal(side(75, 20), "after");
+  assert.equal(side(90, 20), "before");
+  assert.deepEqual(span(90, 20), { left: 70, right: 90 });
 });
 
 test("events outside the night and missing data are left out", () => {
