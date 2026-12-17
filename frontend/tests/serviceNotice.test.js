@@ -6,15 +6,25 @@ test("a stopped server offers retry in plain words", () => {
   const notice = errorNotice({ status: 0, code: "NETWORK_ERROR", message: "Failed to fetch", retryable: true });
   assert.equal(notice.title, "Cannot reach the Pehle server");
   assert.equal(notice.detail, "Failed to fetch");
-  assert.equal(notice.retry, true);
+  assert.equal(notice.action, "retry");
   // A non-JSON reply from a dead proxy is also retryable, even without the flag.
-  assert.equal(errorNotice({ status: 502, code: "BACKEND_UNAVAILABLE", message: "x" }).retry, true);
+  const proxy = errorNotice({ status: 502, code: "BACKEND_UNAVAILABLE", message: "Check that the Pehle server is running." });
+  assert.equal(proxy.action, "retry");
+  assert.equal(proxy.title, "Cannot reach the Pehle server");
+  assert.equal(proxy.detail, null);
 });
 
 test("non-retryable errors keep their message but no retry button", () => {
   const notice = errorNotice({ status: 403, code: "FORBIDDEN", message: "Coordinator required.", retryable: false });
-  assert.deepEqual(notice, { title: "Something went wrong", detail: "Coordinator required.", hint: null, retry: false, code: "FORBIDDEN" });
+  assert.deepEqual(notice, { title: "Something went wrong", detail: "Coordinator required.", hint: null, action: null, code: "FORBIDDEN" });
   assert.equal(errorNotice(null), null);
+});
+
+test("a server restart offers a fresh run instead of a retry", () => {
+  const notice = errorNotice({ status: 401, code: "UNAUTHENTICATED", message: "Select a local demo profile." });
+  assert.equal(notice.title, "The local server restarted");
+  assert.equal(notice.action, "restart");
+  assert.equal(notice.detail, null);
 });
 
 test("forecast age turns stale after three hours", () => {
