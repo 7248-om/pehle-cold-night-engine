@@ -1,5 +1,6 @@
 import React, { useLayoutEffect, useRef, useState } from "react";
 import { MODEL_STYLES, modelLabel, spreadLabels } from "./chartLayout.js";
+import GlossaryTerm from "./GlossaryTerm.jsx";
 
 const styleFor = name => MODEL_STYLES[name] ?? { color: "#334155", dash: "" };
 
@@ -98,7 +99,7 @@ export default function ForecastBandChart({ data }) {
   return (
     <div ref={box} style={{ marginTop: "1rem", marginBottom: "1.25rem" }}>
       <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "0.5rem", marginBottom: "0.5rem" }}>
-        <strong>Shared Forecast &amp; Effective Leaf-Temp Band (°C)</strong>
+        <strong>Shared Forecast &amp; <GlossaryTerm term="effective leaf temperature">Effective Leaf-Temp</GlossaryTerm> Band (°C)</strong>
         <span style={{ fontSize: "0.85rem", color: "#475569" }}>
           Overnight band: [{data.uncertainty_band_c[0]}°C, {data.uncertainty_band_c[1]}°C] · {data.uncertainty_source}
         </span>
