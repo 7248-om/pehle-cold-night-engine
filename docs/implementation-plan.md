@@ -500,6 +500,7 @@ Every task follows the same rules:
 - **Steps:** build `NightReport.jsx` from existing endpoints at 05:00. Two sections: "Measured in this replay" (alerts, confirmations, flags, clears, blankets positioned, unmet need, conflicts resolved) and "What a pilot would measure". Print stylesheet.
 - **Tests:** `frontend/tests/nightReport.test.js` with fixture JSON for totals.
 - **Acceptance:** every number matches the dashboard and dispatch screens. Every figure is labelled simulated.
+- **Status (18 Dec 2026):** done as `DawnReport.jsx` and `dawnReport.js`, with recorded figures, pilot questions and a print layout. Cleared alerts and resolved conflicts are not counted: cleared alerts are dropped from `alert_events`, and a 409 conflict writes no audit event to count.
 
 #### T7.4 Architecture view (I25) · R · S · 2 h · ∥
 
