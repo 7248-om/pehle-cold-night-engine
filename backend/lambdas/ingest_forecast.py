@@ -45,10 +45,18 @@ def result(snapshot, mode, now, warning=None):
     }
 
 
-def handler(event, _context=None):
+def handler(event, _context=None, *, replay_snapshot=None):
     global _last_good
     if event.get("zone_id", ZONE) != ZONE:
         raise ValueError("Unsupported forecast zone")
+    # Only the local storage adapter supplies this keyword. Never fetch live data during replay.
+    if replay_snapshot is not None:
+        if replay_snapshot.get("zone_id") != ZONE or replay_snapshot.get("simulated") is not True:
+            raise ValueError("Expected the synthetic Khandauli forecast")
+        clock = datetime.fromisoformat(event["as_of"])
+        if clock.utcoffset() is None:
+            raise ValueError("Replay clock requires a UTC offset")
+        return result(replay_snapshot, "replay", clock.astimezone(IST))
     mode = os.getenv("FORECAST_SOURCE_MODE", "snapshot")
     if mode == "snapshot":
         clock = event.get("as_of") or os.getenv("REPLAY_CLOCK_ISO") or "2026-12-17T21:00:00+05:30"

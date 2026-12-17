@@ -48,7 +48,7 @@ def _explain_alerts(decisions, forecasts, crop, zone):
             f"The score must fall to {decision['threshold']:.2f} or below to clear it.")
 
 
-def _score(event: dict[str, Any]) -> dict[str, Any]:
+def _score(event: dict[str, Any], crops, policy) -> dict[str, Any]:
     """Evaluate one night's forecast across farmer, shelter, and volunteer thresholds."""
     if event.get("status") == "error":
         return event
@@ -65,7 +65,7 @@ def _score(event: dict[str, Any]) -> dict[str, Any]:
         for model_name, series in models_raw.items()
     }
     crop_name = event.get("crop", "potato")
-    crop = next((row for row in CROPS if row["crop"] == crop_name
+    crop = next((row for row in crops if row["crop"] == crop_name
                  and row["stage"] == event.get("stage", row["stage"])), None)
     if crop is None:
         raise ValueError("Unsupported crop or stage")
@@ -83,8 +83,8 @@ def _score(event: dict[str, Any]) -> dict[str, Any]:
     )
     zone = assess_zone_exposure(model_forecasts, float(event.get("zone_threshold_c", 1.5)))
 
-    zone_id = event.get("zone_id", forecast.get("zone_id", POLICY["default_zone_id"]))
-    audiences = audience_configs(POLICY, zone_id, crop)
+    zone_id = event.get("zone_id", forecast.get("zone_id", policy["default_zone_id"]))
+    audiences = audience_configs(policy, zone_id, crop)
     crop = {**crop, "cost_weight": audiences[0].cost_weight, "loss_weight": audiences[0].loss_weight}
     decisions = []
     for cfg in audiences:
@@ -108,7 +108,8 @@ def _score(event: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def handler(event: dict[str, Any], _context: Any = None) -> dict[str, Any]:
+def handler(event: dict[str, Any], _context: Any = None, *,
+            previous=(), crops=CROPS, policy=POLICY) -> dict[str, Any]:
     """Score captures available by the replay clock, preserving first crossings."""
     if event.get("status") == "error":
         return event
@@ -120,21 +121,21 @@ def handler(event: dict[str, Any], _context: Any = None) -> dict[str, Any]:
         base = event.get("snapshot", event)
         updates = []
     if not base.get("fetched_at"):
-        result = _score(event)
+        result = _score(event, crops, policy)
         for decision in result.get("decisions", []):
             decision.update(first_crossing=None, action_window=None, timing_state="UNTIMED")
         return result
 
     now = timestamp(event.get("as_of", base["fetched_at"]))
-    history = []
+    history = list(previous)
     for capture in [base, *updates]:
         at = timestamp(capture["fetched_at"])
         if at > now:
             continue
         if history and at <= history[-1][0]:
             raise ValueError("Forecast captures must be strictly ordered")
-        forecast = {"zone_id": base.get("zone_id", POLICY["default_zone_id"]), **capture}
-        result = _score({**event, "snapshot": forecast})
+        forecast = {"zone_id": base.get("zone_id", policy["default_zone_id"]), **capture}
+        result = _score({**event, "snapshot": forecast}, crops, policy)
         if result["status"] == "error":
             return result
         history.append((at, result))

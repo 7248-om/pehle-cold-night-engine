@@ -70,6 +70,10 @@ python3 -m unittest discover -s tests -v
 
 Snapshot mode loads the [Khandauli forecast](backend/data/khandauli.forecast.json) from [Open-Meteo](https://open-meteo.com/) for 17–18 December 2026. It is a fixed forecast for offline replay. The high-risk test uses a separate synthetic fixture.
 
+### Local demo storage
+
+See [local startup and reset](infra/README.md#local-demo) for the free, in-memory replay service.
+
 ### Forecast ingestion
 
 From `backend/`, run an offline evaluation with the default snapshot or prefix the command with `FORECAST_SOURCE_MODE=live` for a network request.

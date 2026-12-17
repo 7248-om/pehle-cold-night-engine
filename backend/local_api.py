@@ -1,0 +1,223 @@
+"""Role-scoped API for the loopback-only Pehle simulator."""
+
+from datetime import timedelta
+import re
+from secrets import token_urlsafe
+from urllib.parse import parse_qs, urlsplit
+from uuid import uuid4
+
+from botocore.exceptions import ClientError
+
+from pehle_engine.storage import Run, request_key, token
+from pehle_engine.timing import timestamp
+from pehle_engine.transactions import claim, confirm, transact_items
+from replay import advance, native
+
+
+class Problem(Exception):
+    def __init__(self, status, code, message, **details):
+        super().__init__(message)
+        self.status = status
+        self.body = {"error": {"code": code, "message": message,
+                               "retryable": status == 503, **details}}
+
+
+def invalid(message):
+    raise Problem(400, "INVALID_INPUT", message)
+
+
+def require(allowed):
+    if not allowed:
+        raise Problem(403, "FORBIDDEN", "This action is outside your assigned role.")
+
+
+def pick(row, *fields):
+    return {field: row[field] for field in fields if field in row}
+
+
+def validate(data, *fields):
+    if len(fields) == 1 and not data:
+        invalid(f"{fields[0]} is required.")
+    if not isinstance(data, dict) or set(data) != set(fields):
+        invalid("Expected fields: " + ", ".join(fields))
+    for value in data.values():
+        token(value)
+
+
+def missing():
+    raise Problem(404, "NOT_FOUND", "Unknown run or record.")
+
+
+class LocalAPI:
+    def __init__(self, demo):
+        self.demo = demo
+        self.sessions = {}
+
+    def session(self, run, actor):
+        """A local role selector for fictional profiles, never a production login."""
+        meta = self.demo.metadata(run)
+        if meta["state"] != "READY":
+            raise Problem(409, "RUN_CLOSED", "Select a ready replay.")
+        for role in ("COORDINATOR", "FARMER", "VOLUNTEER"):
+            key = run.key(role, **{role.lower() + "_id": actor})
+            if self.get(key):
+                credential = token_urlsafe(32)
+                self.sessions["Bearer " + credential] = (run, role, actor)
+                return {"token": credential, "run_id": run.run_id, "role": role, "actor": actor}
+        missing()
+
+    def get(self, key):
+        return self.demo.table.get_item(Key=key, ConsistentRead=True).get("Item")
+
+    def start(self, actor, body):
+        validate(body, "scenario", "request_id")
+        if body["scenario"] != "community.demo":
+            invalid("Unknown replay scenario.")
+        key = request_key(actor, body["request_id"])
+        mapping = self.get(key)
+        if mapping:
+            run = Run(mapping["run_id"])
+        else:
+            # The local HTTPServer serializes requests. Store the mapping after successful seeding.
+            run = Run(uuid4().hex)
+            self.demo.seed(run)
+            self.demo.table.put_item(Item={**key, "run_id": run.run_id},
+                                     ConditionExpression="attribute_not_exists(pk)")
+        status = self.demo.status(run)
+        at = timestamp(status["forecast_at"])
+        status.update(forecast_at=at.isoformat(),
+                      age_minutes=int((timestamp(status["as_of"]) - at).total_seconds() // 60))
+        return (200 if mapping else 201), status
+
+    def dashboard(self, run, meta):
+        zones = {z["zone_id"]: z["name"] for z in self.demo.rows(run, "ZONE")}
+        farmers = {f["farmer_id"]: f for f in self.demo.rows(run, "FARMER")}
+        follow_up, confirmed = [], set()
+        for row in self.demo.rows(run, "ALERT"):
+            if row["audience"] != "farmer":
+                continue
+            farmer = farmers[row["farmer_id"]]
+            if row["status"] == "CONFIRMED":
+                confirmed.add(row["farmer_id"])
+            else:
+                follow_up.append({**pick(row, "farmer_id", "alert_id", "status"),
+                                  "name": farmer["name"], "zone": zones[farmer["zone_id"]]})
+        history = [pick(h, "night", "outcome", "simulated") for h in self.demo.rows(run, "HISTORY")]
+        return {"as_of": meta["as_of"], "total": len(farmers), "confirmed": len(confirmed),
+                "follow_up": follow_up, "history": history[::-1], "simulated": True}
+
+    def dispatch(self, run, meta):
+        fields = {
+            "bundles": ("BUNDLE", "bundle_id", "point_id", "destination_zone_id", "quantity", "status"),
+            "stock": ("STOCK", "point_id", "item_type", "size", "quantity"),
+            "points": ("POINT", "point_id", "name", "zone_id"),
+            "zones": ("ZONE", "zone_id", "name", "lat", "lon", "people_needing_shelter"),
+            "shelters": ("SHELTER", "shelter_id", "zone_id", "beds_total", "beds_occupied", "blankets_available"),
+        }
+        return {"as_of": meta["as_of"], "state": "SCRIPTED", "simulated": True,
+                **{k: [pick(row, *cols) for row in self.demo.rows(run, kind)]
+                   for k, (kind, *cols) in fields.items()}}
+
+    def write_once(self, key, plan):
+        existing = self.get(key)
+        if existing:
+            return existing
+        try:
+            self.demo.client.transact_write_items(
+                TransactItems=transact_items(self.demo.table.name, plan))
+        except ClientError as exc:
+            if exc.response["Error"]["Code"] != "TransactionCanceledException":
+                raise
+            existing = self.get(key)
+            if existing:
+                return existing
+            if any(r["Code"] == "ConditionalCheckFailed"
+                   for r in exc.response.get("CancellationReasons", [])):
+                raise Problem(409, "STATE_CHANGED", "Refresh before trying again.") from exc
+            raise
+        return self.get(key)
+
+    def claim_bundle(self, run, actor, bundle_id, now):
+        bundle = self.get(run.key("BUNDLE", bundle_id=bundle_id))
+        if not bundle:
+            missing()
+        row = self.write_once(run.key("CLAIM", bundle_id=bundle_id), claim(run, bundle, actor, now))
+        if row["volunteer_id"] != actor:
+            alternative = None
+            for other in self.demo.rows(run, "BUNDLE"):
+                if other["status"] == "available":
+                    stock = self.get(run.key("STOCK", **other))
+                    if stock and stock["quantity"] >= other["quantity"]:
+                        alternative = other["bundle_id"]
+                        break
+            raise Problem(409, "ALREADY_CLAIMED", "Choose another bundle.",
+                          alternative_bundle_id=alternative)
+        return {**pick(row, "bundle_id", "volunteer_id", "status"),
+                "claimed_at": timestamp(row["claimed_at"]).isoformat()}
+
+    def request(self, method, path, authorization, body=None):
+        if authorization not in self.sessions:
+            raise Problem(401, "UNAUTHENTICATED", "Select a local demo profile.")
+        run, role, actor = self.sessions[authorization]
+        coordinator = role == "COORDINATOR"
+        url = urlsplit(path)
+        if method == "POST" and url.path == "/v1/runs" and not url.query:
+            require(coordinator)
+            return self.start(actor, body)
+        route = re.fullmatch(r"/v1/runs/([A-Za-z0-9_-]+)/(.+)", url.path)
+        if not route:
+            missing()
+        require(run.run_id == route[1])
+        meta = self.demo.metadata(run)
+        if meta["state"] != "READY":
+            raise Problem(409, "RUN_CLOSED", "Select a ready replay.")
+        action = route[2]
+        if action == "decisions" and method == "GET":
+            require(coordinator)
+            args = parse_qs(url.query, keep_blank_values=True, strict_parsing=True)
+            if set(args) != {"farmer_id"} or len(args["farmer_id"]) != 1:
+                invalid("Supply one farmer_id.")
+            farmer = token(args["farmer_id"][0])
+            if not self.get(run.key("FARMER", farmer_id=farmer)):
+                missing()
+            try:
+                result = advance(self.demo, run, meta["as_of"], farmer)
+            except (ValueError, LookupError) as exc:
+                raise Problem(503, "FORECAST_UNAVAILABLE", "Replay forecast unavailable.") from exc
+            return 200, {**result, **pick(result["crop_rule"], "crop", "stage"),
+                         **pick(result["assessment"], "risk_level", "strong_disagreement",
+                                "uncertainty_source", "uncertainty_band_c", "p_event")}
+        if url.query:
+            invalid("Unexpected query parameters.")
+        if action == "dashboard" and method == "GET":
+            require(coordinator)
+            return 200, self.dashboard(run, meta)
+        if action == "dispatch" and method == "GET":
+            require(coordinator or role == "VOLUNTEER")
+            return 200, native(self.dispatch(run, meta))
+        alert = re.fullmatch(r"alerts/([A-Za-z0-9_-]+)(/confirmation)?", action)
+        if alert:
+            require(role == "FARMER")
+            row = self.get(run.key("ALERT", alert_id=alert[1]))
+            if not row:
+                missing()
+            require(row["farmer_id"] == actor)
+            if method == "GET" and not alert[2]:
+                return 200, {**pick(row, "alert_id", "farmer_id", "status", "send_time"),
+                             "language": "hi-IN", "simulated": True, "audio_url": None,
+                             "text": "सुबह ३ बजे से पहले स्थानीय कृषि विभाग की सलाह देखें।",
+                             "action_by": (timestamp(row["send_time"]) + timedelta(hours=6)).isoformat()}
+            if method == "PUT" and alert[2]:
+                validate(body, "farmer_id")
+                require(body["farmer_id"] == actor)
+                saved = self.write_once(run.key("CONFIRM", alert_id=alert[1]),
+                                        confirm(run, alert[1], actor, meta["as_of"]))
+                return 200, {"alert_id": alert[1], "farmer_id": actor, "status": "CONFIRMED",
+                             "confirmed_at": timestamp(saved["confirmed_at"]).isoformat()}
+        match = re.fullmatch(r"bundles/([A-Za-z0-9_-]+)/claim", action)
+        if method == "PUT" and match:
+            require(role == "VOLUNTEER")
+            validate(body, "volunteer_id")
+            require(actor == body["volunteer_id"])
+            return 200, self.claim_bundle(run, actor, match[1], meta["as_of"])
+        missing()

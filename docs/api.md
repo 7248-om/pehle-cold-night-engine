@@ -1,6 +1,6 @@
-# Pehle replay API proposal
+# Pehle local replay API
 
-Open [the offline sketch](wireframes.html) in a browser and tap the green button. Compare it with the [JSON examples](api-examples.json) in order. These are proposed interfaces for Task 17. The sketch changes local state only.
+Open [the offline sketch](wireframes.html) in a browser and tap the green button. Compare it with the [JSON examples](api-examples.json) in order. The [local server](../infra/README.md#local-demo) implements the seven routes. The sketch changes local state only.
 
 Each example gives the HTTP method, path, optional JSON request body, HTTP status and JSON response body. IDs are opaque strings. All timestamps carry an offset. The server assigns write times from the replay clock. Examples advance one simulated minute between actions.
 
@@ -18,7 +18,16 @@ Validate caller identity against the requested role, run and actor ID. Bind all 
 
 Use the error envelope in the invalid and conflict examples. Handle 400 INVALID_INPUT, 401 UNAUTHENTICATED, 403 FORBIDDEN, 404 NOT_FOUND, 409 ALREADY_CLAIMED and 503 FORECAST_UNAVAILABLE. Only the last is automatically retryable with backoff. On missing forecasts, show an unavailable state and suppress decisions.
 
-The first contract covers the starting replay and key writes. Scrubbing, zone rankings and escalation timing will be specified with Tasks 16, 24 and 22.
+## Local demo sessions
+
+This simulator binds to 127.0.0.1:8765. Browser requests are allowed from http://localhost:5173 and http://127.0.0.1:5173. The demo profile selector is deliberately open to local users. It does not verify anyone’s real identity. Keep this server on loopback and use fictional data only.
+
+1. GET / for the active run ID. POST /local/session with JSON `{"run_id":"R1","actor":"C1"}` for an opaque token. Choose C1 for coordinator, F07 for Sita, V1 or V2 for volunteers. Keep tokens in memory and send `Authorization: Bearer <token>`. The local server logs method and status only.
+2. Send JSON bodies with Content-Type application/json (4096 bytes maximum). Use the [example paths](api-examples.json) with the chosen run ID. The response includes the original timestamp on repeated writes. Scripted alerts share the demo’s Hindi message and six-hour review deadline. Audio is pending.
+3. POST /v1/runs returns 201 with a new ID. A repeated request ID returns 200 with the existing run. Select a fresh session scoped to the returned ID. GET / continues to identify the default run.
+4. [Clock and reset commands](../infra/README.md#replay-clock) also require the coordinator token and X-Pehle-Local header. Advance the clock explicitly between writes to reproduce the example minutes. Closed runs reject further API actions. A conflict can also indicate changed inventory or a closed run. Refresh before trying another bundle.
+
+The deployed SAM template still exposes only the IAM preview. Zone ranking and reminders are later tasks.
 
 ## Local replay clock
 

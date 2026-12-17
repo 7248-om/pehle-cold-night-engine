@@ -48,3 +48,51 @@ The [Makefile](../backend/Makefile) copies runtime modules and data into the Lam
 - The generated workflow role invokes only ingestion and evaluation. Scheduler starts the workflow. The existing [escalation outline](escalation_workflow.asl.json) contains placeholder steps and stays outside the stack until Task 22.
 - Function logs share a seven-day log group. CloudWatch alarms track Lambda errors, workflow failures and HTTP 5xx responses in five-minute windows. Inspect alarms in CloudWatch. No external recipient, alarm action or billing alert is configured.
 - Cloud deployment requires account verification, a cost review and deployment permissions. Generated bucket and table names are exposed through outputs. Before teardown, remove only this stack’s demo objects from its bucket. Deleting the stack removes its demo table.
+
+## Local demo
+
+Task 15 uses Moto in memory for S3 and DynamoDB. The service runs on the loopback interface without cloud credentials. It exposes demo status, replay clock and reset. The SAM build is validated separately. No API Gateway, Lambda runtime, Polly, scheduling or Step Functions deployment is involved.
+
+From the repository root, install the optional dependencies once, then start the process.
+
+```sh
+python3 -m venv backend/.venv
+backend/.venv/bin/python -m pip install './backend[dbtest]'
+backend/.venv/bin/python backend/local_demo.py
+```
+
+Open [local status](http://127.0.0.1:8765/) to see the active run ID and counts. Expect 10 farmers, 10 alerts, 6 confirmations, 3 blanket bundles, 0 claims and 3 synthetic forecasts. At 21:15 IST the first forecast is available. Midnight and 03:00 revisions remain outside the clock cutoff. Each forecast has a run-specific object key and SHA-256 checksum.
+
+In another terminal, select a fictional coordinator. Repeat this step with the current run ID after resetting the demo.
+
+```sh
+base=http://127.0.0.1:8765
+run=R1
+auth=$(curl -fsS -H 'Content-Type: application/json' -d "{\"run_id\":\"$run\",\"actor\":\"C1\"}" "$base/local/session" | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')
+curl -fsS -H "Authorization: Bearer $auth" "$base/v1/runs/$run/dashboard"
+```
+
+To reset only the selected run, use
+
+```sh
+curl -fsS -X POST -H "Authorization: Bearer $auth" -H 'X-Pehle-Local: 1' "$base/runs/$run/reset"
+```
+
+The selected run becomes CLOSED and links to a fresh READY run. Retrying the same reset returns the original replacement. Inspect an old run at `/runs/R1`. Other runs are independent. Ctrl+C stops the server and discards all in-memory data. Restarting seeds R1 again.
+
+### Replay clock
+
+The local simulator shares the schedule's ingestion and evaluation handlers. It explicitly selects checksummed synthetic captures from Moto S3, even if the environment specifies live weather. It never activates EventBridge. The deployed schedule path still needs its cloud storage integration.
+
+Use the current run ID shown at [local status](http://127.0.0.1:8765/). For a fresh server the ID is R1. This command selects midnight in India for Sita.
+
+```sh
+curl -fsS -X POST -H "Authorization: Bearer $auth" -H 'X-Pehle-Local: 1' "$base/runs/$run/clock?as_of=2026-01-14T18:30:00Z&farmer_id=F07"
+```
+
+The clock accepts offset-aware timestamps from 21:00 IST on 14 January through 05:00 IST on 15 January 2026. Encode a literal plus sign as %2B. The farmer defaults to F07. The response includes the selected time, current committed cursor, read-only flag, forecast age and three audience decisions.
+
+- Seeding evaluates the first forecast for eight distinct zone, crop and stage combinations. The initial cursor is 21:15 IST.
+- Advancing across captures commits new DECISION versions and the clock revision together. Midnight brings the count to 16, and 03:00 brings it to 24. Skipping a step still processes all eligible captures. Between updates the clock can expire windows without creating new versions.
+- Retrying the same step reuses stored scores. Earlier timestamps are read-only previews. They leave the cursor and alert records unchanged. The ten community alerts remain scripted and separate from these decision records.
+- State lasts until the server stops. Reset creates a new independent replay.
