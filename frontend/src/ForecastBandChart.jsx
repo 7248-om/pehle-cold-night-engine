@@ -1,11 +1,7 @@
-import React from "react";
+import React, { useLayoutEffect, useRef, useState } from "react";
+import { MODEL_STYLES, modelLabel, spreadLabels } from "./chartLayout.js";
 
-const MODEL_COLORS = {
-  model_a: "#0f766e",
-  model_b: "#0369a1",
-  model_c: "#7c3aed",
-  model_d: "#c2410c",
-};
+const styleFor = name => MODEL_STYLES[name] ?? { color: "#334155", dash: "" };
 
 const AUDIENCE_COLORS = {
   farmer: "#15803d",
@@ -24,6 +20,16 @@ function formatHourShort(iso) {
 }
 
 export default function ForecastBandChart({ data }) {
+  // Draw at the real on-screen width so text keeps its size on phones.
+  const box = useRef(null);
+  const [width, setWidth] = useState(760);
+  useLayoutEffect(() => {
+    if (!box.current || typeof ResizeObserver === "undefined") return undefined;
+    const observer = new ResizeObserver(([entry]) => setWidth(Math.max(300, Math.round(entry.contentRect.width))));
+    observer.observe(box.current);
+    return () => observer.disconnect();
+  }, [Boolean(data?.hourly)]);
+
   if (!data || !data.hourly) {
     return null;
   }
@@ -41,9 +47,10 @@ export default function ForecastBandChart({ data }) {
     ...data.decisions.map(d => d.first_crossing).filter(Boolean)])).sort();
   const first = Date.parse(timeline[0]);
   const span = Date.parse(timeline.at(-1)) - first;
-  const width = 760;
-  const height = 270;
-  const pad = { top: 24, right: 24, bottom: 42, left: 48 };
+  const narrow = width < 520;
+  const height = narrow ? 240 : 270;
+  // Threshold labels live in the right margin, clear of the model lines.
+  const pad = { top: 24, right: narrow ? 74 : 104, bottom: 42, left: narrow ? 34 : 48 };
   const plotW = width - pad.left - pad.right;
   const plotH = height - pad.top - pad.bottom;
 
@@ -89,7 +96,7 @@ export default function ForecastBandChart({ data }) {
   }
 
   return (
-    <div style={{ marginTop: "1rem", marginBottom: "1.25rem" }}>
+    <div ref={box} style={{ marginTop: "1rem", marginBottom: "1.25rem" }}>
       <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "0.5rem", marginBottom: "0.5rem" }}>
         <strong>Shared Forecast &amp; Effective Leaf-Temp Band (°C)</strong>
         <span style={{ fontSize: "0.85rem", color: "#475569" }}>
@@ -99,7 +106,8 @@ export default function ForecastBandChart({ data }) {
 
       <svg
         viewBox={`0 0 ${width} ${height}`}
-        style={{ width: "100%", height: "auto", background: "#f8fafc", borderRadius: 10, border: "1px solid #e2e8f0" }}
+        width={width} height={height}
+        style={{ display: "block", maxWidth: "100%", height: "auto", background: "#f8fafc", borderRadius: 10, border: "1px solid #e2e8f0" }}
         role="img"
         aria-label="Shared forecast uncertainty band and audience decision markers"
       >
@@ -115,7 +123,7 @@ export default function ForecastBandChart({ data }) {
           );
         })}
 
-        {timeline.map(hour => (
+        {timeline.filter((_, i) => !narrow || i % 2 === 0 || i === timeline.length - 1).map(hour => (
           <text
             key={hour}
             x={xForTime(hour)}
@@ -128,32 +136,23 @@ export default function ForecastBandChart({ data }) {
           </text>
         ))}
 
-        {/* Crop and Zone Threshold Lines */}
-        <line
-          x1={pad.left}
-          y1={yForTemp(data.damage_threshold_c)}
-          x2={width - pad.right}
-          y2={yForTemp(data.damage_threshold_c)}
-          stroke="#15803d"
-          strokeDasharray="6 4"
-          strokeWidth="1.5"
-        />
-        <text x={width - pad.right - 4} y={yForTemp(data.damage_threshold_c) - 5} textAnchor="end" fontSize="10" fill="#15803d">
-          Crop boundary ({data.damage_threshold_c}°C)
-        </text>
-
-        <line
-          x1={pad.left}
-          y1={yForTemp(data.zone_threshold_c)}
-          x2={width - pad.right}
-          y2={yForTemp(data.zone_threshold_c)}
-          stroke="#b45309"
-          strokeDasharray="3 4"
-          strokeWidth="1.5"
-        />
-        <text x={width - pad.right - 4} y={yForTemp(data.zone_threshold_c) - 5} textAnchor="end" fontSize="10" fill="#b45309">
-          Zone air cutoff ({data.zone_threshold_c}°C)
-        </text>
+        {/* Crop and Zone Threshold Lines, labelled in the right margin */}
+        {(() => {
+          const lines = [
+            { key: "crop", temp: data.damage_threshold_c, color: "#15803d", dash: "6 4", label: `Crop ${data.damage_threshold_c}°C` },
+            { key: "zone", temp: data.zone_threshold_c, color: "#b45309", dash: "3 4", label: `Air cutoff ${data.zone_threshold_c}°C` },
+          ].filter(l => typeof l.temp === "number");
+          const ys = spreadLabels(lines.map(l => yForTemp(l.temp)), 14, pad.top, height - pad.bottom);
+          return lines.map((l, i) => (
+            <g key={l.key}>
+              <line x1={pad.left} y1={yForTemp(l.temp)} x2={width - pad.right} y2={yForTemp(l.temp)}
+                stroke={l.color} strokeDasharray={l.dash} strokeWidth="1.5" />
+              <text x={width - pad.right + 6} y={ys[i] + 4} fontSize="11" fill={l.color} fontWeight="600">
+                {narrow ? l.label.replace("Air cutoff", "Air") : l.label}
+              </text>
+            </g>
+          ));
+        })()}
 
         {/* Shared Uncertainty Band */}
         {areaPath && <path d={areaPath} fill="#0ea5e9" fillOpacity="0.16" />}
@@ -171,8 +170,9 @@ export default function ForecastBandChart({ data }) {
             <polyline
               key={modelName}
               fill="none"
-              stroke={MODEL_COLORS[modelName] || "#334155"}
-              strokeWidth="2"
+              stroke={styleFor(modelName).color}
+              strokeDasharray={styleFor(modelName).dash || undefined}
+              strokeWidth="2.25"
               points={pts}
             />
           );
@@ -187,7 +187,8 @@ export default function ForecastBandChart({ data }) {
             <g key={d.audience}>
               <line x1={x} y1={pad.top} x2={x} y2={height - pad.bottom} stroke={color} strokeWidth="1.5" strokeDasharray="2 3" />
               <circle cx={x} cy={pad.top + 8 + dIdx * 14} r="5" fill={color} />
-              <text x={x + 8} y={pad.top + 12 + dIdx * 14} fontSize="10" fontWeight="600" fill={color}>
+              <text x={x > width - pad.right - 90 ? x - 8 : x + 8} textAnchor={x > width - pad.right - 90 ? "end" : "start"}
+                y={pad.top + 12 + dIdx * 14} fontSize="11" fontWeight="600" fill={color}>
                 {d.audience}: {formatHourShort(d.first_crossing)}
               </text>
             </g>
@@ -198,8 +199,11 @@ export default function ForecastBandChart({ data }) {
       <div style={{ display: "flex", gap: "1rem", flexWrap: "wrap", marginTop: "0.5rem", fontSize: "0.82rem", color: "#334155" }}>
         {modelEntries.map(([name]) => (
           <span key={name} style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem" }}>
-            <span style={{ width: 10, height: 10, borderRadius: 2, background: MODEL_COLORS[name] || "#334155", display: "inline-block" }} />
-            {name}
+            <svg width="26" height="10" aria-hidden="true">
+              <line x1="1" y1="5" x2="25" y2="5" stroke={styleFor(name).color} strokeWidth="2.25"
+                strokeDasharray={styleFor(name).dash || undefined} />
+            </svg>
+            {modelLabel(name)}
           </span>
         ))}
         <span style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem" }}>
