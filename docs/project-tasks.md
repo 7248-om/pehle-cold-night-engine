@@ -41,8 +41,9 @@ Run the full suite from `backend/` with `python3 -m unittest discover -s tests -
 
 ## 3. Connect AWS and replay
 
-- [ ] **13** Finalize [DynamoDB keys](../infra/dynamodb_schema.md) and queries for profiles, forecasts, alerts, confirmations, zones, shelters, inventory, claims and audit events. Define replay isolation and duplicate prevention keys.
-- [ ] **14** Complete [SAM resources](../infra/template.yaml) for Lambda, DynamoDB, private S3, API Gateway, Step Functions and EventBridge. Configure Polly access, least-privilege roles, logs, error alarms and environment settings.
+- [x] **13** Finalize [DynamoDB keys](../infra/dynamodb_schema.md) and queries for profiles, forecasts, alerts, confirmations, zones, shelters, inventory, claims and audit events. Define replay isolation and duplicate prevention keys.
+- [x] **14** Complete [SAM resources](../infra/template.yaml) for Lambda, DynamoDB, private S3, API Gateway, Step Functions and EventBridge. Configure Polly access, least-privilege roles, logs, error alarms and environment settings.
+  - [Stack guide](../infra/README.md) covers the IAM preview, disabled schedule and offline checks. SAM validation and build passed locally. Cloud access and deployment remain pending.
 - [ ] **15** Validate, build and deploy a demo stack. Upload the snapshot, seed records and provide a reset command scoped to one demo run.
 - [ ] **16** Route the schedule and replay clock through the same ingestion and evaluation handlers. Keep scheduling disabled during replay. Persist decisions once and test retries and backward scrubbing.
 - [ ] **17** Expose the agreed API routes. Validate inputs, restrict writes by role, configure frontend origins and test success, denial and conflict responses. Keep contact details out of public views and logs.

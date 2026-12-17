@@ -1,5 +1,7 @@
 # Pehle System Architecture
 
+See the [current SAM stack](../infra/README.md) for what is wired today. The sections below describe the intended end-to-end system.
+
 ## 1. AWS Components
 
 | Layer | AWS Service | Role |

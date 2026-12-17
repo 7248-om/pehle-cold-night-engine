@@ -29,9 +29,9 @@ Because the cost of acting ($C$) and the loss if missed ($L$) differ by audience
 │   ├── lambdas/                        # Lambda handler skeletons (ingest, score, confirm, claim)
 │   └── tests/                          # Unit tests for core decision logic
 ├── infra/
-│   ├── dynamodb_schema.md              # Single-table / entity key design
+│   ├── dynamodb_schema.md              # Single-table keys, query map and transaction rules
 │   ├── escalation_workflow.asl.json    # AWS Step Functions nudge/re-nudge state machine
-│   └── template.yaml                   # AWS SAM / CloudFormation starter template
+│   └── template.yaml                   # AWS SAM infrastructure
 ├── frontend/
 │   ├── package.json                    # Frontend workspace manifest
 │   └── src/                            # App views: farmer phone mock, dashboard, cost-loss, dispatch map
@@ -43,6 +43,8 @@ Because the cost of acting ($C$) and the loss if missed ($L$) differ by audience
     ├── architecture.md                 # AWS service mapping & data flow
     └── verification-checklist.md       # Pre-build verification checklist
 ```
+
+See the [DynamoDB design and offline test instructions](infra/dynamodb_schema.md) for replay isolation, alert deduplication and inventory handling.
 
 ## 3. Scope Discipline
 
@@ -59,7 +61,7 @@ Because the cost of acting ($C$) and the loss if missed ($L$) differ by audience
 
 ## 5. Quick Start (Local)
 
-### Backend (Python 3.11+)
+### Backend (Python 3.11+ and make)
 
 ```bash
 cd backend
