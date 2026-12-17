@@ -3,11 +3,14 @@ export const STALE_MINUTES = 180;
 
 const NOTICES = {
   NETWORK_ERROR: ["Cannot reach the Pehle server", "Check that the local API is running, then retry."],
-  BACKEND_UNAVAILABLE: ["The Pehle server did not answer properly", "Check that the local API is running, then retry."],
+  BACKEND_UNAVAILABLE: ["Cannot reach the Pehle server", "Check that the local API is running, then retry."],
   STORAGE_UNAVAILABLE: ["Storage is busy", "Nothing was lost. Retry the request."],
   FORECAST_UNAVAILABLE: ["No forecast yet at this time", "Move the clock to 21:00 IST or later."],
   CONFLICT: ["Someone else got there first", null],
+  UNAUTHENTICATED: ["The local server restarted", "Its in-memory replay was cleared. Start a new run."],
 };
+// Errors that mean the run itself is gone, so retrying the same request cannot help.
+const LOST_RUN = new Set(["UNAUTHENTICATED"]);
 
 export function errorNotice(error) {
   if (!error) return null;
@@ -15,9 +18,10 @@ export function errorNotice(error) {
   const network = error.status === 0 || error.code === "NETWORK_ERROR" || error.code === "BACKEND_UNAVAILABLE";
   return {
     title,
-    detail: error.message && error.message !== hint ? error.message : null,
+    // The client's own generic text adds nothing next to the hint.
+    detail: error.message && !LOST_RUN.has(error.code) && !/^Check that the Pehle server/.test(error.message) ? error.message : null,
     hint,
-    retry: Boolean(error.retryable) || network,
+    action: LOST_RUN.has(error.code) ? "restart" : error.retryable || network ? "retry" : null,
     code: error.code ?? "ERROR",
   };
 }
