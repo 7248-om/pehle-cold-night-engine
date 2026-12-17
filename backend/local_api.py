@@ -11,7 +11,8 @@ from botocore.exceptions import ClientError
 from pehle_engine.fulfillment import conditional_put, history, transition, StaleDispatch
 from pehle_engine.presentation import decision_view
 from pehle_engine.storage import Run, request_key, token
-from pehle_engine.forecast_alerts import FORECAST, PRACTICE, alert_events, dashboard_counts
+from pehle_engine.forecast_alerts import (FORECAST, PRACTICE, alert_events, dashboard_counts,
+                                          not_alerted_farmers, scope)
 from pehle_engine.hindi import demo_alert
 from pehle_engine.timing import timestamp
 from pehle_engine.transactions import claim, confirm, transact_items
@@ -108,10 +109,21 @@ class LocalAPI:
                 follow_up.append({**pick(row, "farmer_id", "alert_id", "status"),
                                   "name": farmer["name"], "zone": zones[farmer["zone_id"]]})
         history = [pick(h, "night", "outcome", "simulated") for h in self.demo.rows(run, "HISTORY")]
+        as_of = timestamp(meta["as_of"])
+        evaluations, latest_at = {}, {}
+        for row in self.demo.rows(run, "DECISION"):
+            fetched_at = timestamp(row["fetched_at"])
+            if fetched_at > as_of:
+                continue
+            key = scope(row)
+            if key not in latest_at or fetched_at > latest_at[key]:
+                latest_at[key] = fetched_at
+                evaluations[key] = native(row["result"])
         return {"as_of": meta["as_of"], **dashboard_counts(meta, len(farmers), len(confirmed), follow_up),
                 "confirmed": len(confirmed),
                 "follow_up": follow_up, "history": history[::-1],
                 "alert_events": alert_events(alerts, list(self.demo.rows(run, "CONFIRM")), farmers, zones),
+                "not_alerted": not_alerted_farmers(farmers.values(), alerts, evaluations, zones),
                 "simulated": True}
 
     def dispatch(self, run, meta):
