@@ -45,9 +45,12 @@ Run the full suite from `backend/` with `python3 -m unittest discover -s tests -
 - [x] **14** Complete [SAM resources](../infra/template.yaml) for Lambda, DynamoDB, private S3, API Gateway, Step Functions and EventBridge. Configure Polly access, least-privilege roles, logs, error alarms and environment settings.
   - [Stack guide](../infra/README.md) covers the IAM preview, disabled schedule and offline checks. SAM validation and build passed locally. Cloud access and deployment remain pending.
 - [ ] **15** Validate, build and deploy a demo stack. Upload the snapshot, seed records and provide a reset command scoped to one demo run.
-- [ ] **16** Route the schedule and replay clock through the same ingestion and evaluation handlers. Keep scheduling disabled during replay. Persist decisions once and test retries and backward scrubbing.
-- [ ] **17** Expose the agreed API routes. Validate inputs, restrict writes by role, configure frontend origins and test success, denial and conflict responses. Keep contact details out of public views and logs.
-- [ ] **18** Connect the React slider to the API. Show local date and time, data age, replay mode, loading and errors. Plot the shared forecast band and mark each audience’s threshold, decision time and rationale.
+- [x] **16** Route the schedule and replay clock through the same ingestion and evaluation handlers. Keep scheduling disabled during replay. Persist decisions once and test retries and backward scrubbing.
+  - Added [run_cycle.py](../backend/lambdas/run_cycle.py) and [run_store.py](../backend/src/pehle_engine/run_store.py) plus schedule guard in [ingest_forecast.py](../backend/lambdas/ingest_forecast.py), verified by [test_run_cycle.py](../backend/tests/test_run_cycle.py).
+- [x] **17** Expose the agreed API routes. Validate inputs, restrict writes by role, configure frontend origins and test success, denial and conflict responses. Keep contact details out of public views and logs.
+  - Added [api_service.py](../backend/src/pehle_engine/api_service.py), [api.py](../backend/lambdas/api.py), [local_server.py](../backend/lambdas/local_server.py), and SAM/CORS routes in [template.yaml](../infra/template.yaml), verified by [test_api.py](../backend/tests/test_api.py).
+- [x] **18** Connect the React slider to the API. Show local date and time, data age, replay mode, loading and errors. Plot the shared forecast band and mark each audience’s threshold, decision time and rationale.
+  - Wired [App.jsx](../frontend/src/App.jsx), [ForecastBandChart.jsx](../frontend/src/ForecastBandChart.jsx), [apiClient.js](../frontend/src/apiClient.js), and Vite proxy in [vite.config.js](../frontend/vite.config.js).
 
 **Checkpoint** — Replay works from S3 with the weather API offline. Replaying the same step creates no duplicate alerts.
 
