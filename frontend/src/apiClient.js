@@ -74,6 +74,12 @@ async function request(path, { method = "GET", role = "coordinator", actorId = "
   return data;
 }
 
+export const traceAvailable = !lite;
+
+export function fetchTrace(since = 0) {
+  return request(`/local/trace?since=${encodeURIComponent(since)}`, { anonymous: true });
+}
+
 export async function startRun(requestId, scenario) {
   const status = lite ? null : await request("/local/status", { anonymous: true });
   return request("/v1/runs", {
