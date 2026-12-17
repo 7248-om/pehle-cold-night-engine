@@ -14,7 +14,14 @@ Open [story mode](http://localhost:5173/?story=1) for a six-step guided tour, or
 4. Move to 03:00 IST. Select **Race Isha and Kabir for B1** in dispatch. One reservation deducts five blankets. The other volunteer can accept B2.
 5. Move to 05:00 IST. **The night so far** timeline shows each action window with alert sends, reminders, flags, confirmations and bundle claims. The **Night report** lists when each action started, who still needs a visit and the blanket shortfall.
 
-The **Cost-Loss Screen** also compares Pehle with one cold-night alarm for everyone. That illustrative rule fires at 21:00 for every audience, while Pehle starts the farmer at 21:00, shelters at 00:00 and volunteers at 03:00. **Show AWS calls** lists the DynamoDB and S3 operations behind each step, emulated locally by Moto.
+The **Cost-Loss Screen** also compares Pehle with one cold-night alarm for everyone. That illustrative rule fires at 21:00 for every audience, while Pehle starts the farmer at 21:00, shelters at 00:00 and volunteers at 03:00. **Show AWS calls** lists the DynamoDB and S3 operations behind each step, emulated locally by Moto. **How it runs** marks each step as emulated, local, defined in SAM but not deployed, or not built.
+
+Other views:
+
+- **सरल / Simple** on the farmer phone shows an icon card with the audio first and one large Done button. The icons have not been tested with farmers.
+- **Community Dashboard** starts with ranked next actions for the coordinator, each with its reason.
+- Links such as `http://localhost:5173/?at=03:00&tab=dispatch` open a given time and tab. Earlier times in an existing run open as read-only previews.
+- The night report has a **Print night report** button. The [baseline screenshots](docs/evidence/README.md) are a fallback for recording.
 
 ## Where AWS runs
 
