@@ -12,7 +12,7 @@ from typing import Any
 
 from .escalation import changes
 from .forecast_alerts import (FIELDS, FORECAST, PRACTICE, alert_events, cleared, create_alerts,
-                              dashboard_counts, farmer_decision, scope)
+                              dashboard_counts, farmer_decision, not_alerted_farmers, scope)
 from .fulfillment import history, transition, StaleDispatch
 from .storage import ENTITIES, Run, request_key, token, utc
 
@@ -62,6 +62,9 @@ class RunStore:
     items: dict[tuple[str, str], dict[str, Any]] = field(default_factory=dict)
     _run_counter: int = 0
     _inventory_lock: RLock = field(default_factory=RLock, init=False, repr=False, compare=False)
+    _evaluations: dict[str, dict[tuple[str, str, str], dict[str, Any]]] = field(
+        default_factory=dict, init=False, repr=False, compare=False
+    )
 
     def _put_if_absent(self, item: dict[str, Any]) -> tuple[dict[str, Any], bool]:
         key = (item["pk"], item["sk"])
@@ -168,12 +171,15 @@ class RunStore:
         alerts = self._collection(run, "ALERT")
         farmers = {f["farmer_id"]: f for f in self._collection(run, "FARMER")}
         decisions = {}
+        results = {}
         if self.get_run_meta(run.run_id)["scenario"] == FORECAST:
             for key in {scope(f) for f in farmers.values()}:
                 result = handler(dict(scenario=PRACTICE, as_of=as_of, **dict(zip(FIELDS, key))))
                 if result["status"] != "ok":
                     raise ValueError("Forecast unavailable")
+                results[key] = result
                 decisions[key] = farmer_decision(result)
+            self._evaluations[run.pk] = results
             for operation in create_alerts(run, farmers.values(), decisions,
                                            {a["farmer_id"] for a in alerts}, now, "2026-01-14"):
                 self._put_if_absent(operation["Put"]["Item"])
@@ -386,6 +392,12 @@ class RunStore:
             "follow_up": follow_up,
             "alert_events": alert_events(alerts, confirmations, farmers,
                                          {k: z.get("name", k) for k, z in zones.items()}),
+            "not_alerted": not_alerted_farmers(
+                farmers.values(),
+                alerts,
+                self._evaluations.get(run.pk, {}),
+                {k: z.get("name", k) for k, z in zones.items()},
+            ),
             "history": [
                 {
                     "night": row["night"],
