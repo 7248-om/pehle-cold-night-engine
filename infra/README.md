@@ -95,12 +95,12 @@ The clock accepts offset-aware timestamps from 21:00 IST on 14 January through 0
 
 - Seeding evaluates the first forecast for eight distinct zone, crop and stage combinations. The initial cursor is 21:15 IST.
 - Advancing across captures commits new DECISION versions and the clock revision together. Midnight brings the count to 16, and 03:00 brings it to 24. Skipping a step still processes all eligible captures. Between updates the clock can expire windows without creating new versions.
-- Retrying the same step reuses stored scores. Earlier timestamps are read-only previews. They leave the cursor and alert records unchanged. The ten community alerts remain scripted and separate from these decision records.
+- Retrying the same step reuses stored scores. Earlier timestamps are read-only previews. They leave the cursor and alert records unchanged. In the default Forecast-driven mode the same clock commit creates at most one alert per farmer from these decisions. Scripted practice keeps ten seeded alerts separate from the decision records.
 - State lasts until the server stops. Reset creates a new independent replay.
 
 ## Alert escalation
 
-The local replay starts with one seeded alert per farmer at 21:00 IST. Advance to 22:00 for a single in-app reminder, then midnight for a coordinator notice. Jumping directly to midnight records both scheduled times. Rewinding only previews earlier forecasts. Done clears outstanding follow-up, including after a flag.
+Scripted practice starts with one seeded alert per farmer at 21:00 IST. Forecast-driven runs send each generated alert at its first crossing and follow the same schedule. A later cleared forecast stops follow-up on unanswered alerts. Advance to 22:00 for a single in-app reminder, then midnight for a coordinator notice. Jumping directly to midnight records both scheduled times. Rewinding only previews earlier forecasts. Done clears outstanding follow-up, including after a flag.
 
 The manual Standard workflow accepts `{"run_id":"R1","alert_id":"A07"}` for an existing pending farmer alert in the stack table. It records delivery, waits one hour, records a reminder and waits two more hours before flagging. Conditional writes stop further delivery if confirmation commits first. If a reminder commits first, Done still blocks the flag. The waits finish before the next conditional write checks for confirmation.
 
