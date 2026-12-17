@@ -1,4 +1,5 @@
 import CropEvidence from "./CropEvidence.jsx";
+import Counterfactual from "./Counterfactual.jsx";
 import StoryBar from "./StoryBar.jsx";
 import { STORY } from "./story.js";
 import { FARMER_PROFILES, REPLAY_TICKS, TABS } from "./replayConfig.js";
@@ -437,7 +438,10 @@ export default function App() {
       )}
 
       {activeTab === "cost-loss" && decisionsData && (
-        <NightOverview forecast={decisionsData} onSelect={setActiveTab} busy={actionBusy} />
+        <>
+          <NightOverview forecast={decisionsData} onSelect={setActiveTab} busy={actionBusy} />
+          <Counterfactual forecast={decisionsData} />
+        </>
       )}
 
       {/* Navigation Tabs */}
