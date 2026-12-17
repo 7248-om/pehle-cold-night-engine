@@ -1,6 +1,6 @@
 # Pehle implementation plan · Winter Hacks finish
 
-Drafted 18 December 2026 against `main` at `10e03a1`. **Status: proposed.** The team still has to choose a scope option (see [Scope options](#scope-options)). Nothing here is implemented yet.
+Drafted 18 December 2026 against `main` at `10e03a1`. **Status: Option C built on `demo/before-dawn`.** See [section 0](#0-status-and-team-handoff) for what is done, what is left and how teammates can pick up tasks.
 
 The submission window closes at midnight at the end of Sunday 20 December 2026. The internal target is **22:00 IST on Sunday**. That leaves about two and a half working days.
 
@@ -8,6 +8,7 @@ Related: [project tasks](project-tasks.md) · [competition review](competition-r
 
 ## Contents
 
+0. [Status and team handoff](#0-status-and-team-handoff)
 1. [Baseline verified on 18 December](#1-baseline-verified-on-18-december)
 2. [Current-state assessment](#2-current-state-assessment)
 3. [Idea discovery](#3-idea-discovery)
@@ -21,6 +22,218 @@ Related: [project tasks](project-tasks.md) · [competition review](competition-r
 11. [Safety and product integrity](#11-safety-and-product-integrity)
 12. [Schedule, freeze and submission](#12-schedule-freeze-and-submission)
 13. [Decisions needing approval](#13-decisions-needing-approval)
+
+---
+
+## 0. Status and team handoff
+
+Updated 18 Dec 2026. **Start here if you are picking up work.** Sections 1–13 below are the original plan; this section says what is done, what is left, and how to take a task.
+
+### 0.1 Where things stand
+
+- All Option C build tasks are done on branch `demo/before-dawn` (48 commits ahead of `main`). Each commit passes the backend unit tests, the Moto integration tests, the frontend tests and the production build.
+- The branch is **not merged into `main`** yet. A pull request needs to be opened and reviewed (task H1).
+- Tag `demo-baseline-2026-12-18` marks a version checked before the polish work. Use it if a late change breaks the demo: `git checkout demo-baseline-2026-12-18`.
+- **Feature freeze: Sunday 20 Dec, 12:00 IST.** After that, bug fixes only. Submission target: Sunday 22:00 IST.
+
+### 0.2 What is done
+
+| Task | What it gives you | Where to look |
+| --- | --- | --- |
+| T0.1–T0.3 | Servers restarted from merged code, working branch, baseline tag and screenshots | [docs/evidence](evidence/README.md) |
+| T1.1 Story mode | Six guided steps; `?story=1` turns it on; `?at=03:00&tab=dispatch` opens a time and tab | `StoryBar.jsx`, `replayConfig.js` |
+| T1.2 One rule vs Pehle | Table: one cold-night rule alerts everyone at 21:00; Pehle starts farmer 21:00, shelter 00:00, volunteers 03:00 | `Counterfactual.jsx` |
+| T1.3 Demo script | 2:45 script around story mode, with recovery lines | [demo_script.md](../content/demo_script.md) |
+| T2.1 Wording | Names instead of ids, readable percentages, clearer conflict messages | across the app |
+| T2.2 Chart | Forecast chart readable on phones; models differ by dash pattern, not only colour | `ForecastBandChart.jsx`, `chartLayout.js` |
+| T2.3 Visual style | Shared tokens, dark "before dawn" header, light page in dark-mode browsers | `theme.css` |
+| T4.1 Simple farmer card | "सरल / Simple" view: audio first, icons, clock for the deadline, one big Done button | `SimpleCard.jsx` |
+| T5.1 Next actions | Ranked to-do list for the coordinator, each with its reason | `NextActions.jsx`, `nextActions.js` |
+| T7.1 Timeline | The whole night on one strip: windows, alerts, reminders, flags, confirmations, claims | `NightTimeline.jsx`, `timeline.js` |
+| T7.2 AWS call panel | "Show AWS calls" lists each DynamoDB and S3 call (Boto3 → Moto) | `AwsTrace.jsx`, `backend/aws_trace.py` |
+| T7.3 Night report | Dawn summary, pilot questions, print button | `DawnReport.jsx`, `dawnReport.js` |
+| T7.4 How it runs | Each step marked emulated, local, defined in SAM but not deployed, or not built | `HowItRuns.jsx`, `architecture.js` |
+| T8.2 Accessibility | 44 px targets, focus outline, reduced motion, `lang="hi"` | `night.css` |
+| T8.3 Degraded modes | Banner when the server is down, data-age badge, "Start a new run" | `serviceNotice.js` |
+| T9.1 One command | `./scripts/demo.sh` sets up and starts everything | `scripts/demo.sh` |
+| T10.1 Docs | README, submission write-up, architecture "what runs today" table | |
+
+Known gaps in done work: the night report does not count cleared alerts or resolved conflicts (no record exists to count); older screens still use inline styles; no automated accessibility scan; the script has not been timed aloud.
+
+### 0.3 How to pick up a task
+
+1. Write your name in the **Owner** column of the board below and tell the team.
+2. Get the code and start the app:
+   ```bash
+   git fetch && git checkout demo/before-dawn && git pull
+   ./scripts/demo.sh
+   ```
+   Open http://localhost:5173. If the page says the server can't be reached, rerun the script.
+3. Make a branch from `demo/before-dawn` named after the task, for example `task/t6.1-gate-claims`.
+4. Before you push, run all four checks. All must pass:
+   ```bash
+   (cd backend && python3 -m unittest discover -s tests)
+   (cd backend && .venv/bin/python -m unittest discover -s integration)
+   node --test frontend/tests/*.test.js
+   (cd frontend && npx vite build)
+   ```
+5. Open a pull request into `demo/before-dawn`, not `main`. Keep it to one task.
+
+**Rules for every task**
+
+- Everything is simulated. Label new numbers or results "simulated" or "in this replay".
+- Never write or say: frost probability, crops or lives saved, SMS delivered, deployed on AWS, Amazon Polly voice, validated with farmers, AI-powered.
+- No real AWS calls, no paid services, no real farmer data. Anything needing credentials goes to the team lead first.
+- A backend change must be made in **both** backends: `backend/local_api.py` (Moto mode) and `backend/src/pehle_engine/run_store.py` (lite mode), with tests in both suites.
+- After a Python change, restart the API. Frontend changes reload on their own.
+- Do not change engine thresholds or the synthetic forecast. The demo numbers (8 of 10 alerted, 27/15/12 blankets) depend on them.
+- New behaviour needs a test. Pure logic goes in a small `.js` file with a `frontend/tests/*.test.js` file, like `timeline.js`.
+
+### 0.4 Task board
+
+Priority: **Must** = needed to submit · **Should** = clear improvement, do before freeze if time allows · **Could** = only if everything above is done. "Needs OK" = ask the team lead before starting.
+
+| ID | Task | Priority | Time | Needs | Owner |
+| --- | --- | --- | --- | --- | --- |
+| H1 | Open the PR and review the branch | Must | 1 h | | |
+| H2 | Time the demo script aloud | Must | 0.5 h | | |
+| H3 | Clean-clone test on a second laptop | Must | 0.5 h | | |
+| H4 | Manual golden-path check, twice (T8.4) | Must | 1 h | H3 | |
+| H5 | Rehearse and record (T10.2) | Must | 4 h | H2, H4 | |
+| H6 | Submit (T10.3) | Must | 1 h | H5 | |
+| T6.1 | Lock volunteer claims until 03:00 | Should | 2 h | | |
+| T3.1 | "What changed" panel at 00:00 and 03:00 | Should | 2.5 h | | |
+| T6.2 | Say why the other volunteer gets B2 | Should | 1 h | | |
+| N01 | "Why not alerted?" for the two wheat farmers | Should | 1.5 h | | |
+| N02 | Presenter keyboard shortcuts | Should | 1 h | | |
+| N03 | Glossary pop-ups for hard terms | Should | 1.5 h | | |
+| T6.3 | Schematic zone map | Could | 4 h | | |
+| T9.2 | `sam build` evidence (no deploy) | Could | 1 h | SAM CLI installed | |
+| T8.1 | Automated browser test with Playwright | Could | 3 h | Needs OK (download) | |
+| N04 | Coordinator call list, printable | Could | 1.5 h | | |
+| N05 | "Adapt Pehle to your village" guide | Could | 2 h | | |
+| N06 | Download the night log | Could | 1.5 h | | |
+| N07 | Large-text mode on the farmer phone | Could | 1 h | | |
+| N08 | Hindi labels for the coordinator screens | Could | 3 h | Hindi reviewer | |
+| N09 | Simulated offline queue (I22) | Could | 3 h | | |
+| N10 | Neighbour check-in suggestion (I13) | Could | 2 h | | |
+| N11 | "What if the cutoff were different?" table | Could | 2 h | | |
+| T3.2, T3.3, T4.2, T4.3, T5.2, T6.4, T6.5 | Original optional tasks (section 7) | Could | 1–3 h each | | |
+| T4.4, T9.3 | Real Polly and real AWS deployment | Blocked | | Credentials, cost, team OK | |
+
+### 0.5 Task cards: must do before submitting
+
+#### H1 · Open the PR and review the branch
+
+- **Why:** 48 commits sit on `demo/before-dawn`; `main` does not have them. The submission should point at reviewed code.
+- **Steps:** open a PR from `demo/before-dawn` into `main`. One teammate who did not write the code clicks through all four tabs and story mode, reads the diff of `App.jsx`, and leaves comments. Fix comments on the branch. Merge only when the team agrees.
+- **Done when:** PR approved by one teammate, all checks pass, merged before the freeze.
+
+#### H2 · Time the demo script aloud
+
+- **Why:** the script has 265 spoken words planned for 2:45, but nobody has read it with the clicks.
+- **Steps:** open `http://localhost:5173/?story=1` in a fresh browser window. Read [demo_script.md](../content/demo_script.md) aloud while clicking, with a stopwatch. Note each step's real time in the table.
+- **Done when:** a full run is under 2:50. If it is over, cut words from steps 1 and 6 first, not from the honesty lines.
+
+#### H3 · Clean-clone test on a second laptop
+
+- **Why:** the demo must work for a judge who clones the repo, not only on the laptop that built it.
+- **Steps:** on a laptop that has never run the project: `git clone`, `git checkout demo/before-dawn`, `./scripts/demo.sh`. Write down anything you had to install or fix.
+- **Done when:** the app opens at 21:15 with no manual fixes, or the README lists the missing step.
+
+#### H4 · Manual golden-path check, twice (T8.4)
+
+- **Why:** catches anything that only breaks on a second run, and proves the demo is repeatable.
+- **Steps:** with a fresh run, check each line and tick it. Then press **Reset demo** and do it again.
+  1. 21:15: farmer card says window open; shelter and volunteer waiting.
+  2. Farmer Phone: Sita's Hindi message shows; tap Done; Community Dashboard shows 1 of 8 confirmed.
+  3. 00:00: seven farmers flagged; next actions list them with reasons; shelter plan shows 27 needed, 15 covered, 12 short.
+  4. 03:00: race for B1 gives one reservation and one "already taken" message offering B2; Market hall stock goes 10 → 5; AWS panel shows `TransactWriteItems`.
+  5. 05:00: timeline shows the whole night; night report numbers match the dashboard and dispatch tabs.
+- **Done when:** both runs match, except who wins the race. Paste the ticked list into `docs/verification-checklist.md`.
+
+#### H5 · Rehearse and record (T10.2)
+
+- **Steps:** two timed rehearsals. On the recording machine, check whether a Hindi voice plays; if not, use the text line from the script. Zoom 125%, captions on. Record a main take and a backup take. Watch both back.
+- **Done when:** a take under three minutes, audio clear, every result described as simulated.
+
+#### H6 · Submit (T10.3)
+
+- **Steps:** follow the [ready-to-submit checklist](#ready-to-submit-checklist). Open the repo and video in a signed-out browser window. Make sure the write-up in [submission.md](../content/submission.md) matches the video. Save the receipt.
+- **Done when:** receipt saved before 22:00 IST Sunday.
+
+### 0.6 Task cards: improvements to build
+
+#### T6.1 · Lock volunteer claims until 03:00
+
+- **Problem:** in the dispatch tab, volunteers can claim bundles at 00:00, before the volunteer window opens at 03:00. A judge who notices will ask why the cutoff matters.
+- **Steps:** in `Fulfillment.jsx`, read the volunteer decision (passed down from `App.jsx`). If its timing state is not open, disable the claim buttons and show "Pickup window opens 03:00 IST". Keep the existing "Scripted practice" mode able to claim at any time. Frontend only; don't change the backend.
+- **Test:** add a small helper (for example `canClaim(decision, practice)`) with a test file.
+- **Done when:** at 00:00 claim buttons are disabled with the message; at 03:00 they work; story step 5 still works.
+
+#### T3.1 · "What changed" panel at 00:00 and 03:00
+
+- **Problem:** at 00:00 a fourth model arrives and scores change; at 03:00 the forecast is revised. Nothing says so.
+- **Steps:** add `revisionDiff.js` that takes the previous and current decisions and returns, per audience, score before, score after and whether the decision flipped. Show it in a small `RevisionDiff.jsx` card above the cost-loss chart. Fetch the earlier tick's decisions the same way the read-only preview does.
+- **Test:** `frontend/tests/revisionDiff.test.js` with two small JSON fixtures.
+- **Done when:** at 00:00 the card names the new model and says the shelter decision crossed its cutoff.
+
+#### T6.2 · Say why the other volunteer gets B2
+
+- **Problem:** the losing volunteer is offered B2, but not why.
+- **Steps:** in the conflict message in `Fulfillment.jsx`, add the reason from data you already have: "B2 is the next open bundle, going to *zone name* (priority 2)". Don't invent distances or times.
+- **Done when:** the message names the zone and its priority, and both race outcomes still read correctly.
+
+#### N01 · "Why not alerted?" for the two wheat farmers
+
+- **Problem:** 8 of 10 farmers are alerted. A judge will ask about the other two, and the answer (their crop is below its damage boundary) shows the engine is selective, not a blanket alarm.
+- **Steps:** on the Community Dashboard, list farmers who were screened but not alerted, each with one line: crop, its boundary, how many models met it. Use data the dashboard already returns; if a field is missing, add it in both backends with tests.
+- **Done when:** both wheat farmers appear with a reason, labelled "in this replay".
+
+#### N02 · Presenter keyboard shortcuts
+
+- **Problem:** during the recording, mouse travel between story steps wastes time and can mis-click.
+- **Steps:** in `StoryBar.jsx`, when story mode is on, the → and ← keys go to the next and previous step. Ignore keys while focus is in an input or select. Show a small hint "← → to move".
+- **Done when:** the whole story can be driven by keyboard; typing in fields is unaffected.
+
+#### N03 · Glossary pop-ups for hard terms
+
+- **Problem:** "cost-loss", "model agreement", "effective leaf temperature" and "action window" are unfamiliar to most judges.
+- **Steps:** add `glossary.js` with a one-sentence plain definition per term. Wrap the first use of each term in a `<abbr>`-style button that shows the definition on click or focus (not hover only, so it works on phones and keyboards).
+- **Done when:** each term has a definition reachable by tap and keyboard; no definition claims accuracy the demo doesn't have.
+
+#### T6.3 · Schematic zone map
+
+- **Steps:** add schematic `x, y` to zones and collection points in `backend/data/community.demo.json`. Draw them in `ZoneMap.jsx` as SVG, with risk written as text, not colour alone, and arrows for bundles by status. Label it "Schematic, not to scale". Add a fixture check in `backend/tests/test_community.py`.
+- **Done when:** readable at 375 px, and no real coordinates are used.
+
+#### T9.2 · `sam build` evidence
+
+- **Steps:** only if the SAM CLI is installed. Run `sam build` in `infra/` (it builds locally and does not deploy or need an AWS account). Save the output to `docs/evidence/sam-build.txt`. Do **not** run `sam deploy`.
+- **Done when:** the output is saved and the README links it as "built locally, not deployed".
+
+#### T8.1 · Automated browser test (needs OK)
+
+- **Why it needs OK:** adds `@playwright/test` and downloads a browser.
+- **Steps:** turn the H4 checklist into `frontend/e2e/golden.spec.js`. Add an axe accessibility scan of each tab.
+- **Done when:** `npx playwright test` passes twice in a row.
+
+### 0.7 New ideas
+
+Each idea fits the project's rules: no invented data, nothing that claims accuracy, works offline.
+
+| ID | Idea | Why it helps | How | Watch out for |
+| --- | --- | --- | --- | --- |
+| N04 | Coordinator call list, printable | Coordinators may work from paper at night | Print button on Next actions, reusing the night-report print CSS | Show names and zones only, no phone numbers |
+| N05 | "Adapt Pehle to your village" guide | Shows how it scales without claiming it already has | `docs/adapt.md`: which JSON files hold farmers, zones, shelters and stock, and what each field means | Say clearly the cutoffs need local review |
+| N06 | Download the night log | Accountability: who was alerted, who replied, which bundle went where | Button on the night report that saves the replay's events as JSON or CSV from data already on screen | Synthetic data only; mark the file "simulated" |
+| N07 | Large-text mode on the farmer phone | Older users with weak eyesight | Toggle that scales the phone's text to 125%, saved like the Simple toggle | Check nothing overflows at 375 px |
+| N08 | Hindi labels for coordinator screens | Local coordinators may prefer Hindi | `labels.js` with English and Hindi strings for dashboard and dispatch, plus a language toggle | Needs a fluent reviewer; mark machine-checked text as draft |
+| N09 | Simulated offline queue (I22) | Village networks drop | "Network off" switch queues Done taps; "Sync" sends them with the same request id, so nothing doubles | Label "simulated network" |
+| N10 | Neighbour check-in suggestion (I13) | Flagged farmers may have no phone signal | Next actions suggests "a confirmed farmer in the same zone could check on *name*" | Suggestion only; don't share contact details |
+| N11 | "What if the cutoff were different?" table | Shows the trade-off behind the 20/35/50% cutoffs | Read-only table: for cutoffs 10–60%, when each action would start, computed from the replay's scores | Say the cutoffs are illustrative; no sliders that look like a calibration tool |
+
+Ideas still rejected, and why: a chatbot or LLM coordinator (can make things up, needs cloud), live weather in the demo (network risk), WhatsApp or SMS sending (consent and cost), a single "preparedness score" (invents a metric), multi-village view (no data).
 
 ---
 
@@ -461,7 +674,7 @@ Every task follows the same rules:
 
 #### T6.3 Schematic zone map (I05) · Rec · M · 4 h · ∥
 
-- **Steps:** add schematic `x, y` to zones and collection points in `community.demo.json`, labelled schematic. Build `ZoneMap.jsx` in SVG with risk labels in text (not colour alone) and bundle arrows by status.
+- **Steps:** add schematic `x, y` to zones and collection points in `backend/data/community.demo.json`, labelled schematic. Build `ZoneMap.jsx` in SVG with risk labels in text (not colour alone) and bundle arrows by status.
 - **Tests:** fixture assertion in `backend/tests/test_community.py`.
 - **Acceptance:** labelled "Schematic, not to scale"; readable at 375 px.
 
@@ -599,33 +812,6 @@ No changes unless T9.3 is approved. The trace endpoint is local only and is not 
 `risk_model.py`, `cost_loss.py`, `timing.py`, `transactions.py`, `fulfillment.py`, `escalation.py`, `forecast_alerts.py`, `crops.json` thresholds, `cost_loss.demo.json`, forecast fixtures, `infra/template.yaml`, `infra/escalation_workflow.asl.json`.
 
 ---
-
-## Progress · 18 Dec 2026
-
-Option C status on branch `demo/before-dawn`. Each commit passes all three test suites and builds.
-
-| Task | Status | Notes |
-| --- | --- | --- |
-| T0.1, T0.3 | Done | |
-| T0.2 Baseline | Done | Tag `demo-baseline-2026-12-18` is local until pushed. [Evidence](evidence/README.md) |
-| T1.1 Story mode | Done | Plus `?at=&tab=` links |
-| T1.2 Naive vs Pehle | Done | |
-| T1.3 Demo script | Done | 265 words of narration in [demo_script.md](../content/demo_script.md); not yet read aloud against a timer |
-| T2.1 Formatting | Done | |
-| T2.2 Chart legibility | Done | |
-| T2.3 Visual system | Done, partly | `theme.css`, header and new panels only. Older inline styles remain, as the plan allows |
-| T4.1 Simple farmer card | Done | Icons untested with farmers |
-| T5.1 Next actions | Done | |
-| T7.1 Timeline | Done | |
-| T7.2 AWS SDK trace | Done | Buffer of 500 calls, not 50 |
-| T7.3 Night report | Done | No counts of cleared alerts or resolved conflicts (see T7.3) |
-| T7.4 Architecture view | Done | Rows instead of an SVG, for screen readers |
-| T8.2 Accessibility | Done | No automated axe audit (needs T8.1 Playwright approval) |
-| T8.3 Degraded modes | Done | |
-| T9.1 Demo script and clean clone | Done | |
-| T10.1 Docs | Done | README, architecture, submission, API |
-| T10.2 Rehearse and record | Not started | Needs the team |
-| T10.3 Submit | Not started | Needs the team |
 
 ## 9. Demo plan
 
