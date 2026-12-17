@@ -4,7 +4,7 @@
 
 > **Winter Hacks 2026 (WeMakeDevs x AWS)** — Bring-your-own-idea entry combining *Paala* (frost alerts) and *Thandi Raat Dispatch* (cold-wave pre-positioning).
 
-**Status note:** This repository is initialized from the project proposal and build plan. All crop thresholds, sample forecast values, and simulated alert histories included during setup are **demo placeholders** until verified against agricultural extension sources and live AWS/API capabilities.
+**Status note:** This repository is initialized from the project proposal and build plan. See [crop evidence](docs/crop-evidence.md) for potato and wheat references. The mustard cutoff and all cost weights are demo placeholders. Frost replay and alert histories include simulated data.
 
 ---
 
@@ -24,7 +24,7 @@ Because the cost of acting ($C$) and the loss if missed ($L$) differ by audience
 .
 ├── backend/
 │   ├── pyproject.toml                  # Python package & test config
-│   ├── data/                           # Placeholder crop table & forecast snapshot
+│   ├── data/                           # Crop references, real forecast & synthetic frost scenario
 │   ├── src/pehle_engine/               # Rule-based risk & cost-loss decision engine
 │   ├── lambdas/                        # Lambda handler skeletons (ingest, score, confirm, claim)
 │   └── tests/                          # Unit tests for core decision logic
@@ -66,11 +66,14 @@ cd backend
 python3 -m unittest discover -s tests -v
 ```
 
+Snapshot mode loads the [Khandauli forecast](backend/data/khandauli.forecast.json) from [Open-Meteo](https://open-meteo.com/) for 17–18 December 2026. It is a fixed forecast for offline replay. The high-risk test uses a separate synthetic fixture.
+
 ### Frontend (Node 20+)
 
 ```bash
 cd frontend
 npm install
+npm run build
 npm run dev
 ```
 

@@ -30,6 +30,8 @@ class CropRule:
     loss_weight: float
     action_templates: tuple[str, ...] = field(default_factory=tuple)
     is_demo_placeholder: bool = True
+    evidence: str = ""
+    minimum_exposure_hours: int | None = None
 
 
 @dataclass(frozen=True)

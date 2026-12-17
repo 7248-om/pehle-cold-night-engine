@@ -1,0 +1,45 @@
+{
+  "_notice": "Offline demo only. No local calibration for Khandauli. All cost and loss weights are demo placeholders. See docs/crop-evidence.md.",
+  "crops": [
+    {
+      "crop": "potato",
+      "stage": "green_foliage",
+      "damage_threshold_c": 0.0,
+      "is_demo_placeholder": false,
+      "source": "https://era.daf.qld.gov.au/1658/4/3grow-potato.pdf#page=19",
+      "action_templates": [
+        "Before the coldest hour, check the local potato frost bulletin. After thawing, inspect exposed leaves."
+      ],
+      "cost_weight": 0.2,
+      "loss_weight": 1.0,
+      "evidence": "Queensland guidance describes leaf injury below freezing. The boundary is not specific to flowering."
+    },
+    {
+      "crop": "mustard",
+      "stage": "pod_filling",
+      "damage_threshold_c": 1.0,
+      "is_demo_placeholder": true,
+      "source": "https://mausamjournal.imd.gov.in/index.php/MAUSAM/article/view/1179",
+      "action_templates": [
+        "A day ahead of forecast frost, ask local extension whether light irrigation suits the field."
+      ],
+      "cost_weight": 0.25,
+      "loss_weight": 0.85,
+      "evidence": "Pod and seed development are sensitive. The 1°C cutoff is a demo placeholder."
+    },
+    {
+      "crop": "wheat",
+      "stage": "flowering",
+      "damage_threshold_c": -1.1,
+      "is_demo_placeholder": false,
+      "source": "https://publications.ca.uky.edu/sites/publications.ca.uky.edu/files/AGR253.pdf#page=1",
+      "action_templates": [
+        "Check whether the cold persisted for two hours. After the freeze, inspect flowering heads for damage with an extension adviser."
+      ],
+      "cost_weight": 0.2,
+      "loss_weight": 0.5,
+      "evidence": "Kentucky wheat reference at flowering, 30°F for at least two hours. A single cold reading cannot establish injury.",
+      "minimum_exposure_hours": 2
+    }
+  ]
+}

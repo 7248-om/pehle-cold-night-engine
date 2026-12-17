@@ -14,10 +14,12 @@ These checks cover file contents only. Deployment, test results and placeholder 
 
 ## 1. Establish a reproducible night
 
-- [ ] **01** Pick one village, coordinates, local timezone and overnight interval. Check hourly temperature at 2 m, dew point, cloud cover, wind and model availability against a sample API response. Save the raw response and a normalized fixture in [backend/data](../backend/data/) with units, provider, issue time and valid times. Verify the hours cross midnight in order and load offline. Label historical observations separately from forecasts.
-- [ ] **02** Run the backend tests and frontend build using the [README](../README.md). Record and fix baseline failures.
-- [ ] **03** Complete the [verification checklist](verification-checklist.md). Record event requirements and deadline, AWS region, permissions, service availability, budget alerts and India delivery constraints. Test a short Hindi Polly clip early. Skip optional Bedrock checks unless using it.
-- [ ] **04** Replace the crop placeholder with 3–4 crops, stages, damage thresholds, cited extension guidance and matching advisory templates. Label unsupported values as demo placeholders in data and UI.
+- [x] **01** Pick one village, coordinates, local timezone and overnight interval. Check hourly temperature at 2 m, dew point, cloud cover, wind and model availability against a sample API response. Save the raw response and a normalized fixture in [backend/data](../backend/data/) with units, provider, issue time and valid times. Verify the hours cross midnight in order and load offline. Label historical observations separately from forecasts.
+  - Khandauli, Agra (27.32° N, 78.08° E), 17 Dec 2026 21:00 through 18 Dec 05:00 IST. Both GFS and ICON returned nine complete hours. [Raw response](../backend/data/khandauli.raw.json) · [Offline forecast](../backend/data/khandauli.forecast.json). Open-Meteo omitted model issue times, so `issued_at` is null. Use `fetched_at` only for capture age.
+- [x] **02** Verify the local baseline (17 Dec 2026). All 7 backend tests passed with Python 3.14.2. The production build succeeded with Node 22.16.0, npm 10.9.2 and Vite 6.4.6. No fixes needed. See the [README](../README.md) for commands.
+- [ ] **03** [Pre-build verification](verification-checklist.md) in progress. Event rules, Mumbai endpoints, published pricing, Hindi voice options and India SMS constraints reviewed. AWS account permissions, credits, billing alerts and live Polly playback remain pending. Bedrock deferred.
+- [x] **04** Replace the crop placeholder with 3–4 crops, stages, damage thresholds, cited extension guidance and matching advisory templates. Label unsupported values as demo placeholders in data and UI.
+  - [Evidence and limitations](crop-evidence.md) cover three crops. Mustard remains a labelled demo threshold.
 - [ ] **05** Seed a fictional community, crop assignments, zones, vulnerability, shelter capacity, collection points, stock, volunteers and labelled alert outcomes. Include enough cases for a confirmation, an escalation and a contested bundle.
 - [ ] **06** Sketch the phone and dashboard. Agree on example request and response JSON for replay, decisions, alerts, confirmations, dashboard, dispatch and claims. Include IDs, timestamps, states and errors.
 
@@ -26,7 +28,7 @@ These checks cover file contents only. Deployment, test results and placeholder 
 ## 2. Finish the local decision engine
 
 - [ ] **07** Implement forecast parsing and validation in [ingest_forecast.py](../backend/lambdas/ingest_forecast.py). Handle missing hours, unit conversion, timeouts and stale data. Show snapshot age and stop evaluation when no usable data exists.
-- [ ] **08** Review [risk_model.py](../backend/src/pehle_engine/risk_model.py). Score each hour using cloud, wind, dew-point gap and temperature. Report minimum and timing, adjusted crop margin, worst hour, risk level and reasons. Keep zone exposure separate from crop damage.
+- [ ] **08** Review [risk_model.py](../backend/src/pehle_engine/risk_model.py). Check sustained exposure for wheat. Score each hour using cloud, wind, dew-point gap and temperature. Report minimum and timing, adjusted crop margin, worst hour, risk level and reasons. Keep zone exposure separate from crop damage.
 - [ ] **09** Derive uncertainty from model spread or label a documented fallback assumption. Demonstrate strong disagreement widening the band and triggering Watch. Explain what change would lower each alert.
 - [ ] **10** Document how inputs yield event likelihood p. Label heuristic estimates. Configure cost C and missed loss L per audience, stage and zone. Test p > C/L below, at and above equality, plus invalid inputs.
 - [ ] **11** Wire [evaluate_night.py](../backend/lambdas/evaluate_night.py) to return the first crossing, action window and explanation per audience. Specify what is known at each replay step. Label simulated forecast updates and avoid using future observations.
@@ -69,8 +71,8 @@ These checks cover file contents only. Deployment, test results and placeholder 
 - [ ] **28** Run unit, API and end-to-end tests. Exercise stale forecasts, failed audio, duplicate requests, delayed confirmations, concurrent claims and reset. Check mobile layout, Hindi rendering and keyboard controls.
 - [ ] **29** Publish the frontend on Amplify, configure the demo API and smoke-test from a fresh browser. Review access, secrets, consent, retention and costs. Document setup, reset and teardown.
 - [ ] **30** Update personas, architecture diagram and [demo script](../content/demo_script.md). Identify real AWS operations, stored data, simulated users, history, time and delivery. Describe limitations and avoid claims of field validation.
-- [ ] **31** Freeze features before recording. Rehearse a three-minute walkthrough covering problem, setup, replay, Hindi audio, Done, dashboard, competing claims, AWS architecture and next steps. Save a backup recording.
-- [ ] **32** Check the official submission requirements again. Test repository, hosted demo and video links as a reviewer. Submit before the deadline, save confirmation and schedule cleanup after judging.
+- [ ] **31** Freeze features before recording. Rehearse a 2:50 walkthrough covering problem, setup, replay, Hindi audio, Done, dashboard, competing claims, AWS architecture and next steps. Save a backup recording.
+- [ ] **32** Check the official submission requirements again. Prepare the write-up. Test repository, any hosted demo and video links as a reviewer. Submit before the deadline, save confirmation and schedule cleanup after judging.
 
 ## Optional and future work
 

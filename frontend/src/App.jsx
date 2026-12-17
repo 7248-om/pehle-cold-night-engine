@@ -1,5 +1,7 @@
 import React, { useState } from "react";
 
+import catalogue from "../../backend/data/crops.json";
+
 const TABS = [
   { id: "cost-loss", label: "Cost-Loss Screen (Core)" },
   { id: "farmer", label: "Farmer Phone Mock (Deep)" },
@@ -52,7 +54,22 @@ export default function App() {
       </nav>
 
       <section style={{ border: "1px dashed #cbd5e1", borderRadius: 8, padding: "1.5rem" }}>
+        {activeTab === "cost-loss" ? (
+          <>
+            <h2>Crop screening references</h2>
+            <p>{catalogue._notice}</p>
+            <p>The replay uses a nightly minimum and does not check exposure duration.</p>
+            {catalogue.crops.map((rule) => (
+              <article key={rule.crop}>
+                <h3>{rule.crop} · {rule.stage.replaceAll("_", " ")}</h3>
+                <strong>{rule.damage_threshold_c}°C · {rule.is_demo_placeholder ? "Demo placeholder" : "Reference boundary"}</strong>
+                <p>{rule.evidence} <a href={rule.source}>View source</a></p>
+              </article>
+            ))}
+          </>
+        ) : (
         <p>Active view placeholder: <strong>{activeTab}</strong> at replay hour <strong>{replayHour}</strong>.</p>
+        )}
       </section>
     </main>
   );

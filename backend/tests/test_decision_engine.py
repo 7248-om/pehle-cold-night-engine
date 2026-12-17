@@ -3,6 +3,7 @@
 import json
 import sys
 import unittest
+from datetime import datetime, timedelta
 from pathlib import Path
 
 BACKEND_ROOT = Path(__file__).resolve().parent.parent
@@ -36,12 +37,42 @@ class DecisionEngineTests(unittest.TestCase):
         self.assertTrue(evaluate_cost_loss(p_event, farmer).should_alert)
         self.assertFalse(evaluate_cost_loss(p_event, volunteer).should_alert)
 
+    def test_offline_khandauli_forecast(self) -> None:
+        snapshot = ingest_forecast.handler({})["snapshot"]
+        raw = json.loads((BACKEND_ROOT / "data" / snapshot["raw_file"]).read_text())
+        self.assertEqual(raw["timezone"], "Asia/Kolkata")
+        self.assertEqual(raw["utc_offset_seconds"], 19800)
+        start = datetime.fromisoformat("2026-12-17T21:00:00+05:30")
+        times = [start + timedelta(hours=i) for i in range(9)]
+        self.assertEqual(raw["hourly"]["time"], [t.strftime("%Y-%m-%dT%H:%M") for t in times])
+        self.assertEqual(set(snapshot["models"]), {"gfs_global", "icon_global"})
+        fields = {
+            "temp_2m_c": ("temperature_2m", "°C"),
+            "dew_point_c": ("dew_point_2m", "°C"),
+            "cloud_cover_pct": ("cloud_cover", "%"),
+            "wind_speed_kmh": ("wind_speed_10m", "km/h"),
+        }
+        for model, rows in snapshot["models"].items():
+            self.assertEqual([r["hour"] for r in rows], [t.isoformat() for t in times])
+            for field, (variable, unit) in fields.items():
+                key = f"{variable}_{model}"
+                self.assertEqual(raw["hourly_units"][key], unit)
+                self.assertEqual(snapshot["units"][field], unit)
+                values = [r[field] for r in rows]
+                self.assertNotIn(None, values)
+                self.assertEqual(values, raw["hourly"][key])
+        self.assertEqual(evaluate_night.handler(snapshot)["status"], "ok")
+
+    def test_snapshot_rejects_other_zones(self) -> None:
+        with self.assertRaises(ValueError):
+            ingest_forecast.handler({"zone_id": "other"})
+
     def test_multi_model_assessment_from_placeholder_snapshot(self) -> None:
-        snapshot_res = ingest_forecast.handler({})
-        self.assertEqual(snapshot_res["status"], "ok")
+        fixture = BACKEND_ROOT / "data" / "sample_forecast_snapshot.placeholder.json"
+        snapshot = json.loads(fixture.read_text())
         eval_res = evaluate_night.handler(
             {
-                "models": snapshot_res["snapshot"]["models"],
+                "models": snapshot["models"],
                 "damage_threshold_c": 2.0,
             }
         )
@@ -60,12 +91,23 @@ class DecisionEngineTests(unittest.TestCase):
         self.assertIn("single-model", result.uncertainty_source)
         self.assertEqual(round(result.uncertainty_band_c[1] - result.uncertainty_band_c[0], 2), 3.0)
 
-    def test_placeholder_crop_table_marks_demo_status(self) -> None:
-        crops_file = BACKEND_ROOT / "data" / "crops.placeholder.json"
-        data = json.loads(crops_file.read_text(encoding="utf-8"))
-        for crop in data["crops"]:
-            self.assertTrue(crop["is_demo_placeholder"])
-            self.assertIn("demo placeholder", crop["source"])
+    def test_crop_evidence_and_selection(self) -> None:
+        snapshot = ingest_forecast.handler({})["snapshot"]
+        for name, threshold, placeholder in [
+            ("potato", 0.0, False), ("mustard", 1.0, True), ("wheat", -1.1, False)
+        ]:
+            result = evaluate_night.handler({**snapshot, "crop": name})
+            rule = result["crop_rule"]
+            self.assertEqual(rule["damage_threshold_c"], threshold)
+            self.assertEqual(rule["is_demo_placeholder"], placeholder)
+            self.assertTrue(rule["source"].startswith("https://"))
+            self.assertTrue(rule["action_templates"])
+            self.assertTrue(rule["evidence"])
+        self.assertEqual(evaluate_night.handler({**snapshot, "crop": "wheat"})["crop_rule"]["minimum_exposure_hours"], 2)
+        with self.assertRaises(ValueError):
+            evaluate_night.handler({**snapshot, "crop": "wheat", "stage": "vegetative"})
+        override = evaluate_night.handler({**snapshot, "damage_threshold_c": 2})
+        self.assertTrue(override["crop_rule"]["is_demo_placeholder"])
 
 
 if __name__ == "__main__":

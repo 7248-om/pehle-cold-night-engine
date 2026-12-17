@@ -15,9 +15,11 @@ def handler(event: dict[str, Any], _context: Any = None) -> dict[str, Any]:
         snapshot_path = (
             Path(__file__).resolve().parent.parent
             / "data"
-            / "sample_forecast_snapshot.placeholder.json"
+            / "khandauli.forecast.json"
         )
         snapshot = json.loads(snapshot_path.read_text(encoding="utf-8"))
+        if zone_id != snapshot["zone_id"]:
+            raise ValueError(f"No snapshot for zone {zone_id}")
         return {"status": "ok", "mode": "snapshot", "zone_id": zone_id, "snapshot": snapshot}
 
     raise NotImplementedError("Live Open-Meteo + S3 snapshot persistence to be wired during Day 2")
