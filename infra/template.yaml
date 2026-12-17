@@ -11,6 +11,9 @@ Parameters:
     Type: String
     AllowedValues: ['false', 'true']
     Default: 'false'
+  AllowedOrigins:
+    Type: CommaDelimitedList
+    Default: 'http://localhost:5173,http://127.0.0.1:5173'
 
 Conditions:
   ScheduleLive: !And
@@ -171,12 +174,50 @@ Resources:
     Type: AWS::Serverless::HttpApi
     Properties:
       StageName: '$default'
+      CorsConfiguration:
+        AllowOrigins: !Ref AllowedOrigins
+        AllowMethods: [GET, POST, PUT, OPTIONS]
+        AllowHeaders: [content-type, authorization, x-pehle-role, x-pehle-actor-id]
       Auth:
         EnableIamAuthorizer: true
         DefaultAuthorizer: AWS_IAM
       DefaultRouteSettings:
         ThrottlingBurstLimit: 5
         ThrottlingRateLimit: 2
+
+  ApiFunction:
+    Type: AWS::Serverless::Function
+    Metadata: {BuildMethod: makefile}
+    Properties:
+      Handler: lambdas.api.handler
+      Role: !GetAtt RecordRole.Arn
+      Environment:
+        Variables:
+          PEHLE_DYNAMODB_TABLE: !Ref PehleStateTable
+          FORECAST_SOURCE_MODE: !Ref ForecastMode
+          ALLOWED_ORIGINS: !Join [',', !Ref AllowedOrigins]
+      Events:
+        CreateRun:
+          Type: HttpApi
+          Properties: {ApiId: !Ref PehleApi, Path: /v1/runs, Method: POST}
+        GetDecisions:
+          Type: HttpApi
+          Properties: {ApiId: !Ref PehleApi, Path: /v1/runs/{run_id}/decisions, Method: GET}
+        GetAlert:
+          Type: HttpApi
+          Properties: {ApiId: !Ref PehleApi, Path: /v1/runs/{run_id}/alerts/{alert_id}, Method: GET}
+        ConfirmAlert:
+          Type: HttpApi
+          Properties: {ApiId: !Ref PehleApi, Path: /v1/runs/{run_id}/alerts/{alert_id}/confirmation, Method: PUT}
+        GetDashboard:
+          Type: HttpApi
+          Properties: {ApiId: !Ref PehleApi, Path: /v1/runs/{run_id}/dashboard, Method: GET}
+        GetDispatch:
+          Type: HttpApi
+          Properties: {ApiId: !Ref PehleApi, Path: /v1/runs/{run_id}/dispatch, Method: GET}
+        ClaimBundle:
+          Type: HttpApi
+          Properties: {ApiId: !Ref PehleApi, Path: /v1/runs/{run_id}/bundles/{bundle_id}/claim, Method: PUT}
 
   PreviewFunction:
     Type: AWS::Serverless::Function
@@ -337,6 +378,17 @@ Resources:
               Dimensions:
                 - Name: FunctionName
                   Value: !Ref PreviewFunction
+        - Id: apifunction
+          ReturnData: false
+          MetricStat:
+            Period: 300
+            Stat: Sum
+            Metric:
+              Namespace: AWS/Lambda
+              MetricName: Errors
+              Dimensions:
+                - Name: FunctionName
+                  Value: !Ref ApiFunction
         - Id: ingestforecast
           ReturnData: false
           MetricStat:

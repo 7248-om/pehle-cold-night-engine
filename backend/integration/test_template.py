@@ -32,11 +32,13 @@ class TemplateTests(unittest.TestCase):
         event = RESOURCES["NightWorkflow"]["Properties"]["Events"]["Nightly"]
         self.assertEqual(event["Properties"]["State"]["If"], ["ScheduleLive", "ENABLED", "DISABLED"])
 
-    def test_only_iam_preview_has_an_http_route(self):
-        auth = RESOURCES["PehleApi"]["Properties"]["Auth"]
+    def test_api_routes_use_iam_and_cors(self):
+        api_props = RESOURCES["PehleApi"]["Properties"]
+        auth = api_props["Auth"]
         self.assertTrue(auth["EnableIamAuthorizer"])
         self.assertEqual(auth["DefaultAuthorizer"], "AWS_IAM")
-        routes = []
+        self.assertIn("CorsConfiguration", api_props)
+        routes = set()
         makefile = (ROOT / "backend/Makefile").read_text()
         for name, resource in RESOURCES.items():
             if resource["Type"] != "AWS::Serverless::Function":
@@ -46,8 +48,18 @@ class TemplateTests(unittest.TestCase):
             props = resource["Properties"]
             self.assertIn("Role", props)
             for event in props.get("Events", {}).values():
-                routes.append((name, event["Properties"]["Method"], event["Properties"]["Path"]))
-        self.assertEqual(routes, [("PreviewFunction", "GET", "/v1/preview")])
+                routes.add((name, event["Properties"]["Method"], event["Properties"]["Path"]))
+        expected = {
+            ("PreviewFunction", "GET", "/v1/preview"),
+            ("ApiFunction", "POST", "/v1/runs"),
+            ("ApiFunction", "GET", "/v1/runs/{run_id}/decisions"),
+            ("ApiFunction", "GET", "/v1/runs/{run_id}/alerts/{alert_id}"),
+            ("ApiFunction", "PUT", "/v1/runs/{run_id}/alerts/{alert_id}/confirmation"),
+            ("ApiFunction", "GET", "/v1/runs/{run_id}/dashboard"),
+            ("ApiFunction", "GET", "/v1/runs/{run_id}/dispatch"),
+            ("ApiFunction", "PUT", "/v1/runs/{run_id}/bundles/{bundle_id}/claim"),
+        }
+        self.assertEqual(routes, expected)
 
     def test_storage_and_monitoring(self):
         bucket = RESOURCES["PehleArtifactsBucket"]["Properties"]
