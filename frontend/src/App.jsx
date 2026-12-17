@@ -1,4 +1,7 @@
 import CropEvidence from "./CropEvidence.jsx";
+import StoryBar from "./StoryBar.jsx";
+import { STORY } from "./story.js";
+import { FARMER_PROFILES, REPLAY_TICKS, TABS } from "./replayConfig.js";
 import NightOverview from "./NightOverview.jsx";
 import Fulfillment from "./Fulfillment.jsx";
 import BlanketPlan from "./BlanketPlan.jsx";
@@ -20,29 +23,6 @@ import {
   startRun,
 } from "./apiClient.js";
 
-const TABS = [
-  { id: "cost-loss", label: "Cost-Loss Screen" },
-  { id: "farmer", label: "Farmer Phone" },
-  { id: "dashboard", label: "Community Dashboard" },
-  { id: "dispatch", label: "Shelter & Volunteer Dispatch" },
-];
-
-const REPLAY_TICKS = [
-  { iso: "2026-01-14T20:59:00+05:30", short: "20:59 (Pre-forecast)" },
-  { iso: "2026-01-14T21:00:00+05:30", short: "21:00 IST" },
-  { iso: "2026-01-14T21:15:00+05:30", short: "21:15 IST (Start)" },
-  { iso: "2026-01-14T22:00:00+05:30", short: "22:00 IST (Reminder)" },
-  { iso: "2026-01-15T00:00:00+05:30", short: "00:00 IST (Model D)" },
-  { iso: "2026-01-15T03:00:00+05:30", short: "03:00 IST (Revise)" },
-  { iso: "2026-01-15T05:00:00+05:30", short: "05:00 IST (End)" },
-];
-
-const FARMER_PROFILES = [
-  { farmerId: "F07", label: "Sita (F07) · Potato · Market" },
-  { farmerId: "F08", label: "Mohan (F08) · Mustard (Demo placeholder) · North fields" },
-  { farmerId: "F09", label: "Geeta (F09) · Wheat · Market" },
-];
-
 const STATE_STYLES = {
   OPEN: { bg: "#dcfce7", fg: "#166534" },
   WAITING: { bg: "#fef3c7", fg: "#92400e" },
@@ -50,6 +30,14 @@ const STATE_STYLES = {
   CLEARED: { bg: "#e0f2fe", fg: "#075985" },
   UNTIMED: { bg: "#e2e8f0", fg: "#334155" },
 };
+
+function storyRequested() {
+  try {
+    return new URLSearchParams(window.location.search).has("story");
+  } catch {
+    return false;
+  }
+}
 
 function formatIst(iso) {
   if (!iso) return "—";
@@ -96,12 +84,35 @@ export default function App() {
   const [error, setError] = useState(null);
   const [reroute, setReroute] = useState(null);
   const [actionNote, setActionNote] = useState("");
+  const [storyOn, setStoryOn] = useState(storyRequested);
+  const [storyIndex, setStoryIndex] = useState(0);
 
   const generation = useRef(0);
   const [initialRequest] = useState(resumeRequest);
   const confirming = useRef(false);
   const practice = runMeta?.scenario === "community.demo";
   const currentTick = REPLAY_TICKS[tickIndex];
+
+  const selectFarmer = id => {
+    setFarmerId(id);
+    try {
+      sessionStorage.setItem("pehle.demo.farmer", id);
+    } catch {
+      // Selection still works for the current page.
+    }
+  };
+
+  // Story beats only navigate. Any write still needs an explicit click.
+  const goToBeat = index => {
+    const beat = STORY[index];
+    if (!beat) return;
+    setStoryIndex(index);
+    setTickIndex(REPLAY_TICKS.findIndex(t => t.iso === beat.tick));
+    setActiveTab(beat.tab);
+    selectFarmer(beat.farmerId);
+    setVolunteerId(beat.role);
+    setReroute(null);
+  };
 
   const loadRunState = useCallback(async (runId, asOfIso, selectedFarmer) => {
     const generationId = ++generation.current;
@@ -283,6 +294,12 @@ export default function App() {
               <option value="practice">Scripted practice</option>
             </select>
           </label>
+          <button type="button" aria-pressed={storyOn}
+            onClick={() => { if (storyOn) setStoryOn(false); else { setStoryOn(true); goToBeat(0); } }}
+            style={{ padding: "0.45rem 0.85rem", borderRadius: 8, border: "1px solid #0f766e",
+              background: storyOn ? "#0f766e" : "#ffffff", color: storyOn ? "#ffffff" : "#0f766e", fontWeight: 600 }}>
+            {storyOn ? "Story mode on" : "Story mode"}
+          </button>
           <span
             style={{
               padding: "0.3rem 0.65rem",
@@ -311,6 +328,9 @@ export default function App() {
           </button>
         </div>
       </header>
+
+      {storyOn && <StoryBar index={storyIndex} onGo={goToBeat} onClose={() => setStoryOn(false)}
+        disabled={actionBusy} />}
 
       {/* Replay Slider & Clock Metadata */}
       <section style={{ padding: "0.9rem 1rem", background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 10, marginBottom: "1rem" }}>
@@ -349,6 +369,12 @@ export default function App() {
             style={{ flex: 1, minWidth: 220 }}
           />
           <span style={{ fontSize: "0.88rem", color: "#334155", minWidth: 165 }}>{currentTick.short}</span>
+        </div>
+        <div className="tick-chips" role="group" aria-label="Jump to replay time">
+          {REPLAY_TICKS.slice(1).map((t, i) => (
+            <button key={t.iso} type="button" title={t.short} aria-pressed={tickIndex === i + 1}
+              disabled={actionBusy} onClick={() => setTickIndex(i + 1)}>{t.chip}</button>
+          ))}
         </div>
       </section>
 
@@ -444,14 +470,7 @@ export default function App() {
               <h2 style={{ margin: 0 }}>Shared Forecast &amp; Cost-Loss Thresholds</h2>
               <label style={{ fontSize: "0.9rem" }}>
                 Farmer / Crop:{" "}
-                <select value={farmerId} onChange={(e) => {
-                  setFarmerId(e.target.value);
-                  try {
-                    sessionStorage.setItem("pehle.demo.farmer", e.target.value);
-                  } catch {
-                    // Selection still works for the current page.
-                  }
-                }} style={{ padding: "0.3rem 0.5rem" }}>
+                <select value={farmerId} onChange={(e) => selectFarmer(e.target.value)} style={{ padding: "0.3rem 0.5rem" }}>
                   {FARMER_PROFILES.map((p) => (
                     <option key={p.farmerId} value={p.farmerId}>
                       {p.label}
