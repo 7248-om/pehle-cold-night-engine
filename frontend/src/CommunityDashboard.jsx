@@ -12,7 +12,7 @@ const day = new Intl.DateTimeFormat("en-IN", {
 });
 
 export default function CommunityDashboard({ data }) {
-  const { confirmed, total, follow_up: queue, history } = data;
+  const { confirmed, total, follow_up: queue, history, not_alerted: notAlerted = [] } = data;
   const flagged = queue.filter(row => row.status === "FLAGGED");
   const sorted = [...queue].sort((a, b) => stages[a.status].rank - stages[b.status].rank);
   return (
@@ -65,6 +65,25 @@ export default function CommunityDashboard({ data }) {
           </ul>
         </section>
       </div>
+      {notAlerted.length > 0 && (
+        <section className="community-not-alerted" aria-label="Screened, not alerted in this replay">
+          <h3>Why not alerted? ({notAlerted.length} screened in this replay)</h3>
+          <p>These profiles were screened against the forecast and stayed below their crop alert rule.</p>
+          <ul>
+            {notAlerted.map(row => (
+              <li className="community-line" key={row.farmer_id}>
+                <div>
+                  <strong>{row.name}</strong> · {row.farmer_id}
+                  <small>
+                    {row.zone} · {row.crop} ({row.stage.replaceAll("_", " ")}) · boundary {row.boundary_c}°C · {row.models_met}/{row.model_count} models met it
+                  </small>
+                </div>
+                <small>{row.reason}</small>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   );
 }
