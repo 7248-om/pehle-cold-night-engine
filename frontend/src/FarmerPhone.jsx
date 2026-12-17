@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import HindiAudio from "./HindiAudio.jsx";
 import SimpleCard from "./SimpleCard.jsx";
+import { PHONE_PREFS, readPhoneFlag, writePhoneFlag } from "./phonePrefs.js";
 
 const time = new Intl.DateTimeFormat("hi-IN", {
   day: "numeric", month: "short", hour: "2-digit", minute: "2-digit",
@@ -17,25 +18,35 @@ export default function FarmerPhone({ alert, forecast, communityTotal, community
   const others = communityTotal - 1;
   const replies = communityConfirmed - Number(confirmed);
   const expired = Date.parse(forecast.as_of) >= Date.parse(alert.action_by);
-  // Remember the view across reloads after Done, for this browser session only.
-  const [simple, setSimpleState] = useState(() => {
-    try { return sessionStorage.getItem("pehle.simple") === "1"; } catch { return false; }
-  });
+  // Remember display toggles across reloads after Done, for this browser session only.
+  const [simple, setSimpleState] = useState(() => readPhoneFlag(PHONE_PREFS.simple));
+  const [largeText, setLargeTextState] = useState(() => readPhoneFlag(PHONE_PREFS.largeText));
   const setSimple = on => {
     setSimpleState(on);
-    try { sessionStorage.setItem("pehle.simple", on ? "1" : "0"); } catch { /* view still switches */ }
+    writePhoneFlag(PHONE_PREFS.simple, on);
+  };
+  const setLargeText = on => {
+    setLargeTextState(on);
+    writePhoneFlag(PHONE_PREFS.largeText, on);
   };
   return (
-    <article lang="hi" style={{ maxWidth: 390, margin: "auto", border: "1px solid #cbd5e1",
-      borderRadius: 22, overflow: "hidden", lineHeight: 1.6, boxShadow: "0 8px 24px #0f172a12" }}>
+    <article lang="hi" className="farmer-phone" data-large={largeText ? "true" : undefined}
+      style={{ maxWidth: "100%", width: "min(390px, 100%)", margin: "auto", border: "1px solid #cbd5e1",
+        borderRadius: 22, overflow: "hidden", lineHeight: 1.6, boxShadow: "0 8px 24px #0f172a12" }}>
       <header style={{ padding: "1rem", background: "#134e4a", color: "white" }}>
         <div className="phone-top">
           <span>PEHLE · अभ्यास · {alert.alert_id}</span>
-          <button type="button" className="simple-toggle" aria-pressed={simple} onClick={() => setSimple(!simple)}>
-            सरल <span lang="en">/ Simple</span>
-          </button>
+          <div className="phone-actions">
+            <button type="button" className="simple-toggle" aria-pressed={largeText}
+              aria-label="बड़ा पाठ 125%" onClick={() => setLargeText(!largeText)}>
+              बड़ा <span lang="en">/ 125%</span>
+            </button>
+            <button type="button" className="simple-toggle" aria-pressed={simple} onClick={() => setSimple(!simple)}>
+              सरल <span lang="en">/ Simple</span>
+            </button>
+          </div>
         </div>
-        <h3 style={{ margin: "0.3rem 0", fontSize: "1.3rem" }}>{alert.farmer_name} · पाले की आशंका</h3>
+        <h3 style={{ margin: "0.3rem 0", fontSize: "1.3em" }}>{alert.farmer_name} · पाले की आशंका</h3>
         <span>{confirmed ? "पुष्टि दर्ज हो गई" : "पुष्टि बाकी है"}</span>
       </header>
       {simple ? (
@@ -56,7 +67,7 @@ export default function FarmerPhone({ alert, forecast, communityTotal, community
         <p>{alert.text}</p>
         <HindiAudio text={alert.text} url={alert.audio_url} />
         {farmer && (
-          <section style={{ color: "#334155", fontSize: "0.95rem", margin: "0.75rem 0 1rem" }}>
+          <section style={{ color: "#334155", fontSize: "0.95em", margin: "0.75rem 0 1rem" }}>
             <strong>अभी का अनुमान क्या कहता है?</strong>
             <div>यह अभ्यास का स्कोर है। इससे पाला पड़ने की सही संभावना पता नहीं चलती।</div>
             <p style={{ margin: "0.25rem 0 0.75rem" }}>
