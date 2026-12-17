@@ -7,7 +7,7 @@ import NightTimeline from "./NightTimeline.jsx";
 import StoryBar from "./StoryBar.jsx";
 import { errorNotice, freshness } from "./serviceNotice.js";
 import { STORY } from "./story.js";
-import { FARMER_PROFILES, REPLAY_TICKS, TABS } from "./replayConfig.js";
+import { FARMER_PROFILES, REPLAY_TICKS, TABS, linkedView } from "./replayConfig.js";
 import NightOverview from "./NightOverview.jsx";
 import Fulfillment from "./Fulfillment.jsx";
 import BlanketPlan from "./BlanketPlan.jsx";
@@ -39,6 +39,14 @@ const STATE_STYLES = {
 
 const VOLUNTEERS = { V1: "Isha", V2: "Kabir" };
 const percent = value => (value * 100).toFixed(1) + "%";
+
+function viewFromAddress() {
+  try {
+    return linkedView(window.location.search);
+  } catch {
+    return { tickIndex: null, tab: null };
+  }
+}
 
 function storyRequested() {
   try {
@@ -77,7 +85,8 @@ function resumeRequest() {
 }
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState("cost-loss");
+  const [linked] = useState(viewFromAddress);
+  const [activeTab, setActiveTab] = useState(linked.tab ?? "cost-loss");
   const [tickIndex, setTickIndex] = useState(2); // 21:15 IST default
   const [farmerId, setFarmerId] = useState("F07");
   const [volunteerId, setVolunteerId] = useState("V1");
@@ -192,7 +201,7 @@ export default function App() {
           // Continue with an in-memory replay when storage is unavailable.
         }
         const cursor = REPLAY_TICKS.findIndex(t => Date.parse(t.iso) >= Date.parse(meta.as_of));
-        setTickIndex(cursor < 0 ? REPLAY_TICKS.length - 1 : Math.max(2, cursor));
+        setTickIndex(linked.tickIndex ?? (cursor < 0 ? REPLAY_TICKS.length - 1 : Math.max(2, cursor)));
         setFarmerId(selected);
         setVolunteerId("V1");
         setRunMeta({ ...meta, scenario });

@@ -23,3 +23,12 @@ export const FARMER_PROFILES = [
 ];
 
 export const ROLES = ["V1", "V2", "C1"];
+
+// Read a shared view from the address, e.g. ?at=03:00&tab=dispatch. Unknown values are ignored.
+// Links only choose what to show; they never write to the replay.
+export function linkedView(search) {
+  const params = new URLSearchParams(search);
+  const tick = REPLAY_TICKS.findIndex(t => t.chip === params.get("at"));
+  const tab = TABS.find(t => t.id === params.get("tab"))?.id ?? null;
+  return { tickIndex: tick < 0 ? null : tick, tab };
+}
