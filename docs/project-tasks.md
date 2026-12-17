@@ -1,0 +1,79 @@
+# Pehle implementation checklist
+
+**Goal** — Replay one cold night, explain why three audiences act at different times, hear a Hindi advisory, confirm an action, and show two volunteers competing for one bundle.
+
+Based on the Pehle project PDF and repository scaffold. Work down the numbered tasks. Check each box after verifying its result. The farmer loop, community dashboard and cost-loss comparison take priority over dispatch polish.
+
+## Already in the repository
+
+- [x] Create the Python package, initial risk and cost-loss functions, unit test file and four Lambda entry points.
+- [x] Scaffold the React tabs and replay slider.
+- [x] Draft the [architecture](architecture.md), schema, workflow, SAM template, personas, Hindi copy and demo script.
+
+These checks cover file contents only. Deployment, test results and placeholder values remain unverified.
+
+## 1. Establish a reproducible night
+
+- [ ] **01** Pick one village, coordinates, local timezone and overnight interval. Check hourly temperature at 2 m, dew point, cloud cover, wind and model availability against a sample API response. Save the raw response and a normalized fixture in [backend/data](../backend/data/) with units, provider, issue time and valid times. Verify the hours cross midnight in order and load offline. Label historical observations separately from forecasts.
+- [ ] **02** Run the backend tests and frontend build using the [README](../README.md). Record and fix baseline failures.
+- [ ] **03** Complete the [verification checklist](verification-checklist.md). Record event requirements and deadline, AWS region, permissions, service availability, budget alerts and India delivery constraints. Test a short Hindi Polly clip early. Skip optional Bedrock checks unless using it.
+- [ ] **04** Replace the crop placeholder with 3–4 crops, stages, damage thresholds, cited extension guidance and matching advisory templates. Label unsupported values as demo placeholders in data and UI.
+- [ ] **05** Seed a fictional community, crop assignments, zones, vulnerability, shelter capacity, collection points, stock, volunteers and labelled alert outcomes. Include enough cases for a confirmation, an escalation and a contested bundle.
+- [ ] **06** Sketch the phone and dashboard. Agree on example request and response JSON for replay, decisions, alerts, confirmations, dashboard, dispatch and claims. Include IDs, timestamps, states and errors.
+
+**Checkpoint** — A teammate can load the same night and identify which inputs are sourced, assumed or simulated.
+
+## 2. Finish the local decision engine
+
+- [ ] **07** Implement forecast parsing and validation in [ingest_forecast.py](../backend/lambdas/ingest_forecast.py). Handle missing hours, unit conversion, timeouts and stale data. Show snapshot age and stop evaluation when no usable data exists.
+- [ ] **08** Review [risk_model.py](../backend/src/pehle_engine/risk_model.py). Score each hour using cloud, wind, dew-point gap and temperature. Report minimum and timing, adjusted crop margin, worst hour, risk level and reasons. Keep zone exposure separate from crop damage.
+- [ ] **09** Derive uncertainty from model spread or label a documented fallback assumption. Demonstrate strong disagreement widening the band and triggering Watch. Explain what change would lower each alert.
+- [ ] **10** Document how inputs yield event likelihood p. Label heuristic estimates. Configure cost C and missed loss L per audience, stage and zone. Test p > C/L below, at and above equality, plus invalid inputs.
+- [ ] **11** Wire [evaluate_night.py](../backend/lambdas/evaluate_night.py) to return the first crossing, action window and explanation per audience. Specify what is known at each replay step. Label simulated forecast updates and avoid using future observations.
+- [ ] **12** Test clear/calm, cloudy/windy, warm, ambiguous and above-freezing air cases. Include two crop stages, a no-alert night and a deterministic three-audience replay.
+
+**Checkpoint** — A local test shows three distinct decision times from one shared scenario and explains each threshold crossing.
+
+## 3. Connect AWS and replay
+
+- [ ] **13** Finalize [DynamoDB keys](../infra/dynamodb_schema.md) and queries for profiles, forecasts, alerts, confirmations, zones, shelters, inventory, claims and audit events. Define replay isolation and duplicate prevention keys.
+- [ ] **14** Complete [SAM resources](../infra/template.yaml) for Lambda, DynamoDB, private S3, API Gateway, Step Functions and EventBridge. Configure Polly access, least-privilege roles, logs, error alarms and environment settings.
+- [ ] **15** Validate, build and deploy a demo stack. Upload the snapshot, seed records and provide a reset command scoped to one demo run.
+- [ ] **16** Route the schedule and replay clock through the same ingestion and evaluation handlers. Keep scheduling disabled during replay. Persist decisions once and test retries and backward scrubbing.
+- [ ] **17** Expose the agreed API routes. Validate inputs, restrict writes by role, configure frontend origins and test success, denial and conflict responses. Keep contact details out of public views and logs.
+- [ ] **18** Connect the React slider to the API. Show local date and time, data age, replay mode, loading and errors. Plot the shared forecast band and mark each audience’s threshold, decision time and rationale.
+
+**Checkpoint** — Replay works from S3 with the weather API offline. Replaying the same step creates no duplicate alerts.
+
+## 4. Close the farmer loop
+
+- [ ] **19** Review [Hindi templates](../content/hindi_templates.md) for plain language, crop, stage, timing and advisory wording. Generate Polly audio, cache it in S3 and listen for correct numbers, temperatures and times.
+- [ ] **20** Build the mobile alert with Hindi text, play/replay, action window, reasons, sensitivity note and Done. Keep text usable if audio fails.
+- [ ] **21** Persist Done with farmer ID, alert ID and timestamp. Make repeated taps safe and refresh the phone and dashboard from stored state.
+- [ ] **22** Finish the [escalation workflow](../infra/escalation_workflow.asl.json). Send once, wait, remind once, wait, flag and notify the coordinator. Stop on confirmation. Test confirmation during either wait and at the reminder boundary.
+- [ ] **23** Show confirmed count, pending list, follow-up status, anonymized neighbour prompt and labelled simulated history including false alarms. Keep unconfirmed actions pending or flagged.
+
+**Checkpoint** — Confirm one case and leave another unanswered. Only the second receives a reminder and coordinator flag.
+
+## 5. Add shelter and volunteer dispatch
+
+- [ ] **24** Document a zone scoring rule using exposure, vulnerability and capacity. Display ranked zones, risk colours with text labels and estimated blanket and bed shortfalls.
+- [ ] **25** Generate a pre-positioning plan on threshold crossing. Map collection points, stock, destinations, quantities and unmet demand. Test insufficient stock.
+- [ ] **26** Implement an atomic DynamoDB claim and inventory update. Race two volunteers for one bundle. Verify one winner, one stock deduction and a useful reroute for the other volunteer.
+- [ ] **27** Track donation, assignment, pickup and delivery. Allow coordinator reassignment when demand changes, notify the affected volunteer in the demo and preserve the audit trail.
+
+**Checkpoint** — Both volunteer screens and the coordinator view agree after a conflict, reassignment and delivery.
+
+## 6. Verify, deploy and submit
+
+- [ ] **28** Run unit, API and end-to-end tests. Exercise stale forecasts, failed audio, duplicate requests, delayed confirmations, concurrent claims and reset. Check mobile layout, Hindi rendering and keyboard controls.
+- [ ] **29** Publish the frontend on Amplify, configure the demo API and smoke-test from a fresh browser. Review access, secrets, consent, retention and costs. Document setup, reset and teardown.
+- [ ] **30** Update personas, architecture diagram and [demo script](../content/demo_script.md). Identify real AWS operations, stored data, simulated users, history, time and delivery. Describe limitations and avoid claims of field validation.
+- [ ] **31** Freeze features before recording. Rehearse a three-minute walkthrough covering problem, setup, replay, Hindi audio, Done, dashboard, competing claims, AWS architecture and next steps. Save a backup recording.
+- [ ] **32** Check the official submission requirements again. Test repository, hosted demo and video links as a reviewer. Submit before the deadline, save confirmation and schedule cleanup after judging.
+
+## Optional and future work
+
+If time remains, add a same-village two-crop comparison or reviewed Bedrock/Strands wording. Keep decisions deterministic.
+
+After the hackathon, evaluate registered SMS, Amazon Connect IVR, WhatsApp, live shelter updates, outcome-based calibration, additional hazards and pilots with farmer groups, NGOs and municipalities.

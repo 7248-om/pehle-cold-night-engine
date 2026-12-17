@@ -1,5 +1,7 @@
 # Pehle (पहले): Cold-Night Decision Engine
 
+[Implementation checklist](docs/project-tasks.md)
+
 > **Winter Hacks 2026 (WeMakeDevs x AWS)** — Bring-your-own-idea entry combining *Paala* (frost alerts) and *Thandi Raat Dispatch* (cold-wave pre-positioning).
 
 **Status note:** This repository is initialized from the project proposal and build plan. All crop thresholds, sample forecast values, and simulated alert histories included during setup are **demo placeholders** until verified against agricultural extension sources and live AWS/API capabilities.
