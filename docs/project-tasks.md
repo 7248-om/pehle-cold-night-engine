@@ -21,26 +21,29 @@ These checks cover file contents only. Deployment, test results and placeholder 
 - [x] **04** Replace the crop placeholder with 3–4 crops, stages, damage thresholds, cited extension guidance and matching advisory templates. Label unsupported values as demo placeholders in data and UI.
   - [Evidence and limitations](crop-evidence.md) cover three crops. Mustard remains a labelled demo threshold.
 - [x] **05** Seed a fictional community, crop assignments, zones, vulnerability, shelter capacity, collection points, stock, volunteers and labelled alert outcomes. Include enough cases for a confirmation, an escalation and a contested bundle.
-  - Seeded in [community_seed.json](../backend/data/community_seed.json) (3 sub-zones, 3 shelters, 10 simulated farmers across potato/mustard/wheat, 3 collection points, stock, 3 volunteers, 4 dispatch bundles, 10 alert states, and labelled simulated history). Verified by unit tests covering confirmation (`alert-20261217-f01`), escalation (`alert-20261217-f08` / `f09`), and contested bundle (`bundle-kh-01` -> `bundle-kh-02`).
-- [ ] **06** Sketch the phone and dashboard. Agree on example request and response JSON for replay, decisions, alerts, confirmations, dashboard, dispatch and claims. Include IDs, timestamps, states and errors.
+  - [Offline seed](../backend/data/community.demo.json) and [replay instructions](../content/personas.md#fictional-replay-cast) cover 10 farmers, 3 zones and 2 competing volunteers.
+- [x] **06** Sketch the [phone and dashboard](wireframes.html). Draft [API contracts](api.md) with [request and response JSON](api-examples.json) for replay, decisions, alerts, confirmations, dashboard, dispatch and claims. Include IDs, timestamps, states and errors.
 
 **Checkpoint** — A teammate can load the same night and identify which inputs are sourced, assumed or simulated.
 
 ## 2. Finish the local decision engine
 
-- [ ] **07** Implement forecast parsing and validation in [ingest_forecast.py](../backend/lambdas/ingest_forecast.py). Handle missing hours, unit conversion, timeouts and stale data. Show snapshot age and stop evaluation when no usable data exists.
-- [ ] **08** Review [risk_model.py](../backend/src/pehle_engine/risk_model.py). Check sustained exposure for wheat. Score each hour using cloud, wind, dew-point gap and temperature. Report minimum and timing, adjusted crop margin, worst hour, risk level and reasons. Keep zone exposure separate from crop damage.
-- [ ] **09** Derive uncertainty from model spread or label a documented fallback assumption. Demonstrate strong disagreement widening the band and triggering Watch. Explain what change would lower each alert.
-- [ ] **10** Document how inputs yield event likelihood p. Label heuristic estimates. Configure cost C and missed loss L per audience, stage and zone. Test p > C/L below, at and above equality, plus invalid inputs.
-- [ ] **11** Wire [evaluate_night.py](../backend/lambdas/evaluate_night.py) to return the first crossing, action window and explanation per audience. Specify what is known at each replay step. Label simulated forecast updates and avoid using future observations.
-- [ ] **12** Test clear/calm, cloudy/windy, warm, ambiguous and above-freezing air cases. Include two crop stages, a no-alert night and a deterministic three-audience replay.
+- [x] **07** Implement forecast parsing and validation in [ingest_forecast.py](../backend/lambdas/ingest_forecast.py). Handle missing hours, unit conversion, timeouts and stale data. Show snapshot age and stop evaluation when no usable data exists.
+- [x] **08** Review [risk_model.py](../backend/src/pehle_engine/risk_model.py). Check sustained exposure for wheat. Score each hour using cloud, wind, dew-point gap and temperature. Report minimum and timing, adjusted crop margin, worst hour, risk level and reasons. Keep zone exposure separate from crop damage.
+- [x] **09** Derive uncertainty from model spread or label a documented fallback assumption. Demonstrate strong disagreement widening the band and triggering Watch. Explain what change would lower each alert. See [worked example](crop-evidence.md#forecast-uncertainty-and-alert-sensitivity).
+- [x] **10** [Document](cost-loss.md) how inputs yield event likelihood p. Label heuristic estimates. Configure cost C and missed loss L per audience, stage and zone. Test p > C/L below, at and above equality, plus invalid inputs.
+- [x] **11** Wire [evaluate_night.py](../backend/lambdas/evaluate_night.py) to return the first crossing, action window and explanation per audience. Specify [what is known at each replay step](api.md#local-replay-clock). Label simulated forecast updates and avoid using future observations.
+- [x] **12** Test clear/calm, cloudy/windy, warm, ambiguous and above-freezing air cases. Include two crop stages, a no-alert night and a deterministic three-audience replay.
 
-**Checkpoint** — A local test shows three distinct decision times from one shared scenario and explains each threshold crossing.
+**Checkpoint passed** — The [offline scenario tests](../backend/tests/test_night_scenarios.py) reproduce the same crossings and explanations twice. The synthetic Market replay triggers the farmer at 21:00 IST, shelter at 00:00 and volunteer at 03:00. All three windows expire by 05:00. These checks verify the configured rules using simulated inputs. Field accuracy remains unverified.
+
+Run the full suite from `backend/` with `python3 -m unittest discover -s tests -v`.
 
 ## 3. Connect AWS and replay
 
-- [ ] **13** Finalize [DynamoDB keys](../infra/dynamodb_schema.md) and queries for profiles, forecasts, alerts, confirmations, zones, shelters, inventory, claims and audit events. Define replay isolation and duplicate prevention keys.
-- [ ] **14** Complete [SAM resources](../infra/template.yaml) for Lambda, DynamoDB, private S3, API Gateway, Step Functions and EventBridge. Configure Polly access, least-privilege roles, logs, error alarms and environment settings.
+- [x] **13** Finalize [DynamoDB keys](../infra/dynamodb_schema.md) and queries for profiles, forecasts, alerts, confirmations, zones, shelters, inventory, claims and audit events. Define replay isolation and duplicate prevention keys.
+- [x] **14** Complete [SAM resources](../infra/template.yaml) for Lambda, DynamoDB, private S3, API Gateway, Step Functions and EventBridge. Configure Polly access, least-privilege roles, logs, error alarms and environment settings.
+  - [Stack guide](../infra/README.md) covers the IAM preview, disabled schedule and offline checks. SAM validation and build passed locally. Cloud access and deployment remain pending.
 - [ ] **15** Validate, build and deploy a demo stack. Upload the snapshot, seed records and provide a reset command scoped to one demo run.
 - [ ] **16** Route the schedule and replay clock through the same ingestion and evaluation handlers. Keep scheduling disabled during replay. Persist decisions once and test retries and backward scrubbing.
 - [ ] **17** Expose the agreed API routes. Validate inputs, restrict writes by role, configure frontend origins and test success, denial and conflict responses. Keep contact details out of public views and logs.

@@ -1,48 +1,406 @@
-AWSTemplateFormatVersion: "2010-09-09"
+AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
-Description: Pehle (Cold-Night Decision Engine) starter AWS SAM template.
+Description: Pehle cold-night demo, offline snapshots by default
+
+Parameters:
+  ForecastMode:
+    Type: String
+    AllowedValues: [snapshot, live]
+    Default: snapshot
+  EnableNightlyCheck:
+    Type: String
+    AllowedValues: ['false', 'true']
+    Default: 'false'
+
+Conditions:
+  ScheduleLive: !And
+    - !Equals [!Ref EnableNightlyCheck, 'true']
+    - !Equals [!Ref ForecastMode, live]
 
 Globals:
   Function:
     Runtime: python3.12
+    CodeUri: ../backend/
     Timeout: 15
     MemorySize: 256
+    LoggingConfig:
+      LogFormat: JSON
+      LogGroup: !Ref FunctionLogs
 
 Resources:
   PehleArtifactsBucket:
     Type: AWS::S3::Bucket
     Properties:
-      BucketName: !Sub "pehle-artifacts-${AWS::AccountId}-${AWS::Region}"
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+
+  SecureTransport:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref PehleArtifactsBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Deny
+            Principal: '*'
+            Action: 's3:*'
+            Resource:
+              - !GetAtt PehleArtifactsBucket.Arn
+              - !Sub '${PehleArtifactsBucket.Arn}/*'
+            Condition:
+              Bool:
+                aws:SecureTransport: 'false'
 
   PehleStateTable:
     Type: AWS::DynamoDB::Table
     Properties:
-      TableName: !Sub "pehle-state-${AWS::StackName}"
       BillingMode: PAY_PER_REQUEST
+      SSESpecification:
+        SSEEnabled: true
       AttributeDefinitions:
-        - AttributeName: pk
-          AttributeType: S
-        - AttributeName: sk
-          AttributeType: S
+        - {AttributeName: pk, AttributeType: S}
+        - {AttributeName: sk, AttributeType: S}
       KeySchema:
-        - AttributeName: pk
-          KeyType: HASH
-        - AttributeName: sk
-          KeyType: RANGE
+        - {AttributeName: pk, KeyType: HASH}
+        - {AttributeName: sk, KeyType: RANGE}
+
+  FunctionLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/pehle/${AWS::StackName}/lambda'
+      RetentionInDays: 7
+
+  FunctionLogPolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Action: [logs:CreateLogStream, logs:PutLogEvents]
+            Resource: !GetAtt FunctionLogs.Arn
+
+  ComputeRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      ManagedPolicyArns: [!Ref FunctionLogPolicy]
+
+  IngestRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      ManagedPolicyArns: [!Ref FunctionLogPolicy]
+      Policies:
+        - PolicyName: ForecastObjects
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [s3:GetObject, s3:PutObject]
+                Resource: !Sub '${PehleArtifactsBucket.Arn}/runs/*/forecasts/*'
+
+  RecordRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      ManagedPolicyArns: [!Ref FunctionLogPolicy]
+      Policies:
+        - PolicyName: RunTransactions
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:ConditionCheckItem]
+                Resource: !GetAtt PehleStateTable.Arn
+                Condition:
+                  ForAllValues:StringLike:
+                    dynamodb:LeadingKeys: ['RUN#*']
+
+  VoiceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      ManagedPolicyArns: [!Ref FunctionLogPolicy]
+      Policies:
+        - PolicyName: HindiTestClip
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: polly:SynthesizeSpeech
+                Resource: '*'
+                Condition:
+                  StringEquals:
+                    aws:RequestedRegion: !Ref AWS::Region
+              - Effect: Allow
+                Action: s3:PutObject
+                Resource: !Sub '${PehleArtifactsBucket.Arn}/audio/demo/hindi-test.mp3'
+
+  PehleApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: '$default'
+      Auth:
+        EnableIamAuthorizer: true
+        DefaultAuthorizer: AWS_IAM
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 5
+        ThrottlingRateLimit: 2
+
+  PreviewFunction:
+    Type: AWS::Serverless::Function
+    Metadata: {BuildMethod: makefile}
+    Properties:
+      Handler: lambdas.preview.handler
+      Role: !GetAtt ComputeRole.Arn
+      Events:
+        Preview:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref PehleApi
+            Path: /v1/preview
+            Method: GET
+
+  IngestForecastFunction:
+    Type: AWS::Serverless::Function
+    Metadata: {BuildMethod: makefile}
+    Properties:
+      Handler: lambdas.ingest_forecast.handler
+      Role: !GetAtt IngestRole.Arn
+      Environment:
+        Variables:
+          FORECAST_SOURCE_MODE: !Ref ForecastMode
+          PEHLE_S3_BUCKET: !Ref PehleArtifactsBucket
 
   EvaluateNightFunction:
     Type: AWS::Serverless::Function
+    Metadata: {BuildMethod: makefile}
     Properties:
-      CodeUri: ../backend/
-      Handler: lambdas/evaluate_night.handler
+      Handler: lambdas.evaluate_night.handler
+      Role: !GetAtt ComputeRole.Arn
+
+  ConfirmAlertFunction:
+    Type: AWS::Serverless::Function
+    Metadata: {BuildMethod: makefile}
+    Properties:
+      Handler: lambdas.confirm_alert.handler
+      Role: !GetAtt RecordRole.Arn
       Environment:
         Variables:
-          PEHLE_BUCKET: !Ref PehleArtifactsBucket
-          PEHLE_TABLE: !Ref PehleStateTable
-          FORECAST_SOURCE_MODE: snapshot
+          PEHLE_DYNAMODB_TABLE: !Ref PehleStateTable
+
+  ClaimBundleFunction:
+    Type: AWS::Serverless::Function
+    Metadata: {BuildMethod: makefile}
+    Properties:
+      Handler: lambdas.claim_bundle.handler
+      Role: !GetAtt RecordRole.Arn
+      Environment:
+        Variables:
+          PEHLE_DYNAMODB_TABLE: !Ref PehleStateTable
+
+  VoiceFunction:
+    Type: AWS::Serverless::Function
+    Metadata: {BuildMethod: makefile}
+    Properties:
+      Handler: lambdas.voice.handler
+      Role: !GetAtt VoiceRole.Arn
+      Environment:
+        Variables:
+          POLLY_HINDI_VOICE_ID: Kajal
+          POLLY_ENGINE: neural
+          PEHLE_S3_BUCKET: !Ref PehleArtifactsBucket
+
+  NightWorkflow:
+    Type: AWS::Serverless::StateMachine
+    Properties:
+      Type: STANDARD
+      Definition:
+        StartAt: Ingest
+        States:
+          Ingest:
+            Type: Task
+            Resource: !GetAtt IngestForecastFunction.Arn
+            Next: CheckForecast
+          CheckForecast:
+            Type: Choice
+            Choices:
+              - Variable: $.status
+                StringEquals: ok
+                Next: Evaluate
+            Default: Unavailable
+          Unavailable:
+            Type: Fail
+            Error: ForecastUnavailable
+          Evaluate:
+            Type: Task
+            Resource: !GetAtt EvaluateNightFunction.Arn
+            End: true
+      Policies:
+        - LambdaInvokePolicy:
+            FunctionName: !Ref IngestForecastFunction
+        - LambdaInvokePolicy:
+            FunctionName: !Ref EvaluateNightFunction
+      Events:
+        Nightly:
+          Type: ScheduleV2
+          Properties:
+            ScheduleExpression: cron(0 21 * * ? *)
+            ScheduleExpressionTimezone: Asia/Kolkata
+            State: !If [ScheduleLive, ENABLED, DISABLED]
+            Input: '{"zone_id":"agra-khandauli-01"}'
+            RetryPolicy:
+              MaximumRetryAttempts: 1
+              MaximumEventAgeInSeconds: 300
+
+  WorkflowErrors:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      Namespace: AWS/States
+      MetricName: ExecutionsFailed
+      Dimensions:
+        - Name: StateMachineArn
+          Value: !Ref NightWorkflow
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+
+  ApiErrors:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      Namespace: AWS/ApiGateway
+      MetricName: 5xx
+      Dimensions:
+        - Name: ApiId
+          Value: !Ref PehleApi
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+
+  FunctionErrors:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      Metrics:
+        - Id: total
+          Expression: SUM(METRICS())
+          Label: Pehle Lambda errors
+          ReturnData: true
+        - Id: preview
+          ReturnData: false
+          MetricStat:
+            Period: 300
+            Stat: Sum
+            Metric:
+              Namespace: AWS/Lambda
+              MetricName: Errors
+              Dimensions:
+                - Name: FunctionName
+                  Value: !Ref PreviewFunction
+        - Id: ingestforecast
+          ReturnData: false
+          MetricStat:
+            Period: 300
+            Stat: Sum
+            Metric:
+              Namespace: AWS/Lambda
+              MetricName: Errors
+              Dimensions:
+                - Name: FunctionName
+                  Value: !Ref IngestForecastFunction
+        - Id: evaluatenight
+          ReturnData: false
+          MetricStat:
+            Period: 300
+            Stat: Sum
+            Metric:
+              Namespace: AWS/Lambda
+              MetricName: Errors
+              Dimensions:
+                - Name: FunctionName
+                  Value: !Ref EvaluateNightFunction
+        - Id: voice
+          ReturnData: false
+          MetricStat:
+            Period: 300
+            Stat: Sum
+            Metric:
+              Namespace: AWS/Lambda
+              MetricName: Errors
+              Dimensions:
+                - Name: FunctionName
+                  Value: !Ref VoiceFunction
+        - Id: confirmalert
+          ReturnData: false
+          MetricStat:
+            Period: 300
+            Stat: Sum
+            Metric:
+              Namespace: AWS/Lambda
+              MetricName: Errors
+              Dimensions:
+                - Name: FunctionName
+                  Value: !Ref ConfirmAlertFunction
+        - Id: claimbundle
+          ReturnData: false
+          MetricStat:
+            Period: 300
+            Stat: Sum
+            Metric:
+              Namespace: AWS/Lambda
+              MetricName: Errors
+              Dimensions:
+                - Name: FunctionName
+                  Value: !Ref ClaimBundleFunction
 
 Outputs:
   ArtifactsBucketName:
     Value: !Ref PehleArtifactsBucket
   StateTableName:
     Value: !Ref PehleStateTable
+  NightWorkflowArn:
+    Value: !Ref NightWorkflow
+  PreviewUrl:
+    Value: !Sub 'https://${PehleApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/v1/preview'
+  LogGroup:
+    Value: !Ref FunctionLogs
