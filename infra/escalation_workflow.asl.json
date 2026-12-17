@@ -1,0 +1,56 @@
+{
+  "Comment": "Pehle alert escalation workflow: send -> wait N min -> re-nudge -> wait M min -> flag & notify coordinator",
+  "StartAt": "SendInitialAlert",
+  "States": {
+    "SendInitialAlert": {
+      "Type": "Pass",
+      "Comment": "Replace with Lambda invoke to create alert with idempotency key and Polly audio key.",
+      "Next": "WaitForFirstConfirmation"
+    },
+    "WaitForFirstConfirmation": {
+      "Type": "Wait",
+      "SecondsPath": "$.wait_initial_seconds",
+      "Next": "CheckConfirmationAfterInitial"
+    },
+    "CheckConfirmationAfterInitial": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.confirmed",
+          "BooleanEquals": true,
+          "Next": "ConfirmedEnd"
+        }
+      ],
+      "Default": "SendReNudge"
+    },
+    "SendReNudge": {
+      "Type": "Pass",
+      "Comment": "Replace with Lambda invoke to send voice/SMS re-nudge.",
+      "Next": "WaitForSecondConfirmation"
+    },
+    "WaitForSecondConfirmation": {
+      "Type": "Wait",
+      "SecondsPath": "$.wait_renudge_seconds",
+      "Next": "CheckConfirmationAfterReNudge"
+    },
+    "CheckConfirmationAfterReNudge": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.confirmed",
+          "BooleanEquals": true,
+          "Next": "ConfirmedEnd"
+        }
+      ],
+      "Default": "FlagAndNotifyCoordinator"
+    },
+    "FlagAndNotifyCoordinator": {
+      "Type": "Pass",
+      "Comment": "Replace with Lambda invoke to flag farmer case on dashboard and notify village coordinator.",
+      "End": true
+    },
+    "ConfirmedEnd": {
+      "Type": "Succeed"
+    }
+  }
+}

@@ -1,0 +1,3 @@
+# Core engine uses Python standard library only.
+# Uncomment for AWS Lambda / local AWS SDK integration:
+# boto3>=1.34.0
