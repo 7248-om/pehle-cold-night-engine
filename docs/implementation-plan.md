@@ -31,8 +31,7 @@ Updated 18 Dec 2026. **Start here if you are picking up work.** Sections 1–13 
 
 ### 0.1 Where things stand
 
-- All Option C build tasks are done on branch `demo/before-dawn` (48 commits ahead of `main`). Each commit passes the backend unit tests, the Moto integration tests, the frontend tests and the production build.
-- The branch is **not merged into `main`** yet. A pull request needs to be opened and reviewed (task H1).
+- All Option C build tasks were merged into `main` in PR #4 (`00024b9`), and all six **Should** improvements (`T3.1`, `T6.1`, `T6.2`, `N01`, `N02`, `N03`) are now built and verified on `main`.
 - Tag `demo-baseline-2026-12-18` marks a version checked before the polish work. Use it if a late change breaks the demo: `git checkout demo-baseline-2026-12-18`.
 - **Feature freeze: Sunday 20 Dec, 12:00 IST.** After that, bug fixes only. Submission target: Sunday 22:00 IST.
 
@@ -47,8 +46,11 @@ Updated 18 Dec 2026. **Start here if you are picking up work.** Sections 1–13 
 | T2.1 Wording | Names instead of ids, readable percentages, clearer conflict messages | across the app |
 | T2.2 Chart | Forecast chart readable on phones; models differ by dash pattern, not only colour | `ForecastBandChart.jsx`, `chartLayout.js` |
 | T2.3 Visual style | Shared tokens, dark "before dawn" header, light page in dark-mode browsers | `theme.css` |
+| T3.1 What changed | Shows Model D arrival at 00:00 and forecast revision at 03:00 with before/after scores and flips | `RevisionDiff.jsx`, `revisionDiff.js` |
 | T4.1 Simple farmer card | "सरल / Simple" view: audio first, icons, clock for the deadline, one big Done button | `SimpleCard.jsx` |
 | T5.1 Next actions | Ranked to-do list for the coordinator, each with its reason | `NextActions.jsx`, `nextActions.js` |
+| T6.1 Lock volunteer claims | Disables bundle claims until 03:00 IST in Forecast-driven mode; Scripted practice stays open | `claimGate.js`, `Fulfillment.jsx`, `App.jsx` |
+| T6.2 Reroute reason | Explains why the fallback bundle (e.g. B2) is offered using zone name and priority | `rerouteReason.js`, `App.jsx` |
 | T7.1 Timeline | The whole night on one strip: windows, alerts, reminders, flags, confirmations, claims | `NightTimeline.jsx`, `timeline.js` |
 | T7.2 AWS call panel | "Show AWS calls" lists each DynamoDB and S3 call (Boto3 → Moto) | `AwsTrace.jsx`, `backend/aws_trace.py` |
 | T7.3 Night report | Dawn summary, pilot questions, print button | `DawnReport.jsx`, `dawnReport.js` |
@@ -57,6 +59,9 @@ Updated 18 Dec 2026. **Start here if you are picking up work.** Sections 1–13 
 | T8.3 Degraded modes | Banner when the server is down, data-age badge, "Start a new run" | `serviceNotice.js` |
 | T9.1 One command | `./scripts/demo.sh` sets up and starts everything | `scripts/demo.sh` |
 | T10.1 Docs | README, submission write-up, architecture "what runs today" table | |
+| N01 Why not alerted | Lists screened unalerted wheat farmers on Community Dashboard with crop boundary and model counts | `forecast_alerts.py`, `local_api.py`, `run_store.py`, `CommunityDashboard.jsx` |
+| N02 Presenter shortcuts | Arrow keys `←` `→` step through Story mode, ignoring focused form controls | `StoryBar.jsx`, `story.js` |
+| N03 Glossary pop-ups | Tap/keyboard definitions for cost-loss, model agreement, effective leaf temperature and action window | `GlossaryTerm.jsx`, `glossary.js` |
 
 Known gaps in done work: the night report does not count cleared alerts or resolved conflicts (no record exists to count); older screens still use inline styles; no automated accessibility scan; the script has not been timed aloud.
 
@@ -101,12 +106,12 @@ Priority: **Must** = needed to submit · **Should** = clear improvement, do befo
 | H4 | Manual golden-path check, twice (T8.4) | Must | 1 h | H3 | |
 | H5 | Rehearse and record (T10.2) | Must | 4 h | H2, H4 | |
 | H6 | Submit (T10.3) | Must | 1 h | H5 | |
-| T6.1 | Lock volunteer claims until 03:00 | Should | 2 h | | |
-| T3.1 | "What changed" panel at 00:00 and 03:00 | Should | 2.5 h | | |
-| T6.2 | Say why the other volunteer gets B2 | Should | 1 h | | |
-| N01 | "Why not alerted?" for the two wheat farmers | Should | 1.5 h | | |
-| N02 | Presenter keyboard shortcuts | Should | 1 h | | |
-| N03 | Glossary pop-ups for hard terms | Should | 1.5 h | | |
+| T6.1 | Lock volunteer claims until 03:00 | Done | 2 h | | |
+| T3.1 | "What changed" panel at 00:00 and 03:00 | Done | 2.5 h | | |
+| T6.2 | Say why the other volunteer gets B2 | Done | 1 h | | |
+| N01 | "Why not alerted?" for the two wheat farmers | Done | 1.5 h | | |
+| N02 | Presenter keyboard shortcuts | Done | 1 h | | |
+| N03 | Glossary pop-ups for hard terms | Done | 1.5 h | | |
 | T6.3 | Schematic zone map | Could | 4 h | | |
 | T9.2 | `sam build` evidence (no deploy) | Could | 1 h | SAM CLI installed | |
 | T8.1 | Automated browser test with Playwright | Could | 3 h | Needs OK (download) | |
@@ -170,6 +175,7 @@ Priority: **Must** = needed to submit · **Should** = clear improvement, do befo
 - **Steps:** in `Fulfillment.jsx`, read the volunteer decision (passed down from `App.jsx`). If its timing state is not open, disable the claim buttons and show "Pickup window opens 03:00 IST". Keep the existing "Scripted practice" mode able to claim at any time. Frontend only; don't change the backend.
 - **Test:** add a small helper (for example `canClaim(decision, practice)`) with a test file.
 - **Done when:** at 00:00 claim buttons are disabled with the message; at 03:00 they work; story step 5 still works.
+- **Status (18 Dec 2026):** done in `claimGate.js`, `Fulfillment.jsx`, `App.jsx`, and `frontend/tests/claimGate.test.js`.
 
 #### T3.1 · "What changed" panel at 00:00 and 03:00
 
@@ -177,30 +183,35 @@ Priority: **Must** = needed to submit · **Should** = clear improvement, do befo
 - **Steps:** add `revisionDiff.js` that takes the previous and current decisions and returns, per audience, score before, score after and whether the decision flipped. Show it in a small `RevisionDiff.jsx` card above the cost-loss chart. Fetch the earlier tick's decisions the same way the read-only preview does.
 - **Test:** `frontend/tests/revisionDiff.test.js` with two small JSON fixtures.
 - **Done when:** at 00:00 the card names the new model and says the shelter decision crossed its cutoff.
+- **Status (18 Dec 2026):** done in `revisionDiff.js`, `RevisionDiff.jsx`, `App.jsx`, and `frontend/tests/revisionDiff.test.js`.
 
 #### T6.2 · Say why the other volunteer gets B2
 
 - **Problem:** the losing volunteer is offered B2, but not why.
 - **Steps:** in the conflict message in `Fulfillment.jsx`, add the reason from data you already have: "B2 is the next open bundle, going to *zone name* (priority 2)". Don't invent distances or times.
 - **Done when:** the message names the zone and its priority, and both race outcomes still read correctly.
+- **Status (18 Dec 2026):** done in `rerouteReason.js`, `App.jsx`, and `frontend/tests/rerouteReason.test.js`.
 
 #### N01 · "Why not alerted?" for the two wheat farmers
 
 - **Problem:** 8 of 10 farmers are alerted. A judge will ask about the other two, and the answer (their crop is below its damage boundary) shows the engine is selective, not a blanket alarm.
 - **Steps:** on the Community Dashboard, list farmers who were screened but not alerted, each with one line: crop, its boundary, how many models met it. Use data the dashboard already returns; if a field is missing, add it in both backends with tests.
 - **Done when:** both wheat farmers appear with a reason, labelled "in this replay".
+- **Status (18 Dec 2026):** done in `forecast_alerts.py`, `local_api.py`, `run_store.py`, `CommunityDashboard.jsx`, `test_api.py`, and `test_local_api.py`.
 
 #### N02 · Presenter keyboard shortcuts
 
 - **Problem:** during the recording, mouse travel between story steps wastes time and can mis-click.
 - **Steps:** in `StoryBar.jsx`, when story mode is on, the → and ← keys go to the next and previous step. Ignore keys while focus is in an input or select. Show a small hint "← → to move".
 - **Done when:** the whole story can be driven by keyboard; typing in fields is unaffected.
+- **Status (18 Dec 2026):** done in `story.js`, `StoryBar.jsx`, `night.css`, and `frontend/tests/story.test.js`.
 
 #### N03 · Glossary pop-ups for hard terms
 
 - **Problem:** "cost-loss", "model agreement", "effective leaf temperature" and "action window" are unfamiliar to most judges.
 - **Steps:** add `glossary.js` with a one-sentence plain definition per term. Wrap the first use of each term in a `<abbr>`-style button that shows the definition on click or focus (not hover only, so it works on phones and keyboards).
 - **Done when:** each term has a definition reachable by tap and keyboard; no definition claims accuracy the demo doesn't have.
+- **Status (18 Dec 2026):** done in `glossary.js`, `GlossaryTerm.jsx`, `App.jsx`, `ForecastBandChart.jsx`, `night.css`, and `frontend/tests/glossary.test.js`.
 
 #### T6.3 · Schematic zone map
 
