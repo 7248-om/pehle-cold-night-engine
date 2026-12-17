@@ -191,6 +191,11 @@ class ApiTests(unittest.TestCase):
         _, _, dash = _req(self.app, "GET", path + "/dashboard", role="coordinator", actor_id="C1")
         self.assertEqual((dash["confirmed"], dash["total"], dash["community_size"]), (0, 8, 10))
         self.assertEqual(len(dash["alert_events"]), 8)
+        self.assertEqual([r["farmer_id"] for r in dash["not_alerted"]], ["F03", "F09"])
+        for row in dash["not_alerted"]:
+            self.assertEqual((row["crop"], row["boundary_c"], row["models_met"], row["model_count"]),
+                             ("wheat", -1.1, 0, 3))
+            self.assertIn("in this replay", row["reason"])
 
     def test_dashboard_lists_alert_event_times(self):
         _, _, meta = _req(self.app, "POST", "/v1/runs", role="coordinator", actor_id="C1",
