@@ -56,7 +56,9 @@ class LocalApiTests(unittest.TestCase):
 
     def test_confirmation_and_dashboard(self):
         self.assertEqual(self.example("dashboard", "C1")["confirmed"], 6)
-        self.assertEqual(self.example("alert", "F07"), EXAMPLES["alert"]["response"])
+        alert = self.example("alert", "F07")
+        self.assertEqual(alert, {**EXAMPLES["alert"]["response"], "farmer_name": "Sita",
+                                 "crop": "potato", "stage": "green_foliage"})
         self.send("POST", "/runs/R1/clock?as_of=2026-01-14T15:46Z", 200, "C1")
         confirmed = self.example("confirm", "F07")
         self.assertEqual(confirmed, EXAMPLES["confirm"]["response"])
@@ -70,7 +72,7 @@ class LocalApiTests(unittest.TestCase):
 
     def test_claim_retry_and_reroute(self):
         before = self.example("dispatch", "V1")
-        self.assertEqual(before["bundles"], EXAMPLES["dispatch"]["response"]["bundles"])
+        self.assertEqual(before["bundles"], [{**b, "item_type": "blanket"} for b in EXAMPLES["dispatch"]["response"]["bundles"]])
         winner = self.example("claim", "V1")
         self.assertEqual(self.example("claim", "V1"), winner)
         self.assertEqual(self.example("conflict", "V2"), EXAMPLES["conflict"]["response"])

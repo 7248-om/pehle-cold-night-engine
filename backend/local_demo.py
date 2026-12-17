@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "src"))
 from pehle_engine.storage import Run, utc
 from replay import advance
+from pehle_engine.presentation import decision_view
 from local_api import LocalAPI, Problem, invalid
 
 REGION = "ap-south-1"
@@ -214,7 +215,7 @@ class LocalHandler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def status_route(self):
-        if self.path == "/":
+        if self.path in ("/", "/local/status"):
             self.respond(200, self.server.demo.status(self.server.current))
             return
         match = re.fullmatch(r"/runs/([A-Za-z0-9_-]{1,128})", self.path)
@@ -243,7 +244,7 @@ class LocalHandler(BaseHTTPRequestHandler):
                 return self.respond(400, {"error": str(error)})
             except ClientError:
                 return self.respond(503, {"error": "Replay storage unavailable. Retry the request."})
-            return self.respond(200, result)
+            return self.respond(200, {**result, **decision_view(match[1], result)})
         match = re.fullmatch(r"/runs/([A-Za-z0-9_-]{1,128})/reset", self.path)
         if match:
             run = Run(match[1])

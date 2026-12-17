@@ -35,11 +35,12 @@ The [Makefile](../backend/Makefile) copies runtime modules and data into the Lam
 | Component | Behaviour |
 | --- | --- |
 | PreviewUrl | [IAM authorization](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/sam-property-httpapi-httpapiauth.html) on GET /v1/preview. Accepts only an optional URL-encoded `as_of` timestamp. For example, `?as_of=2026-01-14T18%3A30%3A00Z` selects midnight IST. Synthetic data only. |
+| ApiFunction | Seven IAM-protected demo routes under /v1/runs. Role headers select fictional actors. Lambda memory is per instance and can be discarded. Use Moto locally for transaction tests. |
 | NightWorkflowArn | Manual input `{"zone_id":"agra-khandauli-01"}`. Calls ingestion and passes its complete result into evaluation. A missing forecast fails the execution. Inspect the output for age and fallback warnings. |
 | ForecastMode | Defaults to `snapshot` using the packaged December fixture. `live` opts into Open-Meteo. This setting is independent of the January preview. |
 | EnableNightlyCheck | The [Scheduler event](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/sam-property-statemachine-statemachineschedulev2.html) runs at 21:00 Asia/Kolkata only when this parameter is `true` **and** ForecastMode is `live`. Keep disabled for the demo. |
 | VoiceFunction | Private manual test only. Calls Polly in the stack region and overwrites a fixed private MP3. It can consume credits. No scheduled or HTTP trigger. |
-| ConfirmAlertFunction and ClaimBundleFunction | Private placeholders with no triggers. The [transaction design](dynamodb_schema.md) is ready for Tasks 21 and 26. |
+| ConfirmAlertFunction and ClaimBundleFunction | Private in-memory handlers with no triggers. The [transaction design](dynamodb_schema.md) is ready for Tasks 21 and 26. |
 
 ## Permissions and operations
 

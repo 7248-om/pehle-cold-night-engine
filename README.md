@@ -61,7 +61,31 @@ See the [DynamoDB design and offline test instructions](infra/dynamodb_schema.md
 
 ## 5. Quick Start (Local)
 
-### Backend (Python 3.11+ and make)
+### Run the merged demo on your Mac
+
+Use two terminals from the repository root. Python 3.11+, make and Node 20+ are required. No AWS account is needed.
+
+**Terminal 1** starts the Moto-backed API on port 8765.
+
+```sh
+python3 -m venv backend/.venv
+backend/.venv/bin/python -m pip install './backend[dbtest]'
+backend/.venv/bin/python backend/local_demo.py
+```
+
+**Terminal 2** starts the React app.
+
+```sh
+cd frontend
+npm ci
+npm run dev
+```
+
+Open [the app](http://localhost:5173). Confirm Sita’s alert, check the dashboard for 7/10, and try claiming B1 as both volunteers. Rewind to an earlier forecast for a read-only preview. Reset starts a new simulated run. Each computer has independent in-memory data.
+
+For a lightweight Python-only API, start `python3 backend/lambdas/local_server.py` instead and run `VITE_API_MODE=lite npm run dev` from frontend. This switches Vite to port 8000 and uses mock identity headers and an in-memory dictionary. The default mode exercises DynamoDB transactions and S3 through Moto. Both modes use fictional identities and should stay on loopback.
+
+### Backend tests
 
 ```bash
 cd backend

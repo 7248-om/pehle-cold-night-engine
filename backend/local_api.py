@@ -8,6 +8,7 @@ from uuid import uuid4
 
 from botocore.exceptions import ClientError
 
+from pehle_engine.presentation import decision_view
 from pehle_engine.storage import Run, request_key, token
 from pehle_engine.timing import timestamp
 from pehle_engine.transactions import claim, confirm, transact_items
@@ -108,7 +109,7 @@ class LocalAPI:
 
     def dispatch(self, run, meta):
         fields = {
-            "bundles": ("BUNDLE", "bundle_id", "point_id", "destination_zone_id", "quantity", "status"),
+            "bundles": ("BUNDLE", "bundle_id", "point_id", "destination_zone_id", "quantity", "status", "item_type", "volunteer_id"),
             "stock": ("STOCK", "point_id", "item_type", "size", "quantity"),
             "points": ("POINT", "point_id", "name", "zone_id"),
             "zones": ("ZONE", "zone_id", "name", "lat", "lon", "people_needing_shelter"),
@@ -184,9 +185,7 @@ class LocalAPI:
                 result = advance(self.demo, run, meta["as_of"], farmer)
             except (ValueError, LookupError) as exc:
                 raise Problem(503, "FORECAST_UNAVAILABLE", "Replay forecast unavailable.") from exc
-            return 200, {**result, **pick(result["crop_rule"], "crop", "stage"),
-                         **pick(result["assessment"], "risk_level", "strong_disagreement",
-                                "uncertainty_source", "uncertainty_band_c", "p_event")}
+            return 200, {**result, **decision_view(run.run_id, result)}
         if url.query:
             invalid("Unexpected query parameters.")
         if action == "dashboard" and method == "GET":
@@ -203,7 +202,9 @@ class LocalAPI:
                 missing()
             require(row["farmer_id"] == actor)
             if method == "GET" and not alert[2]:
-                return 200, {**pick(row, "alert_id", "farmer_id", "status", "send_time"),
+                farmer = self.get(run.key("FARMER", farmer_id=actor))
+                return 200, {"farmer_name": farmer["name"], **pick(farmer, "crop", "stage"),
+                             **pick(row, "alert_id", "farmer_id", "status", "send_time"),
                              "language": "hi-IN", "simulated": True, "audio_url": None,
                              "text": "सुबह ३ बजे से पहले स्थानीय कृषि विभाग की सलाह देखें।",
                              "action_by": (timestamp(row["send_time"]) + timedelta(hours=6)).isoformat()}

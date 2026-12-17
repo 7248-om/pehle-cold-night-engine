@@ -27,7 +27,7 @@ This simulator binds to 127.0.0.1:8765. Browser requests are allowed from http:/
 3. POST /v1/runs returns 201 with a new ID. A repeated request ID returns 200 with the existing run. Select a fresh session scoped to the returned ID. GET / continues to identify the default run.
 4. [Clock and reset commands](../infra/README.md#replay-clock) also require the coordinator token and X-Pehle-Local header. Advance the clock explicitly between writes to reproduce the example minutes. Closed runs reject further API actions. A conflict can also indicate changed inventory or a closed run. Refresh before trying another bundle.
 
-The deployed SAM template still exposes only the IAM preview. Zone ranking and reminders are later tasks.
+The SAM template defines IAM-protected preview and replay routes. Its lightweight Lambda adapter keeps state in process memory. Cloud deployment and durable multi-instance persistence are unverified. Zone ranking and reminders are later tasks.
 
 ## Local replay clock
 

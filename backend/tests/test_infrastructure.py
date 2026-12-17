@@ -50,8 +50,10 @@ class RuntimeTests(unittest.TestCase):
                            cwd=BACKEND, capture_output=True, check=True)
             self.assertEqual({p.name for p in Path(dest).iterdir()}, {"data", "lambdas", "pehle_engine"})
             subprocess.run([sys.executable, "-c", """
-from lambdas import ingest_forecast, evaluate_night, preview, voice, confirm_alert, claim_bundle
+from lambdas import api, ingest_forecast, evaluate_night, preview, voice, confirm_alert, claim_bundle, run_cycle
 assert evaluate_night.handler(ingest_forecast.handler({}))["status"] == "ok"
 assert preview.handler({})["statusCode"] == 200
+assert api.handler({"httpMethod": "GET", "rawPath": "/v1/preview"})["statusCode"] == 200
+assert run_cycle.handler({})["status"] == "ok"
 """], cwd=dest, env={**os.environ, "PYTHONPATH": "", "FORECAST_SOURCE_MODE": "snapshot",
                      "REPLAY_CLOCK_ISO": ""}, check=True)

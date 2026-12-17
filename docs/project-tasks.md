@@ -47,7 +47,8 @@ Run the full suite from `backend/` with `python3 -m unittest discover -s tests -
 - [x] **15** Validate and build SAM, then start the [local demo](../infra/README.md#local-demo). Seed emulated DynamoDB, upload the three synthetic snapshots to emulated S3 and verify scoped reset. Cloud deployment deferred to keep the demo free.
 - [x] **16** [Local replay](../infra/README.md#replay-clock) — Route the schedule and replay clock through the same ingestion and evaluation handlers. Keep scheduling disabled during replay. Persist decisions once and test retries and backward scrubbing.
 - [x] **17** Expose the agreed [local API routes](api.md) with simulated profile sessions. Validate inputs, restrict writes by role, configure frontend origins and test success, denial and conflict responses. Keep contact details out of public views and logs.
-- [ ] **18** Connect the React slider to the API. Show local date and time, data age, replay mode, loading and errors. Plot the shared forecast band and mark each audience’s threshold, decision time and rationale.
+- [x] **18** Connect the React slider to the API. Show local date and time, data age, replay mode, loading and errors. Plot the shared forecast band and mark each audience’s threshold, decision time and rationale.
+  - Wired [App.jsx](../frontend/src/App.jsx), [ForecastBandChart.jsx](../frontend/src/ForecastBandChart.jsx), [apiClient.js](../frontend/src/apiClient.js), and Vite proxy in [vite.config.js](../frontend/vite.config.js).
 
 **Checkpoint** — Replay works from S3 with the weather API offline. Replaying the same step creates no duplicate alerts.
 
