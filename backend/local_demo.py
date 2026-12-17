@@ -22,6 +22,7 @@ from replay import advance
 from pehle_engine.forecast_alerts import FORECAST, PRACTICE
 from pehle_engine.presentation import decision_view
 from local_api import LocalAPI, Problem, invalid
+from aws_trace import SdkTrace, parse_since
 
 REGION = "ap-south-1"
 BUCKET = "pehle-local-demo"
@@ -218,6 +219,16 @@ class LocalHandler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def status_route(self):
+        url = urlsplit(self.path)
+        if url.path == "/local/trace":
+            trace = getattr(self.server, "trace", None)
+            if trace is None:
+                raise Problem(404, "NOT_FOUND", "SDK trace is not enabled.")
+            try:
+                since = parse_since(url.query)
+            except ValueError as error:
+                invalid(str(error))
+            return self.respond(200, trace.since(since))
         if self.path in ("/", "/local/status"):
             self.respond(200, self.server.demo.status(self.server.current))
             return
@@ -265,6 +276,8 @@ if __name__ == "__main__":
     with HTTPServer(("127.0.0.1", 8765), LocalHandler) as server, offline_stack() as demo:
         server.demo = demo
         server.api = LocalAPI(demo)
+        server.trace = SdkTrace()
+        server.trace.attach(demo.client, demo.table.meta.client, demo.s3)
         server.current = Run("R1")
         demo.seed(server.current)
         print("Pehle local replay at http://127.0.0.1:8765/ · Ctrl+C to stop", flush=True)

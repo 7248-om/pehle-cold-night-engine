@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from local_demo import LocalAPI, LocalHandler, Run, offline_stack
 from local_api import Problem
+from aws_trace import SdkTrace
 
 EXAMPLES = json.loads((ROOT.parent / "docs/api-examples.json").read_text())
 ORIGIN = "http://localhost:5173"
@@ -176,6 +177,28 @@ class LocalApiTests(unittest.TestCase):
         self.assertEqual(after["stock"][0]["quantity"], before["stock"][0]["quantity"] - 5)
         self.assertEqual(after["bundles"][1]["status"], "available")
         self.assertEqual(len(list(self.server.demo.rows(Run("R1"), "CLAIM"))), 1)
+
+    def test_sdk_trace_records_operations_without_item_data(self):
+        self.send("GET", "/local/trace", 404)
+        trace = SdkTrace()
+        demo = self.server.demo
+        trace.attach(demo.client, demo.table.meta.client, demo.s3)
+        self.server.trace = trace
+        mark = self.send("GET", "/local/trace?since=0", 200)["last"]
+        self.example("claim", "V1")
+        self.example("conflict", "V2")
+        result = self.send("GET", f"/local/trace?since={mark}", 200)
+        self.assertEqual((result["emulator"], result["simulated"]), ("Moto", True))
+        writes = [e for e in result["entries"] if e["operation"] == "TransactWriteItems"]
+        # One reservation commits; the second request reads B1 as taken and writes nothing.
+        self.assertEqual([(w["service"], w["status"], w["error"]) for w in writes],
+                         [("DynamoDB", 200, None)])
+        for entry in result["entries"]:
+            self.assertEqual(set(entry), {"seq", "at", "service", "operation", "status", "error", "reasons"})
+        self.assertNotIn("B1", json.dumps(result))
+        self.assertNotIn("V1", json.dumps(result))
+        for query in ("since=-1", "since=x", "since=1&since=2", "other=1"):
+            self.send("GET", f"/local/trace?{query}", 400)
 
     def test_request_retry_and_run_isolation(self):
         created = self.example("replay", "C1")
