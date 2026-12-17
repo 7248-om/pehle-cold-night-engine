@@ -1,6 +1,23 @@
 # Pehle System Architecture
 
-See the [current SAM stack](../infra/README.md) for what is wired today. The sections below describe the intended end-to-end system.
+See the [current SAM stack](../infra/README.md) for what is wired today.
+
+## 0. What runs today
+
+The in-app **How it runs** panel shows this table from [architecture.js](../frontend/src/architecture.js). A test checks each AWS resource name against [template.yaml](../infra/template.yaml). Nothing is deployed to AWS.
+
+| Step | In this demo | On AWS (SAM template) | Status |
+| --- | --- | --- | --- |
+| 1. Night check starts | Replay clock you move by hand | 21:00 IST schedule → NightWorkflow (Step Functions); schedule disabled by default | Defined in SAM · not deployed |
+| 2. Forecast snapshot saved and read | Boto3 S3 calls to Moto | PehleArtifactsBucket (S3) | Emulated locally · Moto |
+| 3. Decide who acts and when | Pehle Python engine on this computer | EvaluateNightFunction (Lambda) with the same engine code | Runs locally |
+| 4. Alerts, Done taps and the dashboard | Boto3 DynamoDB transactions to Moto | PehleStateTable (DynamoDB) behind PehleApi and ApiFunction | Emulated locally · Moto |
+| 5. Reminders and flags | Escalation rules applied on each clock move | AlertEscalation (Step Functions) | Defined in SAM · not deployed |
+| 6. Hindi voice | The device's own Hindi voice, if it has one | VoiceFunction → Amazon Polly; never run against AWS | Defined in SAM · not deployed |
+| 7. Volunteer reserves a bundle | Conditional DynamoDB transaction to Moto | ClaimBundleFunction stub; PehleStateTable writes planned | Emulated locally · Moto |
+| 8. Messages to real people | In-app only; nothing is sent | No SMS or notification service in the template | Not built |
+
+The sections below describe the intended end-to-end system.
 
 ## 1. AWS Components
 
