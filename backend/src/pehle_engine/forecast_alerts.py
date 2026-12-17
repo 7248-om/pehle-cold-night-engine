@@ -73,3 +73,46 @@ def alert_events(alerts, confirmations, farmers, zone_names):
                      "status": alert["status"],
                      **{k: timestamp(v).isoformat() if v else None for k, v in times.items()}})
     return sorted(rows, key=lambda r: (r["send_time"] or "", r["farmer_id"]))
+
+
+def not_alerted_farmers(farmers, alerts, evaluations, zone_names):
+    """Farmers screened without an active alert, with crop rule and model counts."""
+    farmer_alerts = [a for a in alerts if a.get("audience", "farmer") == "farmer"]
+    alerted = {a["farmer_id"] for a in farmer_alerts if a["status"] != "CLEARED"}
+    cleared_ids = {a["farmer_id"] for a in farmer_alerts if a["status"] == "CLEARED"}
+    rows = []
+    for farmer in sorted(farmers, key=lambda f: f["farmer_id"]):
+        fid = farmer["farmer_id"]
+        if fid in alerted:
+            continue
+        result = evaluations.get(scope(farmer))
+        if not result:
+            continue
+        hourly = result["assessment"]["hourly"]
+        model_count = len(hourly)
+        models_met = sum(1 for series in hourly.values() if any(row["meets_rule"] for row in series))
+        rule = result["crop_rule"]
+        boundary_c = rule["damage_threshold_c"]
+        hours = rule.get("minimum_exposure_hours") or 0
+        threshold_pct = round(farmer_decision(result)["threshold"] * 100)
+        if fid in cleared_ids:
+            reason = "Updated forecast cleared this alert in this replay."
+        elif models_met == 0:
+            duration = f" for {hours}h" if hours else ""
+            reason = f"0/{model_count} models met the {boundary_c:g}°C boundary{duration} in this replay."
+        else:
+            reason = (f"{models_met}/{model_count} models met {boundary_c:g}°C, "
+                      f"below the {threshold_pct}% cutoff in this replay.")
+        rows.append({
+            "farmer_id": fid,
+            "name": farmer.get("name", fid),
+            "zone": zone_names.get(farmer.get("zone_id"), farmer.get("zone_id", "")),
+            "crop": farmer["crop"],
+            "stage": farmer["stage"],
+            "boundary_c": boundary_c,
+            "minimum_exposure_hours": hours,
+            "models_met": models_met,
+            "model_count": model_count,
+            "reason": reason,
+        })
+    return rows
