@@ -49,7 +49,8 @@ Run the full suite from `backend/` with `python3 -m unittest discover -s tests -
   - Added [run_cycle.py](../backend/lambdas/run_cycle.py) and [run_store.py](../backend/src/pehle_engine/run_store.py) plus schedule guard in [ingest_forecast.py](../backend/lambdas/ingest_forecast.py), verified by [test_run_cycle.py](../backend/tests/test_run_cycle.py).
 - [x] **17** Expose the agreed API routes. Validate inputs, restrict writes by role, configure frontend origins and test success, denial and conflict responses. Keep contact details out of public views and logs.
   - Added [api_service.py](../backend/src/pehle_engine/api_service.py), [api.py](../backend/lambdas/api.py), [local_server.py](../backend/lambdas/local_server.py), and SAM/CORS routes in [template.yaml](../infra/template.yaml), verified by [test_api.py](../backend/tests/test_api.py).
-- [ ] **18** Connect the React slider to the API. Show local date and time, data age, replay mode, loading and errors. Plot the shared forecast band and mark each audience’s threshold, decision time and rationale.
+- [x] **18** Connect the React slider to the API. Show local date and time, data age, replay mode, loading and errors. Plot the shared forecast band and mark each audience’s threshold, decision time and rationale.
+  - Wired [App.jsx](../frontend/src/App.jsx), [ForecastBandChart.jsx](../frontend/src/ForecastBandChart.jsx), [apiClient.js](../frontend/src/apiClient.js), and Vite proxy in [vite.config.js](../frontend/vite.config.js).
 
 **Checkpoint** — Replay works from S3 with the weather API offline. Replaying the same step creates no duplicate alerts.
 
