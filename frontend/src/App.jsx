@@ -3,6 +3,7 @@ import AwsTrace from "./AwsTrace.jsx";
 import Counterfactual from "./Counterfactual.jsx";
 import DawnReport from "./DawnReport.jsx";
 import NextActions from "./NextActions.jsx";
+import NightTimeline from "./NightTimeline.jsx";
 import StoryBar from "./StoryBar.jsx";
 import { errorNotice, freshness } from "./serviceNotice.js";
 import { STORY } from "./story.js";
@@ -449,6 +450,7 @@ export default function App() {
         <>
           <NightOverview forecast={decisionsData} onSelect={setActiveTab} busy={actionBusy} />
           <Counterfactual forecast={decisionsData} />
+          {!practice && <NightTimeline forecast={decisionsData} dashboard={dashboardData} dispatch={dispatchData} />}
           {tickIndex === REPLAY_TICKS.length - 1 && !practice && dashboardData && dispatchData && (
             <DawnReport forecast={decisionsData} dashboard={dashboardData} dispatch={dispatchData} />
           )}
