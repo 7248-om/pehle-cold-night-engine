@@ -3,6 +3,7 @@ import AwsTrace from "./AwsTrace.jsx";
 import Counterfactual from "./Counterfactual.jsx";
 import DawnReport from "./DawnReport.jsx";
 import StoryBar from "./StoryBar.jsx";
+import { errorNotice, freshness } from "./serviceNotice.js";
 import { STORY } from "./story.js";
 import { FARMER_PROFILES, REPLAY_TICKS, TABS } from "./replayConfig.js";
 import NightOverview from "./NightOverview.jsx";
@@ -354,7 +355,11 @@ export default function App() {
           </div>
           <div>
             <strong>Data Age:</strong>{" "}
-            {decisionsData ? `${decisionsData.age_minutes} min old` : "Unavailable"}
+            {decisionsData ? (
+              <span className="age" data-level={freshness(decisionsData.age_minutes).level}>
+                {freshness(decisionsData.age_minutes).label}
+              </span>
+            ) : "Unavailable"}
             {decisionsData?.forecast_at && (
               <span style={{ color: "#64748b", fontSize: "0.85rem" }}>
                 {" "}(captured {formatIst(decisionsData.forecast_at)})
@@ -395,44 +400,31 @@ export default function App() {
       {decisionsData?.read_only && (
         <p role="status">Read-only preview. Return to {formatIst(decisionsData.cursor)} or later to see current actions.</p>
       )}
-      {error && (
-        <div
-          role="alert"
-          style={{
-            padding: "0.85rem 1rem",
-            borderRadius: 8,
-            background: "#fef2f2",
-            border: "1px solid #fecaca",
-            color: "#991b1b",
-            marginBottom: "1rem",
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            gap: "1rem",
-            flexWrap: "wrap",
-          }}
-        >
-          <div>
-            <strong>{error.code}:</strong> {error.message}
+      {error && (() => {
+        const notice = errorNotice(error);
+        return (
+          <div role="alert" className="service-alert">
+            <div>
+              <strong>{notice.title}</strong>
+              {notice.hint && <span> · {notice.hint}</span>}
+              {notice.detail && <div className="service-detail">{notice.detail} ({notice.code})</div>}
+            </div>
+            {notice.action === "retry" && (
+              <button type="button" disabled={loading} onClick={() => runMeta?.run_id
+                ? loadRunState(runMeta.run_id, currentTick.iso, farmerId)
+                : initDemoRun(initialRequest)}>
+                {loading ? "Retrying…" : "Retry"}
+              </button>
+            )}
+            {notice.action === "restart" && (
+              <button type="button" disabled={loading}
+                onClick={() => initDemoRun(`${practice ? "practice" : "forecast"}-${Date.now()}`)}>
+                Start a new run
+              </button>
+            )}
           </div>
-          {error.retryable && runMeta?.run_id && (
-            <button
-              onClick={() => loadRunState(runMeta.run_id, currentTick.iso, farmerId)}
-              style={{
-                padding: "0.35rem 0.75rem",
-                borderRadius: 6,
-                border: "1px solid #fca5a5",
-                background: "#ffffff",
-                color: "#991b1b",
-                cursor: "pointer",
-                fontWeight: 600,
-              }}
-            >
-              Retry
-            </button>
-          )}
-        </div>
-      )}
+        );
+      })()}
 
       {actionNote && (
         <div
