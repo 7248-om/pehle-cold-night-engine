@@ -6,10 +6,15 @@
 
 ## What to try
 
+Open [story mode](http://localhost:5173/?story=1) for a six-step guided tour, or follow these steps yourself:
+
 1. Start on the Market replay at 21:15 IST. One of three models reaches the demo crop boundary. This crosses Sita’s 20% review cutoff while shelter and volunteer thresholds remain unmet.
 2. Choose **Review crop advice**. Read or play the Hindi message and tap **Done**. In **Community Dashboard**, confirmations increase from zero to one out of eight alerts. This records acknowledgment only.
 3. Return to **Cost-Loss Screen** and move to midnight. Open **Prepare supplies**. There are 27 missing blankets across shelters and 15 at collection points. The plan leaves 12 still needed.
 4. Move to 03:00 IST. Select **Race Isha and Kabir for B1** in dispatch. One reservation deducts five blankets. The other volunteer can accept B2.
+5. Move to 05:00 IST. The **Night report** lists when each action started, who still needs a visit and the blanket shortfall.
+
+The **Cost-Loss Screen** also compares Pehle with one cold-night alarm for everyone. That illustrative rule fires at 21:00 for every audience, while Pehle starts the farmer at 21:00, shelters at 00:00 and volunteers at 03:00. **Show AWS calls** lists the DynamoDB and S3 operations behind each step, emulated locally by Moto.
 
 ## Where AWS runs
 
