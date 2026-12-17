@@ -305,52 +305,26 @@ export default function App() {
 
   return (
     <main style={{ fontFamily: "system-ui, sans-serif", maxWidth: 980, margin: "1.5rem auto", padding: "0 1rem", color: "#0f172a" }}>
-      <header style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "1rem", flexWrap: "wrap", marginBottom: "1rem" }}>
+      <header className="night-header">
         <div>
-          <h1 style={{ margin: 0 }}>Pehle · <span lang="hi">पहले</span></h1>
-          <p style={{ margin: "0.35rem 0 0", color: "#475569", fontSize: "0.92rem" }}>
-            One cold night in Khandauli · Simulated forecast and community
-          </p>
+          <h1>Pehle · <span lang="hi">पहले</span></h1>
+          <p>One cold night in Khandauli · Simulated forecast and community</p>
         </div>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", alignItems: "center" }}>
+        <div className="controls">
           <label>Alerts{" "}
             <select aria-label="Alerts" value={practice ? "practice" : "forecast"} disabled={loading || actionBusy}
-              onChange={e => initDemoRun(`${e.target.value}-${Date.now()}`)}
-              style={{ padding: ".45rem", borderRadius: 8 }}>
+              onChange={e => initDemoRun(`${e.target.value}-${Date.now()}`)}>
               <option value="forecast">Forecast-driven</option>
               <option value="practice">Scripted practice</option>
             </select>
           </label>
           <button type="button" aria-pressed={storyOn}
-            onClick={() => { if (storyOn) setStoryOn(false); else { setStoryOn(true); goToBeat(0); } }}
-            style={{ padding: "0.45rem 0.85rem", borderRadius: 8, border: "1px solid #0f766e",
-              background: storyOn ? "#0f766e" : "#ffffff", color: storyOn ? "#ffffff" : "#0f766e", fontWeight: 600 }}>
+            onClick={() => { if (storyOn) setStoryOn(false); else { setStoryOn(true); goToBeat(0); } }}>
             {storyOn ? "Story mode on" : "Story mode"}
           </button>
-          <span
-            style={{
-              padding: "0.3rem 0.65rem",
-              borderRadius: 999,
-              fontSize: "0.8rem",
-              fontWeight: 600,
-              background: "#dbeafe",
-              color: "#1e40af",
-            }}
-          >
-            LOCAL REPLAY
-          </span>
-          <button
-            onClick={() => initDemoRun(`${practice ? "practice" : "forecast"}-${Date.now()}`)}
-            disabled={loading || actionBusy}
-            style={{
-              padding: "0.45rem 0.85rem",
-              borderRadius: 8,
-              border: "1px solid #cbd5e1",
-              background: "#ffffff",
-              cursor: "pointer",
-              fontWeight: 600,
-            }}
-          >
+          <span className="badge">LOCAL REPLAY</span>
+          <button type="button" onClick={() => initDemoRun(`${practice ? "practice" : "forecast"}-${Date.now()}`)}
+            disabled={loading || actionBusy}>
             Reset demo
           </button>
         </div>
