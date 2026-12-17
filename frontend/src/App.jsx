@@ -9,7 +9,6 @@ import StoryBar from "./StoryBar.jsx";
 import { errorNotice, freshness } from "./serviceNotice.js";
 import { STORY } from "./story.js";
 import { canClaim, claimLockMessage } from "./claimGate.js";
-import { rerouteReason } from "./rerouteReason.js";
 import { FARMER_PROFILES, REPLAY_TICKS, TABS, linkedView } from "./replayConfig.js";
 import NightOverview from "./NightOverview.jsx";
 import Fulfillment from "./Fulfillment.jsx";
@@ -17,6 +16,7 @@ import BlanketPlan from "./BlanketPlan.jsx";
 import ZoneRanking from "./ZoneRanking.jsx";
 import CommunityDashboard from "./CommunityDashboard.jsx";
 import FarmerPhone from "./FarmerPhone.jsx";
+import GlossaryTerm from "./GlossaryTerm.jsx";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 
 import catalogue from "../../backend/data/crops.json";
@@ -116,6 +116,7 @@ export default function App() {
   const currentTick = REPLAY_TICKS[tickIndex];
   const zoneName = id => dispatchData?.zones?.find(z => z.zone_id === id)?.name ?? id;
   const volunteerDecision = decisionsData?.decisions?.find(d => d.audience === "volunteer") ?? null;
+  const firstWindowAudience = decisionsData?.decisions?.find(d => d.action_window)?.audience ?? null;
   const claimsAllowed = canClaim(volunteerDecision, practice);
   const claimNotice = claimLockMessage(volunteerDecision, practice);
 
@@ -293,10 +294,9 @@ export default function App() {
           setVolunteerId(actors[i]);
           setReroute(next);
           const winner = results.find(r => r.status === "fulfilled")?.value.volunteer_id;
-          const reason = next ? rerouteReason(next, dispatchData, decisionsData?.zone_p_event) : null;
           notes.push(`${VOLUNTEERS[actors[i]] ?? actors[i]} missed ${bundleId}` +
             (winner ? ` because ${VOLUNTEERS[winner] ?? winner} reserved it first. ` : " because it was already reserved. ") +
-            (reason ?? "No stocked bundles remain."));
+            (next ? `Suggested instead: ${next}.` : "No stocked bundles remain."));
         } else {
           failure = result.reason;
         }
@@ -475,7 +475,7 @@ export default function App() {
         {activeTab === "cost-loss" && (
           <>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.75rem" }}>
-              <h2 style={{ margin: 0 }}>Shared Forecast &amp; Cost-Loss Thresholds</h2>
+              <h2 style={{ margin: 0 }}>Shared Forecast &amp; <GlossaryTerm term="cost-loss">Cost-Loss</GlossaryTerm> Thresholds</h2>
               <label style={{ fontSize: "0.9rem" }}>
                 Farmer / Crop:{" "}
                 <select value={farmerId} onChange={(e) => selectFarmer(e.target.value)} style={{ padding: "0.3rem 0.5rem" }}>
@@ -513,7 +513,7 @@ export default function App() {
                 </div>
 
                 <p style={{ color: "#475569", fontSize: ".9rem" }}>
-                  These scores describe model agreement in a simulation. They are not calibrated frost probabilities.{" "}
+                  These scores describe <GlossaryTerm term="model agreement">model agreement</GlossaryTerm> in a simulation. They are not calibrated frost probabilities.{" "}
                   {practice ? "This practice run starts with ten scripted alerts." :
                     "The phone and dashboard receive alerts only when a farmer’s rule triggers."}
                 </p>
@@ -551,7 +551,7 @@ export default function App() {
                         </p>
                         {d.action_window && (
                           <p style={{ margin: "0.35rem 0", fontSize: "0.84rem", color: "#0f766e" }}>
-                            <strong>Action window:</strong> {formatIst(d.action_window.start)} → {formatIst(d.action_window.end)}
+                            <strong>{d.audience === firstWindowAudience ? <GlossaryTerm term="action window">Action window</GlossaryTerm> : "Action window"}:</strong> {formatIst(d.action_window.start)} → {formatIst(d.action_window.end)}
                             <br />
                             {d.action_window.action}
                           </p>
@@ -682,11 +682,7 @@ export default function App() {
                     }}
                   >
                     <div>
-                      {reroute === b.bundle_id && (
-                        <div style={{ color: "#115e59", fontWeight: 700 }}>
-                          Suggested for {VOLUNTEERS[volunteerId] ?? volunteerId} · {rerouteReason(b.bundle_id, dispatchData, decisionsData?.zone_p_event)}
-                        </div>
-                      )}
+                      {reroute === b.bundle_id && <div style={{ color: "#115e59", fontWeight: 700 }}>Suggested for {VOLUNTEERS[volunteerId] ?? volunteerId}</div>}
                       <strong>{b.bundle_id}</strong> · {b.quantity} {b.item_type}s · {(dispatchData.points ?? dispatchData.collection_points ?? []).find(p => p.point_id === b.point_id)?.name ?? b.point_id} → {zoneName(b.destination_zone_id)}
                       <div style={{ fontSize: "0.82rem", color: "#475569" }}>
                         Status: <strong>{b.status}</strong>{b.volunteer_id ? ` by ${VOLUNTEERS[b.volunteer_id] ?? b.volunteer_id}` : ""}
