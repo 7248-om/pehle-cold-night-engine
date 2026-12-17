@@ -40,9 +40,24 @@ def action_window(result, audience, start):
             "target_hour": target.isoformat(), "action": action}
 
 
+def single_rule_trigger(history):
+    """Illustrative comparison only: one air cutoff that alerts every audience at once.
+
+    Uses the same zone boundary and forecasts as Pehle, without per-audience cost-loss cutoffs.
+    """
+    boundary = None
+    for at, result in history:
+        boundary = result["zone_exposure"]["threshold_c"]
+        rows = (row for series in result["assessment"]["hourly"].values() for row in series)
+        if any(row["temp_2m_c"] <= boundary for row in rows):
+            return {"first_trigger": at.isoformat(), "boundary_c": boundary}
+    return {"first_trigger": None, "boundary_c": boundary}
+
+
 def timed_decisions(history, now):
     """Keep the first observed trigger while reporting current scores separately."""
     latest = history[-1][1]
+    latest["single_rule"] = single_rule_trigger(history)
     for decision in latest["decisions"]:
         audience = decision["audience"]
         decision.update(first_crossing=None, action_window=None, timing_state="WAITING")

@@ -24,4 +24,5 @@ def decision_view(run_id, result):
         "hourly": assessment["hourly"],
         "heuristic": result["heuristic"],
         "decisions": result["decisions"],
+        "single_rule": result.get("single_rule"),
     }

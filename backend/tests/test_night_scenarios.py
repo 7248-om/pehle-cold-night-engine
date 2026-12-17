@@ -95,7 +95,7 @@ class NightScenarios(unittest.TestCase):
                 self.assertEqual(crossing["audience"], audience)
                 self.assertEqual(crossing["timing_state"], "OPEN")
                 self.assertGreater(crossing["p_event"], crossing["threshold"])
-                self.assertIn(">", crossing["crossing_reason"])
+                self.assertIn("is above", crossing["crossing_reason"])
                 for prior in sequence[:index]:
                     self.assertLessEqual(prior["p_event"], prior["threshold"])
                     self.assertIsNone(prior["first_crossing"])

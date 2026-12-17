@@ -1,4 +1,14 @@
 import CropEvidence from "./CropEvidence.jsx";
+import AwsTrace from "./AwsTrace.jsx";
+import Counterfactual from "./Counterfactual.jsx";
+import DawnReport from "./DawnReport.jsx";
+import HowItRuns from "./HowItRuns.jsx";
+import NextActions from "./NextActions.jsx";
+import NightTimeline from "./NightTimeline.jsx";
+import StoryBar from "./StoryBar.jsx";
+import { errorNotice, freshness } from "./serviceNotice.js";
+import { STORY } from "./story.js";
+import { FARMER_PROFILES, REPLAY_TICKS, TABS, linkedView } from "./replayConfig.js";
 import NightOverview from "./NightOverview.jsx";
 import Fulfillment from "./Fulfillment.jsx";
 import BlanketPlan from "./BlanketPlan.jsx";
@@ -20,29 +30,6 @@ import {
   startRun,
 } from "./apiClient.js";
 
-const TABS = [
-  { id: "cost-loss", label: "Cost-Loss Screen" },
-  { id: "farmer", label: "Farmer Phone" },
-  { id: "dashboard", label: "Community Dashboard" },
-  { id: "dispatch", label: "Shelter & Volunteer Dispatch" },
-];
-
-const REPLAY_TICKS = [
-  { iso: "2026-01-14T20:59:00+05:30", short: "20:59 (Pre-forecast)" },
-  { iso: "2026-01-14T21:00:00+05:30", short: "21:00 IST" },
-  { iso: "2026-01-14T21:15:00+05:30", short: "21:15 IST (Start)" },
-  { iso: "2026-01-14T22:00:00+05:30", short: "22:00 IST (Reminder)" },
-  { iso: "2026-01-15T00:00:00+05:30", short: "00:00 IST (Model D)" },
-  { iso: "2026-01-15T03:00:00+05:30", short: "03:00 IST (Revise)" },
-  { iso: "2026-01-15T05:00:00+05:30", short: "05:00 IST (End)" },
-];
-
-const FARMER_PROFILES = [
-  { farmerId: "F07", label: "Sita (F07) · Potato · Market" },
-  { farmerId: "F08", label: "Mohan (F08) · Mustard (Demo placeholder) · North fields" },
-  { farmerId: "F09", label: "Geeta (F09) · Wheat · Market" },
-];
-
 const STATE_STYLES = {
   OPEN: { bg: "#dcfce7", fg: "#166534" },
   WAITING: { bg: "#fef3c7", fg: "#92400e" },
@@ -50,6 +37,25 @@ const STATE_STYLES = {
   CLEARED: { bg: "#e0f2fe", fg: "#075985" },
   UNTIMED: { bg: "#e2e8f0", fg: "#334155" },
 };
+
+const VOLUNTEERS = { V1: "Isha", V2: "Kabir" };
+const percent = value => (value * 100).toFixed(1) + "%";
+
+function viewFromAddress() {
+  try {
+    return linkedView(window.location.search);
+  } catch {
+    return { tickIndex: null, tab: null };
+  }
+}
+
+function storyRequested() {
+  try {
+    return new URLSearchParams(window.location.search).has("story");
+  } catch {
+    return false;
+  }
+}
 
 function formatIst(iso) {
   if (!iso) return "—";
@@ -80,7 +86,8 @@ function resumeRequest() {
 }
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState("cost-loss");
+  const [linked] = useState(viewFromAddress);
+  const [activeTab, setActiveTab] = useState(linked.tab ?? "cost-loss");
   const [tickIndex, setTickIndex] = useState(2); // 21:15 IST default
   const [farmerId, setFarmerId] = useState("F07");
   const [volunteerId, setVolunteerId] = useState("V1");
@@ -96,12 +103,37 @@ export default function App() {
   const [error, setError] = useState(null);
   const [reroute, setReroute] = useState(null);
   const [actionNote, setActionNote] = useState("");
+  const [storyOn, setStoryOn] = useState(storyRequested);
+  const [storyIndex, setStoryIndex] = useState(0);
+  const [traceVersion, setTraceVersion] = useState(0);
 
   const generation = useRef(0);
   const [initialRequest] = useState(resumeRequest);
   const confirming = useRef(false);
   const practice = runMeta?.scenario === "community.demo";
   const currentTick = REPLAY_TICKS[tickIndex];
+  const zoneName = id => dispatchData?.zones?.find(z => z.zone_id === id)?.name ?? id;
+
+  const selectFarmer = id => {
+    setFarmerId(id);
+    try {
+      sessionStorage.setItem("pehle.demo.farmer", id);
+    } catch {
+      // Selection still works for the current page.
+    }
+  };
+
+  // Story beats only navigate. Any write still needs an explicit click.
+  const goToBeat = index => {
+    const beat = STORY[index];
+    if (!beat) return;
+    setStoryIndex(index);
+    setTickIndex(REPLAY_TICKS.findIndex(t => t.iso === beat.tick));
+    setActiveTab(beat.tab);
+    selectFarmer(beat.farmerId);
+    setVolunteerId(beat.role);
+    setReroute(null);
+  };
 
   const loadRunState = useCallback(async (runId, asOfIso, selectedFarmer) => {
     const generationId = ++generation.current;
@@ -143,7 +175,10 @@ export default function App() {
         setDecisionsData(null);
       }
     } finally {
-      if (generationId === generation.current) setLoading(false);
+      if (generationId === generation.current) {
+        setLoading(false);
+        setTraceVersion(v => v + 1);
+      }
     }
   }, [practice]);
 
@@ -167,7 +202,7 @@ export default function App() {
           // Continue with an in-memory replay when storage is unavailable.
         }
         const cursor = REPLAY_TICKS.findIndex(t => Date.parse(t.iso) >= Date.parse(meta.as_of));
-        setTickIndex(cursor < 0 ? REPLAY_TICKS.length - 1 : Math.max(2, cursor));
+        setTickIndex(linked.tickIndex ?? (cursor < 0 ? REPLAY_TICKS.length - 1 : Math.max(2, cursor)));
         setFarmerId(selected);
         setVolunteerId("V1");
         setRunMeta({ ...meta, scenario });
@@ -223,6 +258,7 @@ export default function App() {
       setDispatchData(next);
       const labels = { donate: "Donation recorded", reassign: "Reassigned", pickup: "Picked up", deliver: "Delivered" };
       setActionNote(labels[body.action] + " · " + body.bundle_id);
+      setTraceVersion(v => v + 1);
     } catch (err) {
       if (err.status === 409) await loadRunState(runMeta.run_id, currentTick.iso, farmerId);
       setError(err);
@@ -246,13 +282,15 @@ export default function App() {
       for (const [i, result] of results.entries()) {
         if (result.status === "fulfilled") {
           const res = result.value;
-          notes.unshift(`Claimed ${res.bundle_id} as ${res.volunteer_id} at ${formatIst(res.claimed_at)}.`);
+          notes.unshift(`${VOLUNTEERS[res.volunteer_id] ?? res.volunteer_id} reserved ${res.bundle_id} at ${formatIst(res.claimed_at)}.`);
         } else if (result.reason.code === "ALREADY_CLAIMED") {
           const next = result.reason.alternativeBundleId;
           setVolunteerId(actors[i]);
           setReroute(next);
-          notes.push(`409 Conflict: ${actors[i]} missed ${bundleId}. ` +
-            (next ? `Rerouted suggestion: ${next}.` : "No stocked bundles remain."));
+          const winner = results.find(r => r.status === "fulfilled")?.value.volunteer_id;
+          notes.push(`${VOLUNTEERS[actors[i]] ?? actors[i]} missed ${bundleId}` +
+            (winner ? ` because ${VOLUNTEERS[winner] ?? winner} reserved it first. ` : " because it was already reserved. ") +
+            (next ? `Suggested instead: ${next}.` : "No stocked bundles remain."));
         } else {
           failure = result.reason;
         }
@@ -267,50 +305,33 @@ export default function App() {
 
   return (
     <main style={{ fontFamily: "system-ui, sans-serif", maxWidth: 980, margin: "1.5rem auto", padding: "0 1rem", color: "#0f172a" }}>
-      <header style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "1rem", flexWrap: "wrap", marginBottom: "1rem" }}>
+      <header className="night-header">
         <div>
-          <h1 style={{ margin: 0 }}>Pehle · पहले</h1>
-          <p style={{ margin: "0.35rem 0 0", color: "#475569", fontSize: "0.92rem" }}>
-            One cold night in Khandauli · Simulated forecast and community
-          </p>
+          <h1>Pehle · <span lang="hi">पहले</span></h1>
+          <p>One cold night in Khandauli · Simulated forecast and community</p>
         </div>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", alignItems: "center" }}>
+        <div className="controls">
           <label>Alerts{" "}
             <select aria-label="Alerts" value={practice ? "practice" : "forecast"} disabled={loading || actionBusy}
-              onChange={e => initDemoRun(`${e.target.value}-${Date.now()}`)}
-              style={{ padding: ".45rem", borderRadius: 8 }}>
+              onChange={e => initDemoRun(`${e.target.value}-${Date.now()}`)}>
               <option value="forecast">Forecast-driven</option>
               <option value="practice">Scripted practice</option>
             </select>
           </label>
-          <span
-            style={{
-              padding: "0.3rem 0.65rem",
-              borderRadius: 999,
-              fontSize: "0.8rem",
-              fontWeight: 600,
-              background: "#dbeafe",
-              color: "#1e40af",
-            }}
-          >
-            LOCAL REPLAY
-          </span>
-          <button
-            onClick={() => initDemoRun(`${practice ? "practice" : "forecast"}-${Date.now()}`)}
-            disabled={loading || actionBusy}
-            style={{
-              padding: "0.45rem 0.85rem",
-              borderRadius: 8,
-              border: "1px solid #cbd5e1",
-              background: "#ffffff",
-              cursor: "pointer",
-              fontWeight: 600,
-            }}
-          >
+          <button type="button" aria-pressed={storyOn}
+            onClick={() => { if (storyOn) setStoryOn(false); else { setStoryOn(true); goToBeat(0); } }}>
+            {storyOn ? "Story mode on" : "Story mode"}
+          </button>
+          <span className="badge">LOCAL REPLAY</span>
+          <button type="button" onClick={() => initDemoRun(`${practice ? "practice" : "forecast"}-${Date.now()}`)}
+            disabled={loading || actionBusy}>
             Reset demo
           </button>
         </div>
       </header>
+
+      {storyOn && <StoryBar index={storyIndex} onGo={goToBeat} onClose={() => setStoryOn(false)}
+        disabled={actionBusy} />}
 
       {/* Replay Slider & Clock Metadata */}
       <section style={{ padding: "0.9rem 1rem", background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 10, marginBottom: "1rem" }}>
@@ -320,7 +341,11 @@ export default function App() {
           </div>
           <div>
             <strong>Data Age:</strong>{" "}
-            {decisionsData ? `${decisionsData.age_minutes} min old` : "Unavailable"}
+            {decisionsData ? (
+              <span className="age" data-level={freshness(decisionsData.age_minutes).level}>
+                {freshness(decisionsData.age_minutes).label}
+              </span>
+            ) : "Unavailable"}
             {decisionsData?.forecast_at && (
               <span style={{ color: "#64748b", fontSize: "0.85rem" }}>
                 {" "}(captured {formatIst(decisionsData.forecast_at)})
@@ -350,49 +375,42 @@ export default function App() {
           />
           <span style={{ fontSize: "0.88rem", color: "#334155", minWidth: 165 }}>{currentTick.short}</span>
         </div>
+        <div className="tick-chips" role="group" aria-label="Jump to replay time">
+          {REPLAY_TICKS.slice(1).map((t, i) => (
+            <button key={t.iso} type="button" title={t.short} aria-pressed={tickIndex === i + 1}
+              disabled={actionBusy} onClick={() => setTickIndex(i + 1)}>{t.chip}</button>
+          ))}
+        </div>
       </section>
 
       {decisionsData?.read_only && (
         <p role="status">Read-only preview. Return to {formatIst(decisionsData.cursor)} or later to see current actions.</p>
       )}
-      {error && (
-        <div
-          role="alert"
-          style={{
-            padding: "0.85rem 1rem",
-            borderRadius: 8,
-            background: "#fef2f2",
-            border: "1px solid #fecaca",
-            color: "#991b1b",
-            marginBottom: "1rem",
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            gap: "1rem",
-            flexWrap: "wrap",
-          }}
-        >
-          <div>
-            <strong>{error.code}:</strong> {error.message}
+      {error && (() => {
+        const notice = errorNotice(error);
+        return (
+          <div role="alert" className="service-alert">
+            <div>
+              <strong>{notice.title}</strong>
+              {notice.hint && <span> · {notice.hint}</span>}
+              {notice.detail && <div className="service-detail">{notice.detail} ({notice.code})</div>}
+            </div>
+            {notice.action === "retry" && (
+              <button type="button" disabled={loading} onClick={() => runMeta?.run_id
+                ? loadRunState(runMeta.run_id, currentTick.iso, farmerId)
+                : initDemoRun(initialRequest)}>
+                {loading ? "Retrying…" : "Retry"}
+              </button>
+            )}
+            {notice.action === "restart" && (
+              <button type="button" disabled={loading}
+                onClick={() => initDemoRun(`${practice ? "practice" : "forecast"}-${Date.now()}`)}>
+                Start a new run
+              </button>
+            )}
           </div>
-          {error.retryable && runMeta?.run_id && (
-            <button
-              onClick={() => loadRunState(runMeta.run_id, currentTick.iso, farmerId)}
-              style={{
-                padding: "0.35rem 0.75rem",
-                borderRadius: 6,
-                border: "1px solid #fca5a5",
-                background: "#ffffff",
-                color: "#991b1b",
-                cursor: "pointer",
-                fontWeight: 600,
-              }}
-            >
-              Retry
-            </button>
-          )}
-        </div>
-      )}
+        );
+      })()}
 
       {actionNote && (
         <div
@@ -410,8 +428,18 @@ export default function App() {
         </div>
       )}
 
+      <AwsTrace version={traceVersion} />
+      <HowItRuns />
+
       {activeTab === "cost-loss" && decisionsData && (
-        <NightOverview forecast={decisionsData} onSelect={setActiveTab} busy={actionBusy} />
+        <>
+          <NightOverview forecast={decisionsData} onSelect={setActiveTab} busy={actionBusy} />
+          <Counterfactual forecast={decisionsData} />
+          {!practice && <NightTimeline forecast={decisionsData} dashboard={dashboardData} dispatch={dispatchData} />}
+          {tickIndex === REPLAY_TICKS.length - 1 && !practice && dashboardData && dispatchData && (
+            <DawnReport forecast={decisionsData} dashboard={dashboardData} dispatch={dispatchData} />
+          )}
+        </>
       )}
 
       {/* Navigation Tabs */}
@@ -444,14 +472,7 @@ export default function App() {
               <h2 style={{ margin: 0 }}>Shared Forecast &amp; Cost-Loss Thresholds</h2>
               <label style={{ fontSize: "0.9rem" }}>
                 Farmer / Crop:{" "}
-                <select value={farmerId} onChange={(e) => {
-                  setFarmerId(e.target.value);
-                  try {
-                    sessionStorage.setItem("pehle.demo.farmer", e.target.value);
-                  } catch {
-                    // Selection still works for the current page.
-                  }
-                }} style={{ padding: "0.3rem 0.5rem" }}>
+                <select value={farmerId} onChange={(e) => selectFarmer(e.target.value)} style={{ padding: "0.3rem 0.5rem" }}>
                   {FARMER_PROFILES.map((p) => (
                     <option key={p.farmerId} value={p.farmerId}>
                       {p.label}
@@ -473,8 +494,8 @@ export default function App() {
                   </div>
                   <div style={{ padding: "0.75rem", background: "#f8fafc", borderRadius: 8 }}>
                     <div style={{ fontSize: "0.78rem", color: "#64748b" }}>Crop screening score (p)</div>
-                    <strong style={{ fontSize: "1.25rem" }}>{decisionsData.p_event.toFixed(2)}</strong>
-                    <div style={{ fontSize: "0.78rem", color: "#64748b" }}>Zone air p: {decisionsData.zone_p_event.toFixed(2)}</div>
+                    <strong style={{ fontSize: "1.25rem" }}>{percent(decisionsData.p_event)}</strong>
+                    <div style={{ fontSize: "0.78rem", color: "#64748b" }}>Zone air score: {percent(decisionsData.zone_p_event)}</div>
                   </div>
                   <div style={{ padding: "0.75rem", background: "#f8fafc", borderRadius: 8 }}>
                     <div style={{ fontSize: "0.78rem", color: "#64748b" }}>Crop &amp; Stage</div>
@@ -486,7 +507,7 @@ export default function App() {
                 </div>
 
                 <p style={{ color: "#475569", fontSize: ".9rem" }}>
-                  These scores describe model agreement in a simulation. They are not calibrated frost probabilities.
+                  These scores describe model agreement in a simulation. They are not calibrated frost probabilities.{" "}
                   {practice ? "This practice run starts with ten scripted alerts." :
                     "The phone and dashboard receive alerts only when a farmer’s rule triggers."}
                 </p>
@@ -515,8 +536,8 @@ export default function App() {
                           </span>
                         </div>
                         <p style={{ margin: "0.45rem 0", fontSize: "0.86rem", color: "#334155" }}>
-                          <strong>Threshold C/L:</strong> {d.threshold.toFixed(2)} ({d.cost_weight}/{d.loss_weight}) ·{" "}
-                          <strong>p:</strong> {d.p_event.toFixed(2)} · <strong>Basis:</strong> {d.basis}
+                          <strong>Cutoff C/L:</strong> {percent(d.threshold)} ({d.cost_weight}/{d.loss_weight}) ·{" "}
+                          <strong>Score:</strong> {percent(d.p_event)} · <strong>Basis:</strong> {d.basis === "zone_air" ? "zone air" : d.basis}
                         </p>
                         <p style={{ margin: "0.35rem 0", fontSize: "0.86rem" }}>
                           <strong>Decision time:</strong>{" "}
@@ -585,7 +606,10 @@ export default function App() {
           <div>
             <h2>Community Coordinator Dashboard</h2>
             {dashboardData ? (
-              <CommunityDashboard data={dashboardData} />
+              <>
+                {!practice && <NextActions dashboard={dashboardData} dispatch={dispatchData} forecast={decisionsData} />}
+                <CommunityDashboard data={dashboardData} />
+              </>
             ) : (
               <p>{loading ? "Loading…" : "Unavailable for this replay time."}</p>
             )}
@@ -595,7 +619,7 @@ export default function App() {
         {activeTab === "dispatch" && (
           <div>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.5rem" }}>
-              <h2 style={{ margin: 0 }}>Shelter &amp; Volunteer Dispatch ({dispatchData?.state || "SCRIPTED"})</h2>
+              <h2 style={{ margin: 0 }}>Shelter &amp; Volunteer Dispatch</h2>
               <label style={{ fontSize: "0.9rem" }}>
                 Dispatch role:{" "}
                 <select value={volunteerId} disabled={actionBusy} onChange={(e) => { setVolunteerId(e.target.value); setReroute(null); }} style={{ padding: "0.3rem 0.5rem" }}>
@@ -633,10 +657,10 @@ export default function App() {
                     }}
                   >
                     <div>
-                      {reroute === b.bundle_id && <div style={{ color: "#115e59", fontWeight: 700 }}>Suggested for {volunteerId}</div>}
-                      <strong>{b.bundle_id}</strong> · {b.quantity} {b.item_type}s · Point {b.point_id} → {b.destination_zone_id}
+                      {reroute === b.bundle_id && <div style={{ color: "#115e59", fontWeight: 700 }}>Suggested for {VOLUNTEERS[volunteerId] ?? volunteerId}</div>}
+                      <strong>{b.bundle_id}</strong> · {b.quantity} {b.item_type}s · {(dispatchData.points ?? dispatchData.collection_points ?? []).find(p => p.point_id === b.point_id)?.name ?? b.point_id} → {zoneName(b.destination_zone_id)}
                       <div style={{ fontSize: "0.82rem", color: "#475569" }}>
-                        Status: <strong>{b.status}</strong>{b.volunteer_id ? ` by ${b.volunteer_id}` : ""}
+                        Status: <strong>{b.status}</strong>{b.volunteer_id ? ` by ${VOLUNTEERS[b.volunteer_id] ?? b.volunteer_id}` : ""}
                       </div>
                     </div>
                     {volunteerId !== "C1" && (b.status === "available" || (b.status === "claimed" && !b.revision)) &&
@@ -653,7 +677,7 @@ export default function App() {
                         fontWeight: 600,
                       }}
                     >
-                      {b.status === "claimed" ? `Test Claim Conflict (${volunteerId})` : reroute === b.bundle_id ? `Accept ${b.bundle_id} as ${volunteerId}` : `Claim as ${volunteerId}`}
+                      {b.status === "claimed" ? `Try ${b.bundle_id} as ${VOLUNTEERS[volunteerId]} (conflict test)` : reroute === b.bundle_id ? `Accept ${b.bundle_id} as ${VOLUNTEERS[volunteerId]}` : `Reserve as ${VOLUNTEERS[volunteerId]}`}
                     </button>}
                   </div>
                 ))}

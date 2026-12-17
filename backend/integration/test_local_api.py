@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from local_demo import LocalAPI, LocalHandler, Run, offline_stack
 from local_api import Problem
+from aws_trace import SdkTrace
 
 EXAMPLES = json.loads((ROOT.parent / "docs/api-examples.json").read_text())
 ORIGIN = "http://localhost:5173"
@@ -97,7 +98,14 @@ class LocalApiTests(unittest.TestCase):
             self.assertNotIn("notified_at", rows[key])
         self.assertEqual(rows["A10"]["reminded_at"], "2026-01-14T22:00:00+05:30")
         self.assertEqual(rows["A10"]["notified_at"], "2026-01-15T00:00:00+05:30")
-        self.assertEqual([r["status"] for r in self.example("dashboard", "C1")["follow_up"]], ["FLAGGED"])
+        dashboard = self.example("dashboard", "C1")
+        self.assertEqual([r["status"] for r in dashboard["follow_up"]], ["FLAGGED"])
+        events = {e["alert_id"]: e for e in dashboard["alert_events"]}
+        self.assertEqual([events["A10"][k] for k in ("status", "reminded_at", "notified_at", "confirmed_at")],
+                         ["FLAGGED", "2026-01-14T22:00:00+05:30", "2026-01-15T00:00:00+05:30", None])
+        self.assertEqual(events["A08"]["reminded_at"], "2026-01-14T22:00:00+05:30")
+        self.assertIsNotNone(events["A08"]["confirmed_at"])
+        self.assertIsNone(events["A08"]["notified_at"])
         tick("18:30")
         tick("16:30")
         self.assertEqual(rows, alerts())
@@ -177,6 +185,28 @@ class LocalApiTests(unittest.TestCase):
         self.assertEqual(after["bundles"][1]["status"], "available")
         self.assertEqual(len(list(self.server.demo.rows(Run("R1"), "CLAIM"))), 1)
 
+    def test_sdk_trace_records_operations_without_item_data(self):
+        self.send("GET", "/local/trace", 404)
+        trace = SdkTrace()
+        demo = self.server.demo
+        trace.attach(demo.client, demo.table.meta.client, demo.s3)
+        self.server.trace = trace
+        mark = self.send("GET", "/local/trace?since=0", 200)["last"]
+        self.example("claim", "V1")
+        self.example("conflict", "V2")
+        result = self.send("GET", f"/local/trace?since={mark}", 200)
+        self.assertEqual((result["emulator"], result["simulated"]), ("Moto", True))
+        writes = [e for e in result["entries"] if e["operation"] == "TransactWriteItems"]
+        # One reservation commits; the second request reads B1 as taken and writes nothing.
+        self.assertEqual([(w["service"], w["status"], w["error"]) for w in writes],
+                         [("DynamoDB", 200, None)])
+        for entry in result["entries"]:
+            self.assertEqual(set(entry), {"seq", "at", "service", "operation", "status", "error", "reasons"})
+        self.assertNotIn("B1", json.dumps(result))
+        self.assertNotIn("V1", json.dumps(result))
+        for query in ("since=-1", "since=x", "since=1&since=2", "other=1"):
+            self.send("GET", f"/local/trace?{query}", 400)
+
     def test_request_retry_and_run_isolation(self):
         created = self.example("replay", "C1")
         self.assertEqual(created, self.example("replay", "C1", 200))
@@ -184,6 +214,7 @@ class LocalApiTests(unittest.TestCase):
         decisions = self.example("decisions", "C1")
         self.assertEqual(decisions["risk_level"], "WATCH")
         self.assertEqual(decisions["decisions"][0]["timing_state"], "OPEN")
+        self.assertEqual(decisions["single_rule"]["first_trigger"], "2026-01-14T21:00:00+05:30")
         self.assertNotIn("contact", json.dumps(decisions))
 
     def test_denial_and_input_validation(self):

@@ -1,15 +1,36 @@
-# Pehle recording plan · 2 minutes 40 seconds
+# Pehle recording plan · 2 minutes 45 seconds
 
-Start a fresh default replay with Sita selected. Keep the local SDK walkthrough ready in another window. Record with large text and captions. Leave 20 seconds of margin under the event limit.
+## Before recording
 
-| Time | Show | Suggested narration |
+- Run `./scripts/demo.sh` and open `http://localhost:5173/?story=1` in a fresh browser window, so the run starts at 21:15 with nothing confirmed.
+- Browser zoom 125%. Captions on. Close the **Show AWS calls** and **How it runs** panels.
+- Keep a terminal ready with `backend/.venv/bin/python backend/showcase.py` as a fallback.
+- Say "simulated" whenever you show a result. Never say frost probability, crops or lives saved, messages delivered, deployed on AWS, or AI.
+
+## Script
+
+Each row is one story step. Press **Next →** to move on. The narration is 265 words, about 1:50 of speech at 140–150 words a minute. The rest of each slot is clicking and pauses.
+
+| Time | Story step and what to click | Narration |
 | --- | --- | --- |
-| 0:00–0:15 | Pehle, Market, 21:15 IST | “A farmer can review advice now. Moving blankets takes people and scarce stock. Should both decisions happen at the same time?” |
-| 0:15–0:40 | Three decisions, then the screening scores | “In this simulated night, one of three models crosses each boundary. That clears the farmer’s 20 percent cutoff. The shelter waits for more than 35 percent and volunteers for more than half. These are illustrative thresholds.” |
-| 0:40–1:05 | Review crop advice, Hindi text, Done, then dashboard | “Sita can review this in Hindi. Eight of ten farmers crossed the rule. Sita is the first to confirm. It confirms she saw the advisory. It tells us nothing about crop damage.” |
-| 1:05–1:30 | Move to midnight. Show Mohan flagged, then dispatch | “Mohan hasn’t answered after the reminder. The coordinator can follow up. Meanwhile the shelter threshold has crossed. We need 27 blankets. Fifteen can be positioned, leaving twelve still needed.” |
-| 1:30–2:00 | Move to 03:00. Race both volunteers for B1 | “Now the pickup window opens. Two volunteers try to reserve B1. Only one gets it. Market hall stock falls from ten to five. The other person can take B2.” |
-| 2:00–2:25 | Run the terminal walkthrough and show its output | “Boto3, the AWS SDK for Python, reads forecasts and submits conditional inventory writes. Moto emulates S3 and DynamoDB locally. In a separate empty store, December’s forecast triggers nothing. Processing the synthetic cold forecast twice creates just one farmer alert.” |
-| 2:25–2:40 | Return to the three first triggers | “The same night gave us three decisions at nine, midnight and three. Our next test is to review these cutoffs with local growers and shelter coordinators.” |
+| 0:00–0:20 | **1. Who acts first?** Point at the three action cards, then the comparison table | "On a frost night, a farmer, a shelter and volunteers need different lead times. One cold-night rule would alert all of them at nine. Pehle uses the same simulated forecast but gives each action its own cutoff, so the farmer starts at nine, the shelter at midnight and volunteers at three." |
+| 0:20–0:35 | Stay on step 1. Point at the scores | "The farmer acts when the model-agreement score is above twenty percent, shelters above thirty-five, volunteers above half. These are demo cutoffs and agreement scores, not frost probabilities." |
+| 0:35–1:00 | **2. Sita's Hindi advisory**. Tap **सरल / Simple**, play the audio, tap **हो गया** | "Sita gets her advisory in Hindi. The simple view puts the audio first, a clock for the deadline and one big button. She taps Done. That records that she saw it. It is not proof her crop was protected." |
+| 1:00–1:20 | **3. Follow-up at midnight**. Point at the next actions list | "By midnight seven farmers haven't replied after a reminder. Pehle ranks who to visit first, by zone vulnerability, and says why for each line." |
+| 1:20–1:35 | **4. Blanket shortage** | "Shelters need twenty-seven blankets. Stock covers fifteen. Twelve are still missing, and the plan keeps that gap visible instead of hiding it." |
+| 1:35–2:05 | **5. Two volunteers, one bundle**. Open **Show AWS calls**, then press **Race Isha and Kabir for B1** | "At three, two volunteers try to reserve the same bundle. One DynamoDB transaction commits the reservation, the stock change and the receipt together. That's Boto3 against Moto, running locally. The other volunteer gets a clear message and is offered B2 instead." |
+| 2:05–2:30 | **6. Dawn**. Scroll through the timeline and night report, then open **How it runs** | "By dawn the timeline shows the whole night, and the report lists who replied, who still needs a visit and the blanket shortfall. All simulated. How it runs shows what is emulated locally and what the SAM template defines for AWS. Nothing is deployed." |
+| 2:30–2:45 | Stay on the night report's pilot questions | "Next we'd test the advisory and the icons with Hindi-speaking growers, and the cutoffs with shelter coordinators." |
 
-If the device offers Hindi playback, play a short sample and label it as device speech. Keep the text visible if playback is unavailable. Use the volunteer names returned by the race. Don’t assume who wins. Show only observed results and label all outcomes as simulated.
+## If something goes wrong
+
+- **No Hindi audio:** the simple view shows the full Hindi text instead. Say: "This device has no Hindi voice, so the message is shown as text."
+- **A different volunteer wins the race:** read the names from the message on screen. Say: "*Name* reserved it first, so *the other name* is offered B2." Don't assume Isha wins.
+- **The server stops:** the banner says the server can't be reached. Restart `./scripts/demo.sh`, press **Start a new run**, then jump back with the story step buttons. Any step can be opened directly.
+- **The app won't load at all:** play the backup take, or step through `docs/evidence/` screenshots with the same narration. Then run `backend/showcase.py` in the terminal as the AWS SDK proof.
+
+## Accuracy notes
+
+- In the app's race, the second volunteer reads B1 as taken and gets a 409 conflict before writing, so the AWS panel shows one `TransactWriteItems`. Don't say a transaction was cancelled on screen. The integration tests separately force two stale reads to check that DynamoDB rejects the second write.
+- The Hindi voice is the device's own speech engine, not Amazon Polly.
+- The simple-view icons have not been tested with farmers.

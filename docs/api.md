@@ -52,6 +52,8 @@ The first qualifying capture fixes `first_crossing`, `crossing_reason` and the o
 
 Use `timing_state` for the action button. Only OPEN is actionable, from start inclusive until end exclusive. WAITING means no crossing yet. CLEARED means the current score has fallen back to or below threshold. EXPIRED means the deadline has passed, even if `should_alert` remains true. This calculation sends no notifications and stores no state.
 
+Timed responses also include `single_rule` for an illustrative comparison: `{"first_trigger": "<ISO time or null>", "boundary_c": 1.5}`. It marks the first capture in which any model's 2 m air temperature reaches the zone boundary, as if one cold alarm went to every audience at once. Pehle never acts on it. In the January replay it fires at 21:00, while Pehle's farmer, shelter and volunteer crossings are 21:00, 00:00 and 03:00. The December capture gives `null`. Untimed results omit it.
+
 ## Bundle handoffs
 
 Use `PUT /v1/runs/{run_id}/dispatch` with a JSON object containing the action and bundle ID. A successful write returns the updated dispatch snapshot, including the run's dispatch events. The role controls in the local demo use fictional profiles.
@@ -71,4 +73,12 @@ The browser starts a fresh run with `scenario=community.forecast`. Both stores s
 
 The default synthetic night generates eight alerts for ten farmers. The dashboard's `total` counts alerts awaiting confirmation plus confirmed alerts. `community_size` counts everyone screened. A farmer without a trigger gets no alert record. Previews do not write state.
 
+The dashboard also returns `alert_events`, one row per farmer alert that has not been cleared: `alert_id`, `farmer_id`, `name`, `zone`, `status`, and the IST times `send_time`, `reminded_at`, `notified_at` (flagged for follow-up) and `confirmed_at`. A step that has not happened is `null`. Both the Moto-backed and lightweight APIs build it with the same function. These are in-app replay events, not delivered messages.
+
 Select **Scripted practice** for the examples using `community.demo`. Switching modes starts a new run. Use a fresh request ID for each run.
+
+## Local SDK trace
+
+The Moto-backed server (`backend/local_demo.py`) records each AWS SDK call it makes. `GET /local/trace?since=<seq>` returns every call after that sequence number. The server keeps the latest 500 calls, and `truncated` is true when older calls after `since` were dropped. Each entry holds the service, operation, HTTP status, error code and any transaction cancellation codes. It never holds items, keys, names or contact fields. The trace lives in memory and is not part of the Lambda build or the SAM template. The lightweight Python API has no trace.
+
+The local server handles one request at a time. When the app races two volunteers for B1, one `TransactWriteItems` commits the reservation, stock deduction, claim receipt and audit entry together. The second request then reads B1 as taken and returns 409 without writing. The [integration tests](../backend/integration/test_local_api.py) separately force two stale reads so that the conditional transaction rejects the second write.

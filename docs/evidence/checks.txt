@@ -1,0 +1,21 @@
+# Baseline check output · 2026-12-18 01:23 IST · commit b691f2a
+
+## Backend unit tests (python3 -m unittest discover -s tests)
+Ran 73 tests in 0.138s
+
+OK
+
+## Moto integration tests
+Ran 28 tests in 7.237s
+
+OK
+
+## Frontend tests (node --test)
+# tests 36
+# pass 36
+# fail 0
+
+## Production build
+dist/assets/index-c6vAGCGk.css   10.10 kB │ gzip:  2.86 kB
+dist/assets/index-DK47dv5X.js   290.14 kB │ gzip: 91.16 kB
+✓ built in 348ms

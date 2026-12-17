@@ -48,6 +48,18 @@ class ReplayTimingTests(unittest.TestCase):
         self.assertEqual(final["age_minutes"], 120)
         self.assertTrue(all(d["timing_state"] == "EXPIRED" for d in final["decisions"]))
 
+    def test_single_rule_comparison_alerts_everyone_at_once(self):
+        """The illustrative single air cutoff fires for all audiences at the first capture."""
+        at_start = replay("14T21:15")["single_rule"]
+        self.assertEqual(at_start, {"first_trigger": "2026-01-14T21:00:00+05:30", "boundary_c": 1.5})
+        later = replay("15T03:00")
+        self.assertEqual(later["single_rule"], at_start)
+        # Pehle staggers the same forecast into three different first crossings.
+        self.assertEqual(len({d["first_crossing"] for d in later["decisions"]}), 3)
+        data = json.loads((ROOT / "data/khandauli.forecast.json").read_text())
+        warm = handler({"snapshot": data, "as_of": "2026-12-17T21:00:00+05:30"})
+        self.assertIsNone(warm["single_rule"]["first_trigger"])
+
     def test_clock_validation_and_utc_equivalence(self):
         self.assertEqual(replay("14T20:59")["statusCode"], 503)
         with self.assertRaises(ValueError):

@@ -6,10 +6,22 @@
 
 ## What to try
 
+Open [story mode](http://localhost:5173/?story=1) for a six-step guided tour, or follow these steps yourself:
+
 1. Start on the Market replay at 21:15 IST. One of three models reaches the demo crop boundary. This crosses Sita’s 20% review cutoff while shelter and volunteer thresholds remain unmet.
 2. Choose **Review crop advice**. Read or play the Hindi message and tap **Done**. In **Community Dashboard**, confirmations increase from zero to one out of eight alerts. This records acknowledgment only.
 3. Return to **Cost-Loss Screen** and move to midnight. Open **Prepare supplies**. There are 27 missing blankets across shelters and 15 at collection points. The plan leaves 12 still needed.
 4. Move to 03:00 IST. Select **Race Isha and Kabir for B1** in dispatch. One reservation deducts five blankets. The other volunteer can accept B2.
+5. Move to 05:00 IST. **The night so far** timeline shows each action window with alert sends, reminders, flags, confirmations and bundle claims. The **Night report** lists when each action started, who still needs a visit and the blanket shortfall.
+
+The **Cost-Loss Screen** also compares Pehle with one cold-night alarm for everyone. That illustrative rule fires at 21:00 for every audience, while Pehle starts the farmer at 21:00, shelters at 00:00 and volunteers at 03:00. **Show AWS calls** lists the DynamoDB and S3 operations behind each step, emulated locally by Moto. **How it runs** marks each step as emulated, local, defined in SAM but not deployed, or not built.
+
+Other views:
+
+- **सरल / Simple** on the farmer phone shows an icon card with the audio first and one large Done button. The icons have not been tested with farmers.
+- **Community Dashboard** starts with ranked next actions for the coordinator, each with its reason.
+- Links such as `http://localhost:5173/?at=03:00&tab=dispatch` open a given time and tab. Earlier times in an existing run open as read-only previews.
+- The night report has a **Print night report** button. The [baseline screenshots](docs/evidence/README.md) are a fallback for recording.
 
 ## Where AWS runs
 
@@ -21,7 +33,15 @@ The people, alert history, January weather and delivery are simulated. The phone
 
 ## Quick start
 
-Use two terminals from the repository root. Python 3.11+ and Node 20+ are required. No AWS account is needed.
+Python 3.11+ and Node 20+ are required. No AWS account is needed. From the repository root, run:
+
+```sh
+./scripts/demo.sh
+```
+
+The first run creates `backend/.venv` and installs the API and frontend packages. It then starts both servers and prints the app and story-mode links. Ctrl+C stops both. On 18 Dec 2026 a fresh clone of this branch reached a working app in about 25 seconds on macOS with Python 3.14 and Node 20.
+
+To start the servers separately, use two terminals from the repository root.
 
 **Terminal 1** starts the Moto-backed API on port 8765.
 
