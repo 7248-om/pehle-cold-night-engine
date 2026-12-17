@@ -31,7 +31,7 @@ Updated 18 Dec 2026. **Start here if you are picking up work.** Sections 1–13 
 
 ### 0.1 Where things stand
 
-- All Option C build tasks were merged into `main` in PR #4 (`00024b9`), and all six **Should** improvements (`T3.1`, `T6.1`, `T6.2`, `N01`, `N02`, `N03`) are now built and verified on `main`.
+- All Option C build tasks were merged into `main` in PR #4 (`00024b9`), all six **Should** improvements (`T3.1`, `T6.1`, `T6.2`, `N01`, `N02`, `N03`) are built and verified on `main`, and five independent optional tasks (`N05`, `N06`, `N07`, `N10`, `T4.3`) are implemented and verified.
 - Tag `demo-baseline-2026-12-18` marks a version checked before the polish work. Use it if a late change breaks the demo: `git checkout demo-baseline-2026-12-18`.
 - **Feature freeze: Sunday 20 Dec, 12:00 IST.** After that, bug fixes only. Submission target: Sunday 22:00 IST.
 
@@ -48,6 +48,7 @@ Updated 18 Dec 2026. **Start here if you are picking up work.** Sections 1–13 
 | T2.3 Visual style | Shared tokens, dark "before dawn" header, light page in dark-mode browsers | `theme.css` |
 | T3.1 What changed | Shows Model D arrival at 00:00 and forecast revision at 03:00 with before/after scores and flips | `RevisionDiff.jsx`, `revisionDiff.js` |
 | T4.1 Simple farmer card | "सरल / Simple" view: audio first, icons, clock for the deadline, one big Done button | `SimpleCard.jsx` |
+| T4.3 SMS preview | Collapsed Hindi SMS template preview with UCS-2 segment count and India DLT notice | `SmsPreview.jsx`, `smsPreview.js`, `FarmerPhone.jsx` |
 | T5.1 Next actions | Ranked to-do list for the coordinator, each with its reason | `NextActions.jsx`, `nextActions.js` |
 | T6.1 Lock volunteer claims | Disables bundle claims until 03:00 IST in Forecast-driven mode; Scripted practice stays open | `claimGate.js`, `Fulfillment.jsx`, `App.jsx` |
 | T6.2 Reroute reason | Explains why the fallback bundle (e.g. B2) is offered using zone name and priority | `rerouteReason.js`, `App.jsx` |
@@ -62,6 +63,10 @@ Updated 18 Dec 2026. **Start here if you are picking up work.** Sections 1–13 
 | N01 Why not alerted | Lists screened unalerted wheat farmers on Community Dashboard with crop boundary and model counts | `forecast_alerts.py`, `local_api.py`, `run_store.py`, `CommunityDashboard.jsx` |
 | N02 Presenter shortcuts | Arrow keys `←` `→` step through Story mode, ignoring focused form controls | `StoryBar.jsx`, `story.js` |
 | N03 Glossary pop-ups | Tap/keyboard definitions for cost-loss, model agreement, effective leaf temperature and action window | `GlossaryTerm.jsx`, `glossary.js` |
+| N05 Village adaptation guide | Explains which JSON files hold village, crop, shelter, stock and cost-loss data and how to verify edits | [docs/adapt.md](adapt.md) |
+| N06 Download night log | Exports simulated night summary, alert events, unalerted farmers and dispatch events as JSON | `DawnReport.jsx`, `dawnReport.js` |
+| N07 Farmer phone 125% text | "बड़ा / 125%" toggle scaling phone text without overflowing at 375 px, saved per session | `FarmerPhone.jsx`, `phonePrefs.js`, `night.css` |
+| N10 Neighbour check-in | Suggests same-zone confirmed farmers who could check on flagged neighbours without sharing contact details | `nextActions.js`, `NextActions.jsx` |
 
 Known gaps in done work: the night report does not count cleared alerts or resolved conflicts (no record exists to count); older screens still use inline styles; no automated accessibility scan; the script has not been timed aloud.
 
@@ -116,14 +121,14 @@ Priority: **Must** = needed to submit · **Should** = clear improvement, do befo
 | T9.2 | `sam build` evidence (no deploy) | Could | 1 h | SAM CLI installed | |
 | T8.1 | Automated browser test with Playwright | Could | 3 h | Needs OK (download) | |
 | N04 | Coordinator call list, printable | Could | 1.5 h | | |
-| N05 | "Adapt Pehle to your village" guide | Could | 2 h | | |
-| N06 | Download the night log | Could | 1.5 h | | |
-| N07 | Large-text mode on the farmer phone | Could | 1 h | | |
+| N05 | "Adapt Pehle to your village" guide | Done | 2 h | | |
+| N06 | Download the night log | Done | 1.5 h | | |
+| N07 | Large-text mode on the farmer phone | Done | 1 h | | |
 | N08 | Hindi labels for the coordinator screens | Could | 3 h | Hindi reviewer | |
 | N09 | Simulated offline queue (I22) | Could | 3 h | | |
-| N10 | Neighbour check-in suggestion (I13) | Could | 2 h | | |
+| N10 | Neighbour check-in suggestion (I13) | Done | 2 h | | |
 | N11 | "What if the cutoff were different?" table | Could | 2 h | | |
-| T3.2, T3.3, T4.2, T4.3, T5.2, T6.4, T6.5 | Original optional tasks (section 7) | Could | 1–3 h each | | |
+| T3.2, T3.3, T4.2, T5.2, T6.4, T6.5 | Original optional tasks (section 7) | Could | 1–3 h each | | |
 | T4.4, T9.3 | Real Polly and real AWS deployment | Blocked | | Credentials, cost, team OK | |
 
 ### 0.5 Task cards: must do before submitting
@@ -651,6 +656,7 @@ Every task follows the same rules:
 #### T4.3 SMS template preview (I11) · Opt · S · 1 h
 
 - Shows the Hindi message, Unicode segment count and a DLT registration note.
+- **Status (18 Dec 2026):** done in `SmsPreview.jsx`, `smsPreview.js`, `FarmerPhone.jsx`, and `frontend/tests/smsPreview.test.js`.
 
 #### T4.4 Real Polly synthesis (task 19) · Opt · blocked
 
