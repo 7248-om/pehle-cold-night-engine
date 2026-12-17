@@ -15,8 +15,12 @@ const ALERT_STEPS = [
 // Some backends send microseconds; Date.parse needs at most milliseconds.
 const parse = iso => Date.parse(String(iso).replace(/(\.\d{3})\d+/, "$1"));
 
-// Labels sit right of the point near the start, left of it near the end, centred otherwise.
-export const anchor = pct => (pct < 8 ? 0 : pct > 88 ? 1 : 0.5);
+// The dot sits on the time. Its label runs to the right unless that would leave the track.
+export const side = (pct, width) => (pct + width <= 100 || pct - width < 0 ? "after" : "before");
+export const span = (pct, width) => {
+  const left = side(pct, width) === "after" ? pct : pct - width;
+  return { left, right: left + width };
+};
 
 // Estimated label width in percent of a track trackPx wide, including the time text.
 export const labelWidth = (mark, trackPx) => ((mark.label.length + 6) * CHAR_PX + DOT_PX + GAP_PX) / trackPx * 100;
@@ -26,11 +30,11 @@ export function placeLabels(marks, trackPx = 600) {
   const rowEnd = Array(LEVELS).fill(-Infinity);
   return [...marks].sort((a, b) => a.pct - b.pct || a.label.localeCompare(b.label)).map(mark => {
     const width = labelWidth(mark, trackPx);
-    const left = mark.pct - width * anchor(mark.pct);
+    const { left, right } = span(mark.pct, width);
     let level = rowEnd.findIndex(end => left >= end);
     if (level < 0) level = rowEnd.indexOf(Math.min(...rowEnd));
-    rowEnd[level] = left + width;
-    return { ...mark, level };
+    rowEnd[level] = right;
+    return { ...mark, level, side: side(mark.pct, width) };
   });
 }
 
