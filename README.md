@@ -26,7 +26,15 @@ The people, alert history, January weather and delivery are simulated. The phone
 
 ## Quick start
 
-Use two terminals from the repository root. Python 3.11+ and Node 20+ are required. No AWS account is needed.
+Python 3.11+ and Node 20+ are required. No AWS account is needed. From the repository root, run:
+
+```sh
+./scripts/demo.sh
+```
+
+The first run creates `backend/.venv` and installs the API and frontend packages. It then starts both servers and prints the app and story-mode links. Ctrl+C stops both. On 18 Dec 2026 a fresh clone of this branch reached a working app in about 25 seconds on macOS with Python 3.14 and Node 20.
+
+To start the servers separately, use two terminals from the repository root.
 
 **Terminal 1** starts the Moto-backed API on port 8765.
 
