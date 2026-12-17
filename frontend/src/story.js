@@ -59,3 +59,15 @@ export const STORY = [
     caption: "By 05:00 every window has closed. The timeline shows the whole night, and the night report lists who acted when, who still needs a visit and how many blankets are still short. People, weather and outcomes in this replay are simulated.",
   },
 ];
+
+const IGNORED_TAGS = new Set(["INPUT", "SELECT", "TEXTAREA"]);
+
+export function storyKeyStep(event, index, total = STORY.length, disabled = false) {
+  if (disabled || !event || event.defaultPrevented) return null;
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return null;
+  const tag = event.target?.tagName?.toUpperCase?.();
+  if (IGNORED_TAGS.has(tag) || event.target?.isContentEditable) return null;
+  if (event.key === "ArrowRight" && index < total - 1) return index + 1;
+  if (event.key === "ArrowLeft" && index > 0) return index - 1;
+  return null;
+}
