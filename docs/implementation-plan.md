@@ -313,6 +313,7 @@ Every task follows the same rules:
 - **Objective:** a fallback if later work breaks the demo.
 - **Steps:** tag `demo-baseline-2026-12-18`. Save screenshots of four tabs at 21:15, 00:00, 03:00 and 05:00 into `docs/evidence/`. Save test and showcase output as text.
 - **Acceptance:** screenshot set exists and is linked from this plan.
+- **Status (18 Dec 2026):** done. Captures and check output are in [docs/evidence](evidence/README.md). The tag is local until pushed.
 - **Rollback:** delete the tag.
 
 #### T0.3 Working branch · R · S · 0.1 h
