@@ -73,6 +73,8 @@ The browser starts a fresh run with `scenario=community.forecast`. Both stores s
 
 The default synthetic night generates eight alerts for ten farmers. The dashboard's `total` counts alerts awaiting confirmation plus confirmed alerts. `community_size` counts everyone screened. A farmer without a trigger gets no alert record. Previews do not write state.
 
+The dashboard also returns `alert_events`, one row per farmer alert that has not been cleared: `alert_id`, `farmer_id`, `name`, `zone`, `status`, and the IST times `send_time`, `reminded_at`, `notified_at` (flagged for follow-up) and `confirmed_at`. A step that has not happened is `null`. Both the Moto-backed and lightweight APIs build it with the same function. These are in-app replay events, not delivered messages.
+
 Select **Scripted practice** for the examples using `community.demo`. Switching modes starts a new run. Use a fresh request ID for each run.
 
 ## Local SDK trace

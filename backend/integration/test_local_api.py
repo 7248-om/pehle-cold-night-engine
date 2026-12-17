@@ -98,7 +98,14 @@ class LocalApiTests(unittest.TestCase):
             self.assertNotIn("notified_at", rows[key])
         self.assertEqual(rows["A10"]["reminded_at"], "2026-01-14T22:00:00+05:30")
         self.assertEqual(rows["A10"]["notified_at"], "2026-01-15T00:00:00+05:30")
-        self.assertEqual([r["status"] for r in self.example("dashboard", "C1")["follow_up"]], ["FLAGGED"])
+        dashboard = self.example("dashboard", "C1")
+        self.assertEqual([r["status"] for r in dashboard["follow_up"]], ["FLAGGED"])
+        events = {e["alert_id"]: e for e in dashboard["alert_events"]}
+        self.assertEqual([events["A10"][k] for k in ("status", "reminded_at", "notified_at", "confirmed_at")],
+                         ["FLAGGED", "2026-01-14T22:00:00+05:30", "2026-01-15T00:00:00+05:30", None])
+        self.assertEqual(events["A08"]["reminded_at"], "2026-01-14T22:00:00+05:30")
+        self.assertIsNotNone(events["A08"]["confirmed_at"])
+        self.assertIsNone(events["A08"]["notified_at"])
         tick("18:30")
         tick("16:30")
         self.assertEqual(rows, alerts())
