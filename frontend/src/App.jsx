@@ -1,6 +1,7 @@
 import CropEvidence from "./CropEvidence.jsx";
 import AwsTrace from "./AwsTrace.jsx";
 import Counterfactual from "./Counterfactual.jsx";
+import DawnReport from "./DawnReport.jsx";
 import StoryBar from "./StoryBar.jsx";
 import { STORY } from "./story.js";
 import { FARMER_PROFILES, REPLAY_TICKS, TABS } from "./replayConfig.js";
@@ -455,6 +456,9 @@ export default function App() {
         <>
           <NightOverview forecast={decisionsData} onSelect={setActiveTab} busy={actionBusy} />
           <Counterfactual forecast={decisionsData} />
+          {tickIndex === REPLAY_TICKS.length - 1 && !practice && dashboardData && dispatchData && (
+            <DawnReport forecast={decisionsData} dashboard={dashboardData} dispatch={dispatchData} />
+          )}
         </>
       )}
 

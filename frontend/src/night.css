@@ -56,3 +56,10 @@
 .aws-tag { margin-left: .5rem; padding: 0 .4rem; border-radius: 4px; background: #14532d; color: #bbf7d0; font-size: .75rem; }
 .aws-fail { color: #fca5a5; }
 .aws-trace > button:focus-visible { outline: 3px solid #ffd483; outline-offset: 2px; }
+.dawn { margin: 1rem 0; padding: 1rem 1.25rem; border-radius: 12px; background: linear-gradient(180deg, #fff7ed, #fffbeb); border: 1px solid #fdba74; color: #1c1917; }
+.dawn h3 { margin: 0 0 .25rem; font-size: 1.15rem; }
+.dawn-note { margin: 0 0 .75rem; font-size: .85rem; color: #78350f; }
+.dawn dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: .75rem 1.25rem; margin: 0; }
+.dawn dt { font-weight: 700; font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: #9a3412; }
+.dawn dd { margin: .25rem 0 0; line-height: 1.45; }
+.dawn ul { margin: 0 0 .3rem; padding-left: 1.1rem; }
