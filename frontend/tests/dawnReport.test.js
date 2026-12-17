@@ -29,9 +29,9 @@ test("summarises timing, alerts, blankets and bundles for the night", () => {
   assert.deepEqual(report.actions.map(a => [a.audience, a.firstCrossing.slice(11, 16)]),
     [["farmer", "21:00"], ["shelter", "00:00"], ["volunteer", "03:00"]]);
   assert.equal(report.singleRule, "2026-01-14T21:00:00+05:30");
-  assert.deepEqual(report.alerts, { sent: 8, confirmed: 1, flagged: ["Ramesh", "Geeta"], awaiting: 3, screened: 10 });
+  assert.deepEqual(report.alerts, { sent: 8, confirmed: 1, flagged: ["Ramesh", "Geeta"], awaiting: 3, screened: 10, replyMinutes: [] });
   assert.deepEqual(report.blankets, { needed: 27, covered: 15, unmet: 12 });
-  assert.deepEqual(report.bundles, { claimed: 1, total: 3 });
+  assert.deepEqual(report.bundles, { claimed: 1, total: 3, reassigned: 0 });
 });
 
 test("an action that never crossed stays null instead of a guessed time", () => {
@@ -40,6 +40,17 @@ test("an action that never crossed stays null instead of a guessed time", () => 
   assert.deepEqual(report.actions, [{ audience: "volunteer", label: "Volunteer blankets", firstCrossing: null }]);
   assert.equal(report.singleRule, null);
   assert.equal(report.blankets, null);
+});
+
+test("reply times come from alert events and skip unconfirmed alerts", async () => {
+  const { replyMinutes } = await import("../src/dawnReport.js");
+  const sent = "2026-01-14T21:00:00+05:30";
+  assert.deepEqual(replyMinutes([
+    { send_time: sent, confirmed_at: "2026-01-14T21:16:00+05:30" },
+    { send_time: sent, confirmed_at: "2026-01-14T15:32:00.000000Z" },
+    { send_time: sent, confirmed_at: null },
+  ]), [2, 16]);
+  assert.deepEqual(replyMinutes(undefined), []);
 });
 
 test("returns null until every input has loaded", () => {

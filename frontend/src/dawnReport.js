@@ -2,6 +2,16 @@ import { blanketPlan } from "./blanketPlan.js";
 
 const AUDIENCES = { farmer: "Farmer crop advice", shelter: "Shelter supplies", volunteer: "Volunteer blankets" };
 const CLAIMED = new Set(["claimed", "picked_up", "delivered"]);
+const parse = iso => Date.parse(String(iso).replace(/(\.\d{3})\d+/, "$1"));
+
+// Minutes from send to confirmation for each confirmed alert, smallest first.
+export function replyMinutes(events = []) {
+  return events
+    .filter(e => e.send_time && e.confirmed_at)
+    .map(e => Math.round((parse(e.confirmed_at) - parse(e.send_time)) / 60000))
+    .filter(m => Number.isFinite(m) && m >= 0)
+    .sort((a, b) => a - b);
+}
 
 // Summarise one replayed night from data the app already loaded. Counts only what
 // the local replay recorded; it says nothing about real frost, crops or people.
@@ -22,8 +32,13 @@ export function dawnReport({ forecast, dashboard, dispatch }) {
       flagged: queue.filter(r => r.status === "FLAGGED").map(r => r.name ?? r.farmer_id),
       awaiting: queue.length,
       screened: dashboard.community_size ?? null,
+      replyMinutes: replyMinutes(dashboard.alert_events),
     },
     blankets: plan.needed === undefined ? null : { needed: plan.needed, covered: plan.covered, unmet: plan.unmet },
-    bundles: { claimed: bundles.filter(b => CLAIMED.has(b.status)).length, total: bundles.length },
+    bundles: {
+      claimed: bundles.filter(b => CLAIMED.has(b.status)).length,
+      total: bundles.length,
+      reassigned: (dispatch.events ?? []).filter(e => e.event === "reassigned").length,
+    },
   };
 }
