@@ -1,9 +1,13 @@
 """Transparent rule-based radiative frost and cold-night risk scoring."""
 
-from .models import HourlyForecast, RiskAssessment, RiskLevel
+from datetime import datetime, timedelta
+from math import isfinite
+
+from .models import HourlyForecast, HourlyRisk, RiskAssessment, RiskLevel
 
 # Documented fallback half-width (deg C) when only a single forecast model is available.
 SINGLE_MODEL_FALLBACK_HALF_BAND_C = 1.5
+DISAGREEMENT_C = 2.5
 
 
 def compute_radiative_adjustment(forecast: HourlyForecast) -> float:
@@ -20,82 +24,151 @@ def compute_radiative_adjustment(forecast: HourlyForecast) -> float:
     return round(1.8 * radiative_factor, 2)
 
 
-def _classify_risk(margin_c: float, band_width_c: float) -> RiskLevel:
+def _band(values):
+    """Use the observed range when possible. A synthetic band is never dissent."""
+    if len(values) == 1:
+        half = SINGLE_MODEL_FALLBACK_HALF_BAND_C
+        return ((round(values[0] - half, 2), round(values[0] + half, 2)),
+                f"single-model assumption (±{half:g}°C)", False)
+    low, high = min(values), max(values)
+    return ((low, high), f"multi-model spread ({len(values)} models)",
+            round(high - low, 2) >= DISAGREEMENT_C)
+
+
+def _classify_risk(margin_c: float, disagreement: bool = False) -> RiskLevel:
+    if disagreement:
+        return "WATCH"
     if margin_c <= 0.0:
         return "HIGH"
-    if margin_c <= 1.5 or band_width_c >= 2.5:
+    if margin_c <= 1.5:
         return "WATCH"
     return "LOW"
 
 
-def _build_sensitivity_note(worst_hour: HourlyForecast, risk_level: RiskLevel) -> str:
-    if risk_level == "LOW":
-        return "If skies clear and wind drops below 5 km/h after midnight, risk rises to Watch."
-    return (
-        f"Around {worst_hour.hour}, if wind rises above 10 km/h or cloud cover exceeds 50%, "
-        "radiative cooling weakens and risk drops."
-    )
+def _score_series(series, threshold, duration):
+    rows = []
+    previous = None
+    elapsed = 0
+    for point in series:
+        if not all(isfinite(x) for x in (point.temp_2m_c, point.dew_point_c,
+                                         point.cloud_cover_pct, point.wind_speed_kmh)):
+            raise ValueError("Forecast values must be finite")
+        cooling = compute_radiative_adjustment(point)
+        effective = round(point.temp_2m_c - cooling, 2)
+        margin = round(effective - threshold, 2)
+        # Point samples only establish elapsed time between consecutive readings.
+        if duration:
+            timestamp = datetime.fromisoformat(point.hour)
+            if timestamp.utcoffset() is None:
+                raise ValueError("Exposure checks require dated hours with offsets")
+            if previous and timestamp <= previous:
+                raise ValueError("Exposure hours must be strictly increasing")
+            consecutive = previous and timestamp - previous == timedelta(hours=1)
+            if consecutive and rows[-1].margin_c <= 0 and margin <= 0:
+                elapsed += 1
+            else:
+                elapsed = 0
+            previous = timestamp
+        meets = margin <= 0 and elapsed >= duration
+        level = _classify_risk(margin)
+        if level == "HIGH" and not meets:
+            level = "WATCH"
+        reason = (
+            f"Cloud {point.cloud_cover_pct:g}%, wind {point.wind_speed_kmh:g} km/h, "
+            f"dew-point gap {point.temp_2m_c - point.dew_point_c:.1f}°C. "
+            f"Estimated cooling {cooling:.2f}°C gives {effective:.2f}°C "
+            f"({margin:+.2f}°C relative to the crop boundary)."
+        )
+        if duration:
+            reason += f" Consecutive exposure {elapsed}/{duration} hours."
+        rows.append(HourlyRisk(point.hour, point.temp_2m_c, cooling, effective,
+                               margin, elapsed, meets, level, reason))
+    return rows
+
+
+def _likelihood(hits, count, margin):
+    if count > 1:
+        return hits / count
+    if hits:
+        return 0.75
+    return 0.35 if margin <= SINGLE_MODEL_FALLBACK_HALF_BAND_C else 0.05
 
 
 def assess_night_risk(
     model_forecasts: dict[str, list[HourlyForecast]],
     damage_threshold_c: float,
+    minimum_exposure_hours: int = 0,
 ) -> RiskAssessment:
-    """Score a cold night across one or more forecast models against a damage threshold."""
-    if not model_forecasts:
-        raise ValueError("model_forecasts must contain at least one model series")
-
-    model_effective_mins: list[float] = []
-    worst_hour: HourlyForecast | None = None
-    worst_effective_min = float("inf")
-
-    for series in model_forecasts.values():
-        if not series:
-            continue
-        series_min = float("inf")
-        for hour_point in series:
-            effective_temp = hour_point.temp_2m_c - compute_radiative_adjustment(hour_point)
-            if effective_temp < series_min:
-                series_min = effective_temp
-            if effective_temp < worst_effective_min:
-                worst_effective_min = effective_temp
-                worst_hour = hour_point
-        if series_min < float("inf"):
-            model_effective_mins.append(round(series_min, 2))
-
-    if not model_effective_mins or worst_hour is None:
-        raise ValueError("model_forecasts contained no hourly data points")
-
-    mean_effective_min = round(sum(model_effective_mins) / len(model_effective_mins), 2)
-
-    if len(model_effective_mins) > 1:
-        band_low = min(model_effective_mins)
-        band_high = max(model_effective_mins)
-        uncertainty_source = f"multi-model spread ({len(model_effective_mins)} models)"
-        breaching = sum(1 for value in model_effective_mins if value <= damage_threshold_c)
-        p_event = round(breaching / len(model_effective_mins), 2)
+    """Compare model minima, counting exposure separately within each model."""
+    if not model_forecasts or not all(model_forecasts.values()):
+        raise ValueError("Every model needs at least one forecast")
+    if not isfinite(damage_threshold_c) or minimum_exposure_hours < 0:
+        raise ValueError("Invalid crop boundary or duration")
+    hourly = {model: _score_series(series, damage_threshold_c, minimum_exposure_hours)
+              for model, series in model_forecasts.items()}
+    minima = {model: min(rows, key=lambda row: row.effective_c)
+              for model, rows in hourly.items()}
+    worst_model = min(minima, key=lambda model: minima[model].effective_c)
+    worst = minima[worst_model]
+    air = min((row for rows in hourly.values() for row in rows), key=lambda r: r.temp_2m_c)
+    count = len(hourly)
+    hits = sum(any(row.meets_rule for row in rows) for rows in hourly.values())
+    values = [row.effective_c for row in minima.values()]
+    mean = round(sum(values) / count, 2)
+    margin = round(mean - damage_threshold_c, 2)
+    (low, high), source, disagreement = _band(values)
+    width = round(high - low, 2)
+    level = _classify_risk(margin, disagreement)
+    reason = (f"Mean minimum margin {margin:+.2f}°C. Band width {width:.2f}°C. "
+              f"{hits}/{count} models meet the crop rule.")
+    likelihood = _likelihood(hits, count, margin)
+    if minimum_exposure_hours:
+        reason += f" Required exposure: {minimum_exposure_hours} consecutive hours."
+        if not hits:
+            likelihood = 0.0
+        if not hits and worst.margin_c <= 0:
+            level = "WATCH"
+            reason += " Sustained exposure is unconfirmed."
+    if disagreement:
+        reason += f" WATCH because model minima differ by at least {DISAGREEMENT_C:g}°C."
+        note = (f"LOW requires a spread below {DISAGREEMENT_C:g}°C and a mean adjusted "
+                f"minimum above {damage_threshold_c + 1.5:g}°C.")
+    elif level == "LOW":
+        note = "Already LOW. No lower risk level."
     else:
-        only_val = model_effective_mins[0]
-        band_low = round(only_val - SINGLE_MODEL_FALLBACK_HALF_BAND_C, 2)
-        band_high = round(only_val + SINGLE_MODEL_FALLBACK_HALF_BAND_C, 2)
-        uncertainty_source = "documented single-model widening assumption"
-        if only_val <= damage_threshold_c:
-            p_event = 0.75
-        elif only_val <= damage_threshold_c + SINGLE_MODEL_FALLBACK_HALF_BAND_C:
-            p_event = 0.35
-        else:
-            p_event = 0.05
-
-    margin_c = round(mean_effective_min - damage_threshold_c, 2)
-    band_width_c = round(band_high - band_low, 2)
-    risk_level = _classify_risk(margin_c, band_width_c)
-
+        note = (f"If every adjusted minimum rises above {damage_threshold_c + 1.5:g}°C "
+                f"and model spread stays below {DISAGREEMENT_C:g}°C, the rating becomes LOW.")
     return RiskAssessment(
-        risk_level=risk_level,
-        effective_min_c=mean_effective_min,
-        margin_c=margin_c,
-        uncertainty_band_c=(band_low, band_high),
-        p_event=p_event,
-        uncertainty_source=uncertainty_source,
-        sensitivity_note=_build_sensitivity_note(worst_hour, risk_level),
+        risk_level=level, effective_min_c=mean, margin_c=margin,
+        uncertainty_band_c=(low, high), p_event=likelihood,
+        uncertainty_source=source, strong_disagreement=disagreement, hourly=hourly, air_min_c=air.temp_2m_c,
+        air_min_hour=air.hour, worst_hour=worst.hour, worst_model=worst_model,
+        worst_effective_c=worst.effective_c, minimum_exposure_hours=minimum_exposure_hours,
+        reason=reason,
+        sensitivity_note=note,
     )
+
+
+def assess_zone_exposure(model_forecasts, threshold_c):
+    """Demo planning signal from unadjusted 2 m air temperatures only."""
+    if not isfinite(threshold_c):
+        raise ValueError("Invalid zone boundary")
+    minima = {name: min(row.temp_2m_c for row in series)
+              for name, series in model_forecasts.items()}
+    hits = sum(value <= threshold_c for value in minima.values())
+    count = len(minima)
+    band, source, disagreement = _band(list(minima.values()))
+    reason = f"{hits}/{count} models reach {threshold_c:g}°C or lower at 2 m."
+    if disagreement:
+        reason += f" WATCH because air minima differ by at least {DISAGREEMENT_C:g}°C."
+    return {
+        "uncertainty_band_c": band,
+        "uncertainty_source": source,
+        "strong_disagreement": disagreement,
+        "risk_level": _classify_risk(sum(minima.values()) / count - threshold_c, disagreement),
+        "is_demo_placeholder": True,
+        "threshold_c": threshold_c,
+        "air_minima_c": minima,
+        "p_event": _likelihood(hits, count, min(minima.values()) - threshold_c),
+        "reason": reason,
+    }

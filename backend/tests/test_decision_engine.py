@@ -1,6 +1,8 @@
 """Unit tests for the Pehle risk model and cost-loss decision engine."""
 
 import json
+import os
+from unittest.mock import patch
 import sys
 import unittest
 from datetime import datetime, timedelta
@@ -21,6 +23,9 @@ from pehle_engine import (  # noqa: E402
 
 
 class DecisionEngineTests(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(patch.dict(os.environ, FORECAST_SOURCE_MODE="snapshot", REPLAY_CLOCK_ISO=""))
+
     def test_radiative_adjustment_increases_on_clear_calm_night(self) -> None:
         clear_calm = HourlyForecast("03:00", temp_2m_c=2.5, dew_point_c=2.0, cloud_cover_pct=5, wind_speed_kmh=2.0)
         cloudy_windy = HourlyForecast("03:00", temp_2m_c=2.5, dew_point_c=-4.0, cloud_cover_pct=85, wind_speed_kmh=14.0)

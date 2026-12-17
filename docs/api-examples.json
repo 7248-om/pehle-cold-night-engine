@@ -1,0 +1,68 @@
+{
+  "replay": {
+    "method": "POST", "path": "/v1/runs",
+    "body": {"scenario": "community.demo", "request_id": "start-1"},
+    "status": 201,
+    "response": {"run_id": "R1", "as_of": "2026-01-14T21:15:00+05:30", "simulated": true, "forecast_at": "2026-01-14T21:00:00+05:30", "age_minutes": 15, "state": "READY"}
+  },
+  "decisions": {
+    "method": "GET", "path": "/v1/runs/R1/decisions?farmer_id=F07",
+    "status": 200,
+    "response": {
+      "as_of": "2026-01-14T21:15:00+05:30", "zone_id": "agra-khandauli-01", "crop": "potato", "stage": "green_foliage",
+      "risk_level": "WATCH", "strong_disagreement": false, "uncertainty_source": "multi-model spread (3 models)", "uncertainty_band_c": [-0.44, 0.99], "p_event": 0.3333333333333333, "heuristic": true,
+      "decisions": [
+        {"audience":"farmer","cost_weight":0.2,"loss_weight":1.0,"heuristic":true,"basis":"crop","p_event":0.3333333333333333,"threshold":0.2,"should_alert":true,"warming_c":0.5,"warmer_p_event":0.0,"sensitivity_note":"If all hourly temperatures and dew points rose by 0.5°C, the score would fall to 0.00, at or below the 0.20 alert threshold.","first_crossing":"2026-01-14T21:00:00+05:30",
+         "timing_state":"OPEN","action_window":{"start":"2026-01-14T21:00:00+05:30","end":"2026-01-15T03:00:00+05:30","target_hour":"2026-01-15T05:00:00+05:30","action":"Review the local crop advisory."}},
+        {"audience":"shelter","cost_weight":0.35,"loss_weight":1.0,"heuristic":true,"basis":"zone_air","p_event":0.3333333333333333,"threshold":0.35,"should_alert":false,"first_crossing":null,"timing_state":"WAITING","action_window":null},
+        {"audience":"volunteer","cost_weight":0.45,"loss_weight":0.9,"heuristic":true,"basis":"zone_air","p_event":0.3333333333333333,"threshold":0.5,"should_alert":false,"first_crossing":null,"timing_state":"WAITING","action_window":null}
+      ]
+    }
+  },
+  "alert": {
+    "method": "GET", "path": "/v1/runs/R1/alerts/A07",
+    "status": 200,
+    "response": {"alert_id":"A07","farmer_id":"F07","status":"PENDING","send_time":"2026-01-14T21:00:00+05:30","language":"hi-IN","text":"सुबह ३ बजे से पहले स्थानीय कृषि विभाग की सलाह देखें।","action_by":"2026-01-15T03:00:00+05:30","audio_url":null,"simulated":true}
+  },
+  "confirm": {
+    "method": "PUT", "path": "/v1/runs/R1/alerts/A07/confirmation",
+    "body": {"farmer_id":"F07"},
+    "status": 200,
+    "response": {"alert_id":"A07","farmer_id":"F07","status":"CONFIRMED","confirmed_at":"2026-01-14T21:16:00+05:30"}
+  },
+  "dashboard": {
+    "method": "GET", "path": "/v1/runs/R1/dashboard",
+    "status": 200,
+    "response": {
+      "as_of":"2026-01-14T21:16:00+05:30","total":10,"confirmed":7,
+      "follow_up":[
+        {"farmer_id":"F08","name":"Mohan","zone":"North fields","alert_id":"A08","status":"PENDING"},
+        {"farmer_id":"F09","name":"Geeta","zone":"Market","alert_id":"A09","status":"PENDING"},
+        {"farmer_id":"F10","name":"Kiran","zone":"Canal road","alert_id":"A10","status":"PENDING"}
+      ],
+      "history":[{"night":"2026-01-10","outcome":"correct_alert","simulated":true},{"night":"2026-01-04","outcome":"false_alarm","simulated":true}]
+    }
+  },
+  "dispatch": {
+    "method":"GET","path":"/v1/runs/R1/dispatch",
+    "status":200,
+    "response":{"as_of":"2026-01-14T21:16:00+05:30","simulated":true,"state":"SCRIPTED",
+      "bundles":[
+        {"bundle_id":"B1","point_id":"P1","destination_zone_id":"agra-khandauli-01","quantity":5,"status":"available"},
+        {"bundle_id":"B2","point_id":"P2","destination_zone_id":"agra-khandauli-02","quantity":5,"status":"available"},
+        {"bundle_id":"B3","point_id":"P1","destination_zone_id":"agra-khandauli-01","quantity":5,"status":"available"}
+      ]}
+  },
+  "claim": {
+    "method":"PUT","path":"/v1/runs/R1/bundles/B1/claim","body":{"volunteer_id":"V1"},
+    "status":200,"response":{"bundle_id":"B1","volunteer_id":"V1","status":"claimed","claimed_at":"2026-01-14T21:17:00+05:30"}
+  },
+  "conflict": {
+    "method":"PUT","path":"/v1/runs/R1/bundles/B1/claim","body":{"volunteer_id":"V2"},
+    "status":409,"response":{"error":{"code":"ALREADY_CLAIMED","message":"Choose another bundle.","alternative_bundle_id":"B2","retryable":false}}
+  },
+  "invalid": {
+    "method":"PUT","path":"/v1/runs/R1/alerts/A07/confirmation","body":{},
+    "status":400,"response":{"error":{"code":"INVALID_INPUT","message":"farmer_id is required.","retryable":false}}
+  }
+}

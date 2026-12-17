@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pehle · Night replay</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1060px;padding:4vw 20px;background:#eef1ec;color:#193f39;font:16px/1.5 system-ui,sans-serif}
+header,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}small{font-weight:650;letter-spacing:.06em}h1,h2,p{margin:.55em 0}h1{letter-spacing:-.045em}
+main{display:grid;grid-template-columns:minmax(290px,340px) 1fr;gap:28px;margin:24px 0}
+article,section{background:white;padding:24px;border-radius:24px}article{border:7px solid #193f39;border-radius:36px}
+aside{background:#fff3d7;color:#724512;padding:15px;border-radius:14px;margin:20px 0}
+button{font:inherit;font-weight:650;border:1px solid #b4c9bf;color:inherit;background:white;padding:10px 15px;border-radius:12px;cursor:pointer}
+article button{width:100%;margin:8px 0}#done{background:#146454;color:white}button:disabled{opacity:.72;cursor:default}
+strong{font-size:2.5rem}progress{width:100%;accent-color:#146454}table{width:100%;text-align:left;border-collapse:collapse}td,th{padding:9px 4px;border-bottom:1px solid #dde6df}th{font-size:.82rem}
+footer{font-size:.92rem;color:#43655d}@media(max-width:740px){main{grid-template-columns:1fr}section{padding:16px}table{font-size:.88rem}}
+</style>
+<header><div><small>PEHLE / खंडौली · SIMULATED REPLAY</small><h1>One cold night</h1></div><button id="reset">Reset demo</button></header>
+<div class="row"><span id="clock">14 Jan 2026 · 21:15 IST</span><span>Synthetic forecast · captured 21:00 IST · <span id="age">15 min old</span></span></div>
+<main>
+<article lang="hi">
+<small>पहले · सीता / F07</small>
+<h2>आलू की फसल पर पाले की आशंका</h2>
+<aside><b>सुबह ३ से ५ बजे तक</b><p>सुबह ३ बजे से पहले स्थानीय कृषि विभाग की सलाह देखें।</p></aside>
+<p>तेज़ हवा चलने या बादल छाने से खतरा कम हो सकता है।</p>
+<button disabled>ऑडियो उपलब्ध नहीं है</button>
+<button id="done">सलाह देख ली · हो गया</button>
+<p id="feedback" role="status">पुष्टि बाकी है</p>
+</article>
+<section>
+<small>COORDINATOR · ALL 3 ZONES</small>
+<h2>Who needs a follow-up?</h2>
+<div aria-live="polite"><strong id="count">6 / 10</strong> confirmed <span id="pending">· 4 pending</span></div>
+<progress id="bar" max="10" value="6" aria-label="Farmer confirmations"></progress>
+<table><thead><tr><th>Farmer</th><th>Zone</th><th>Status</th></tr></thead><tbody>
+<tr id="sita"><td>Sita · F07</td><td>Market</td><td>Pending</td></tr>
+<tr><td>Mohan · F08</td><td>North fields</td><td>Pending</td></tr>
+<tr><td>Geeta · F09</td><td>Market</td><td>Pending</td></tr>
+<tr><td>Kiran · F10</td><td>Canal road</td><td>Pending</td></tr>
+</tbody></table>
+<h3>Simulated alert history</h3>
+<p>10 Jan · Correct alert<br>04 Jan · False alarm</p>
+</section>
+</main>
+<footer>Offline sketch · Tap the green button to confirm Sita’s review and update the dashboard. Reset restores the starting state. No messages are sent or stored.</footer>
+<script>
+const el = id => document.getElementById(id);
+function render(confirmed) {
+  el("done").disabled = confirmed;
+  el("feedback").textContent = confirmed ? "पुष्टि दर्ज हो गई" : "पुष्टि बाकी है";
+  el("sita").hidden = confirmed;
+  el("count").textContent = confirmed ? "7 / 10" : "6 / 10";
+  el("pending").textContent = confirmed ? "· 3 pending" : "· 4 pending";
+  el("bar").value = confirmed ? 7 : 6;
+  el("age").textContent = confirmed ? "16 min old" : "15 min old";
+  el("clock").textContent = "14 Jan 2026 · " + (confirmed ? "21:16" : "21:15") + " IST";
+}
+el("done").onclick = () => render(true);
+el("reset").onclick = () => render(false);
+</script>
+</html>

@@ -45,6 +45,19 @@ class AudienceConfig:
 
 
 @dataclass(frozen=True)
+class HourlyRisk:
+    hour: str
+    temp_2m_c: float
+    cooling_c: float
+    effective_c: float
+    margin_c: float
+    exposure_hours: int
+    meets_rule: bool
+    risk_level: RiskLevel
+    reason: str
+
+
+@dataclass(frozen=True)
 class RiskAssessment:
     """Explainable cold-night risk summary with uncertainty band and sensitivity note."""
 
@@ -54,4 +67,13 @@ class RiskAssessment:
     uncertainty_band_c: tuple[float, float]
     p_event: float
     uncertainty_source: str
+    strong_disagreement: bool
     sensitivity_note: str
+    hourly: dict[str, list[HourlyRisk]]
+    air_min_c: float
+    air_min_hour: str
+    worst_hour: str
+    worst_model: str
+    worst_effective_c: float
+    minimum_exposure_hours: int
+    reason: str

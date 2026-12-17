@@ -20,21 +20,24 @@ These checks cover file contents only. Deployment, test results and placeholder 
 - [ ] **03** [Pre-build verification](verification-checklist.md) in progress. Event rules, Mumbai endpoints, published pricing, Hindi voice options and India SMS constraints reviewed. AWS account permissions, credits, billing alerts and live Polly playback remain pending. Bedrock deferred.
 - [x] **04** Replace the crop placeholder with 3–4 crops, stages, damage thresholds, cited extension guidance and matching advisory templates. Label unsupported values as demo placeholders in data and UI.
   - [Evidence and limitations](crop-evidence.md) cover three crops. Mustard remains a labelled demo threshold.
-- [ ] **05** Seed a fictional community, crop assignments, zones, vulnerability, shelter capacity, collection points, stock, volunteers and labelled alert outcomes. Include enough cases for a confirmation, an escalation and a contested bundle.
-- [ ] **06** Sketch the phone and dashboard. Agree on example request and response JSON for replay, decisions, alerts, confirmations, dashboard, dispatch and claims. Include IDs, timestamps, states and errors.
+- [x] **05** Seed a fictional community, crop assignments, zones, vulnerability, shelter capacity, collection points, stock, volunteers and labelled alert outcomes. Include enough cases for a confirmation, an escalation and a contested bundle.
+  - [Offline seed](../backend/data/community.demo.json) and [replay instructions](../content/personas.md#fictional-replay-cast) cover 10 farmers, 3 zones and 2 competing volunteers.
+- [x] **06** Sketch the [phone and dashboard](wireframes.html). Draft [API contracts](api.md) with [request and response JSON](api-examples.json) for replay, decisions, alerts, confirmations, dashboard, dispatch and claims. Include IDs, timestamps, states and errors.
 
 **Checkpoint** — A teammate can load the same night and identify which inputs are sourced, assumed or simulated.
 
 ## 2. Finish the local decision engine
 
-- [ ] **07** Implement forecast parsing and validation in [ingest_forecast.py](../backend/lambdas/ingest_forecast.py). Handle missing hours, unit conversion, timeouts and stale data. Show snapshot age and stop evaluation when no usable data exists.
-- [ ] **08** Review [risk_model.py](../backend/src/pehle_engine/risk_model.py). Check sustained exposure for wheat. Score each hour using cloud, wind, dew-point gap and temperature. Report minimum and timing, adjusted crop margin, worst hour, risk level and reasons. Keep zone exposure separate from crop damage.
-- [ ] **09** Derive uncertainty from model spread or label a documented fallback assumption. Demonstrate strong disagreement widening the band and triggering Watch. Explain what change would lower each alert.
-- [ ] **10** Document how inputs yield event likelihood p. Label heuristic estimates. Configure cost C and missed loss L per audience, stage and zone. Test p > C/L below, at and above equality, plus invalid inputs.
-- [ ] **11** Wire [evaluate_night.py](../backend/lambdas/evaluate_night.py) to return the first crossing, action window and explanation per audience. Specify what is known at each replay step. Label simulated forecast updates and avoid using future observations.
-- [ ] **12** Test clear/calm, cloudy/windy, warm, ambiguous and above-freezing air cases. Include two crop stages, a no-alert night and a deterministic three-audience replay.
+- [x] **07** Implement forecast parsing and validation in [ingest_forecast.py](../backend/lambdas/ingest_forecast.py). Handle missing hours, unit conversion, timeouts and stale data. Show snapshot age and stop evaluation when no usable data exists.
+- [x] **08** Review [risk_model.py](../backend/src/pehle_engine/risk_model.py). Check sustained exposure for wheat. Score each hour using cloud, wind, dew-point gap and temperature. Report minimum and timing, adjusted crop margin, worst hour, risk level and reasons. Keep zone exposure separate from crop damage.
+- [x] **09** Derive uncertainty from model spread or label a documented fallback assumption. Demonstrate strong disagreement widening the band and triggering Watch. Explain what change would lower each alert. See [worked example](crop-evidence.md#forecast-uncertainty-and-alert-sensitivity).
+- [x] **10** [Document](cost-loss.md) how inputs yield event likelihood p. Label heuristic estimates. Configure cost C and missed loss L per audience, stage and zone. Test p > C/L below, at and above equality, plus invalid inputs.
+- [x] **11** Wire [evaluate_night.py](../backend/lambdas/evaluate_night.py) to return the first crossing, action window and explanation per audience. Specify [what is known at each replay step](api.md#local-replay-clock). Label simulated forecast updates and avoid using future observations.
+- [x] **12** Test clear/calm, cloudy/windy, warm, ambiguous and above-freezing air cases. Include two crop stages, a no-alert night and a deterministic three-audience replay.
 
-**Checkpoint** — A local test shows three distinct decision times from one shared scenario and explains each threshold crossing.
+**Checkpoint passed** — The [offline scenario tests](../backend/tests/test_night_scenarios.py) reproduce the same crossings and explanations twice. The synthetic Market replay triggers the farmer at 21:00 IST, shelter at 00:00 and volunteer at 03:00. All three windows expire by 05:00. These checks verify the configured rules using simulated inputs. Field accuracy remains unverified.
+
+Run the full suite from `backend/` with `python3 -m unittest discover -s tests -v`.
 
 ## 3. Connect AWS and replay
 

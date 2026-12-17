@@ -10,4 +10,28 @@ Reviewed 17 December 2026. These references support a demonstration. None establ
 
 ## Limits for later work
 
-The engine compares a model-adjusted minimum with a temperature boundary. Forecast air temperature at 2 m and actual plant temperature can differ. Before issuing advice, validate against local varieties and field measurements, obtain a mustard threshold, and check sustained exposure in Task 08. Treat all results as demonstration screens until then. Action templates are editorial prompts for review, not validated treatment instructions.
+The engine compares a model-adjusted minimum with a temperature boundary. Forecast air temperature at 2 m and actual plant temperature can differ. Before issuing advice, validate against local varieties and field measurements, and obtain a mustard threshold. Treat all results as demonstration screens until then. Action templates are editorial prompts for review, not validated treatment instructions.
+
+
+## Hourly demo scoring
+
+Each model reports the 2 m air temperature, estimated cooling, adjusted temperature and signed margin above the crop boundary. Cooling uses the existing illustrative weighted rule (50% cloud, 35% wind, 15% dew-point gap, up to 1.8°C). Hourly HIGH requires the crop rule to be met. WATCH covers a margin within 1.5°C above the boundary or insufficient cold duration. Other hours are LOW.
+
+For wheat, three consecutive hourly readings at or below the boundary span two hours. A gap or warmer reading resets the count. Each model must qualify independently. Samples cannot establish continuous exposure between readings. With no qualifying model the event score is zero, meaning no qualifying forecast in the sample. A brief dip still shows WATCH.
+
+The nightly effective minimum is the mean of model minima. The worst hour identifies the lowest adjusted reading across models. The lowest raw air temperature may occur at a different hour. The nightly rating also considers model spread. Hourly explanations and the estimated event score serve different purposes.
+
+Shelter and volunteer decisions use raw 2 m minima against a configurable `zone_threshold_c` (1.5°C demo default). This is a planning assumption without local validation. Neither crop choice nor estimated leaf cooling changes that signal.
+
+## Forecast uncertainty and alert sensitivity
+
+The nightly band spans the smallest to largest model minimum. Crop scoring uses adjusted temperatures and zone scoring uses 2 m air temperatures. A model range describes disagreement and has no statistical coverage guarantee. With just one model, Pehle displays an assumed ±1.5°C band. This fallback cannot establish disagreement.
+
+For the demo, a spread of **2.5°C or more** sets the nightly rating to WATCH before applying the usual margin rules. The cutoff is illustrative. Individual hourly readings retain their own ratings. For example, with a 0°C crop boundary, both pairs below have a mean minimum of −1°C.
+
+| Model minima | Width | Night rating |
+| --- | --- | --- |
+| −1.10°C and −0.90°C | 0.20°C | HIGH |
+| −2.25°C and +0.25°C | 2.50°C | WATCH |
+
+WATCH flags uncertainty. Cost-loss decisions still compare each audience’s event score with its threshold. For each active decision, the engine tests warming every hourly air temperature and dew point together in 0.5°C increments up to 5°C. Wind, cloud and dew-point gap stay fixed. It reports the first tested change that clears the alert, or states that the alert persists. These hypothetical scenarios do not predict a change in weather. Uniform warming can clear an alert while disagreement keeps the rating at WATCH.

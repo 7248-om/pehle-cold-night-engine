@@ -58,7 +58,7 @@ export default function App() {
           <>
             <h2>Crop screening references</h2>
             <p>{catalogue._notice}</p>
-            <p>The replay uses a nightly minimum and does not check exposure duration.</p>
+            <p>Wheat screening requires three consecutive hourly readings at or below the boundary to span two hours.</p>
             {catalogue.crops.map((rule) => (
               <article key={rule.crop}>
                 <h3>{rule.crop} · {rule.stage.replaceAll("_", " ")}</h3>
