@@ -190,6 +190,27 @@ class ApiTests(unittest.TestCase):
         self.assertIn("रात एक बजे", alert["text"])
         _, _, dash = _req(self.app, "GET", path + "/dashboard", role="coordinator", actor_id="C1")
         self.assertEqual((dash["confirmed"], dash["total"], dash["community_size"]), (0, 8, 10))
+        self.assertEqual(len(dash["alert_events"]), 8)
+
+    def test_dashboard_lists_alert_event_times(self):
+        _, _, meta = _req(self.app, "POST", "/v1/runs", role="coordinator", actor_id="C1",
+                          body={"scenario": "community.forecast", "request_id": "events"})
+        path = "/v1/runs/" + meta["run_id"]
+        _req(self.app, "PUT", path + "/alerts/A07/confirmation", role="farmer", actor_id="F07",
+             body={"farmer_id": "F07"})
+        midnight = "2026-01-15T00:00:00+05:30"
+        self.assertEqual(_req(self.app, "GET", path + "/decisions", role="coordinator", actor_id="C1",
+                              query={"as_of": midnight})[0], 200)
+        _, _, dash = _req(self.app, "GET", path + "/dashboard", role="coordinator", actor_id="C1",
+                          query={"as_of": midnight})
+        events = {e["alert_id"]: e for e in dash["alert_events"]}
+        self.assertNotIn("A09", events)
+        self.assertEqual(events["A07"]["status"], "CONFIRMED")
+        self.assertIsNotNone(events["A07"]["confirmed_at"])
+        self.assertIsNone(events["A07"]["reminded_at"])
+        flagged = events["A01"]
+        self.assertEqual([flagged[k] for k in ("status", "send_time", "reminded_at", "notified_at", "confirmed_at")],
+                         ["FLAGGED", "2026-01-14T21:00:00+05:30", "2026-01-14T22:00:00+05:30", midnight, None])
 
     def test_forecast_clearance_stops_follow_up_without_reissuing(self):
         """Lite store mirror of the Moto clock test: clear unanswered, keep confirmed."""

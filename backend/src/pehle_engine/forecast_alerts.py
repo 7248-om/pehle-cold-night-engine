@@ -49,3 +49,27 @@ def dashboard_counts(meta, total, confirmed, queue):
     if meta["scenario"] != FORECAST:
         return {"total": total}
     return {"total": confirmed + len(queue), "community_size": total, "forecast_driven": True}
+
+
+EVENT_FIELDS = ("send_time", "reminded_at", "notified_at", "confirmed_at")
+
+
+def alert_events(alerts, confirmations, farmers, zone_names):
+    """Times each farmer alert was sent, reminded, flagged and confirmed, in IST.
+
+    Shared by both API adapters. Missing steps stay None. Cleared alerts are left out.
+    """
+    confirmed = {c["alert_id"]: c["confirmed_at"] for c in confirmations if c.get("confirmed_at")}
+    rows = []
+    for alert in alerts:
+        if alert.get("audience", "farmer") != "farmer" or alert["status"] == "CLEARED":
+            continue
+        farmer = farmers.get(alert["farmer_id"], {})
+        times = {**{k: alert.get(k) for k in EVENT_FIELDS}, "confirmed_at":
+                 alert.get("confirmed_at") or confirmed.get(alert["alert_id"])}
+        rows.append({"alert_id": alert["alert_id"], "farmer_id": alert["farmer_id"],
+                     "name": farmer.get("name", alert["farmer_id"]),
+                     "zone": zone_names.get(farmer.get("zone_id"), farmer.get("zone_id", "")),
+                     "status": alert["status"],
+                     **{k: timestamp(v).isoformat() if v else None for k, v in times.items()}})
+    return sorted(rows, key=lambda r: (r["send_time"] or "", r["farmer_id"]))

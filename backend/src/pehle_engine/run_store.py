@@ -11,7 +11,7 @@ from threading import RLock
 from typing import Any
 
 from .escalation import changes
-from .forecast_alerts import (FIELDS, FORECAST, PRACTICE, cleared, create_alerts,
+from .forecast_alerts import (FIELDS, FORECAST, PRACTICE, alert_events, cleared, create_alerts,
                               dashboard_counts, farmer_decision, scope)
 from .fulfillment import history, transition, StaleDispatch
 from .storage import ENTITIES, Run, request_key, token, utc
@@ -384,6 +384,8 @@ class RunStore:
             **dashboard_counts(meta, len(farmers), len(confirmed_farmers), follow_up),
             "confirmed": len(confirmed_farmers),
             "follow_up": follow_up,
+            "alert_events": alert_events(alerts, confirmations, farmers,
+                                         {k: z.get("name", k) for k, z in zones.items()}),
             "history": [
                 {
                     "night": row["night"],
