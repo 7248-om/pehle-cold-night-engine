@@ -17,6 +17,7 @@ import ZoneRanking from "./ZoneRanking.jsx";
 import CommunityDashboard from "./CommunityDashboard.jsx";
 import FarmerPhone from "./FarmerPhone.jsx";
 import GlossaryTerm from "./GlossaryTerm.jsx";
+import RevisionDiff from "./RevisionDiff.jsx";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 
 import catalogue from "../../backend/data/crops.json";
@@ -96,6 +97,7 @@ export default function App() {
 
   const [runMeta, setRunMeta] = useState(null);
   const [decisionsData, setDecisionsData] = useState(null);
+  const [prevDecisionsData, setPrevDecisionsData] = useState(null);
   const [alertData, setAlertData] = useState(null);
   const [dashboardData, setDashboardData] = useState(null);
   const [dispatchData, setDispatchData] = useState(null);
@@ -146,6 +148,7 @@ export default function App() {
     setLoading(true);
     setError(null);
     setDecisionsData(null);
+    setPrevDecisionsData(null);
     setAlertData(null);
     setDashboardData(null);
     setDispatchData(null);
@@ -157,15 +160,24 @@ export default function App() {
       if (generationId !== generation.current) return;
       const farmer = decRes.decisions.find(d => d.audience === "farmer");
       const quiet = !practice && (!farmer?.first_crossing || !farmer.action_window);
-      const [alertRes, dashRes, dispRes] = decRes.read_only ? [null, null, null] : await Promise.all([
-        // Forecast-driven runs create an alert only inside an open window, so 404 means none was sent.
-        quiet ? null : fetchAlert(runId, selectedFarmer.replace(/^F/, "A"), selectedFarmer)
-          .catch(err => { if (!practice && err.status === 404) return null; throw err; }),
-        fetchDashboard(runId, asOfIso),
-        fetchDispatch(runId, asOfIso),
+      const tickPos = REPLAY_TICKS.findIndex(t => t.iso === asOfIso);
+      const prevTickIso = tickPos === 4 || tickPos === 5 ? REPLAY_TICKS[tickPos - 1].iso : null;
+      const prevReq = prevTickIso
+        ? fetchDecisions(runId, { asOf: prevTickIso, farmerId: selectedFarmer }).catch(() => null)
+        : Promise.resolve(null);
+      const [prevDecRes, [alertRes, dashRes, dispRes]] = await Promise.all([
+        prevReq,
+        decRes.read_only ? Promise.resolve([null, null, null]) : Promise.all([
+          // Forecast-driven runs create an alert only inside an open window, so 404 means none was sent.
+          quiet ? null : fetchAlert(runId, selectedFarmer.replace(/^F/, "A"), selectedFarmer)
+            .catch(err => { if (!practice && err.status === 404) return null; throw err; }),
+          fetchDashboard(runId, asOfIso),
+          fetchDispatch(runId, asOfIso),
+        ]),
       ]);
       if (generationId !== generation.current) return;
       setDecisionsData(decRes);
+      setPrevDecisionsData(prevDecRes);
       setAlertData(alertRes);
       setDashboardData(dashRes);
       setDispatchData(dispRes);
@@ -517,6 +529,7 @@ export default function App() {
                   {practice ? "This practice run starts with ten scripted alerts." :
                     "The phone and dashboard receive alerts only when a farmer’s rule triggers."}
                 </p>
+                <RevisionDiff previous={prevDecisionsData} current={decisionsData} />
                 <ForecastBandChart data={decisionsData} />
                 <CropEvidence key={farmerId + currentTick.iso} data={decisionsData}
                   rule={catalogue.crops.find(r => r.crop === decisionsData.crop && r.stage === decisionsData.stage)} />
