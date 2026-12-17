@@ -10,11 +10,10 @@ from threading import Lock
 from urllib.parse import parse_qs
 
 SERVICES = {"dynamodb": "DynamoDB", "s3": "S3"}
-LIMIT = 40
 
 
 class SdkTrace:
-    def __init__(self, size=200):
+    def __init__(self, size=500):
         self._entries = deque(maxlen=size)
         self._seq = 0
         self._lock = Lock()
@@ -45,10 +44,12 @@ class SdkTrace:
             })
 
     def since(self, seq):
+        """Return every kept call after seq. truncated means older calls fell out of the buffer."""
         with self._lock:
             entries = [dict(e) for e in self._entries if e["seq"] > seq]
+            oldest = self._entries[0]["seq"] if self._entries else self._seq + 1
             return {"emulator": "Moto", "simulated": True, "last": self._seq,
-                    "entries": entries[-LIMIT:], "truncated": len(entries) > LIMIT}
+                    "entries": entries, "truncated": seq + 1 < oldest}
 
 
 def parse_since(query):

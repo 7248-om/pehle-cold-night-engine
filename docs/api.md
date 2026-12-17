@@ -77,6 +77,6 @@ Select **Scripted practice** for the examples using `community.demo`. Switching 
 
 ## Local SDK trace
 
-The Moto-backed server (`backend/local_demo.py`) records each AWS SDK call it makes. `GET /local/trace?since=<seq>` returns calls after that sequence number, at most 40 at a time. Each entry holds the service, operation, HTTP status, error code and any transaction cancellation codes. It never holds items, keys, names or contact fields. The trace lives in memory and is not part of the Lambda build or the SAM template. The lightweight Python API has no trace.
+The Moto-backed server (`backend/local_demo.py`) records each AWS SDK call it makes. `GET /local/trace?since=<seq>` returns every call after that sequence number. The server keeps the latest 500 calls, and `truncated` is true when older calls after `since` were dropped. Each entry holds the service, operation, HTTP status, error code and any transaction cancellation codes. It never holds items, keys, names or contact fields. The trace lives in memory and is not part of the Lambda build or the SAM template. The lightweight Python API has no trace.
 
 The local server handles one request at a time. When the app races two volunteers for B1, one `TransactWriteItems` commits the reservation, stock deduction, claim receipt and audit entry together. The second request then reads B1 as taken and returns 409 without writing. The [integration tests](../backend/integration/test_local_api.py) separately force two stale reads so that the conditional transaction rejects the second write.
