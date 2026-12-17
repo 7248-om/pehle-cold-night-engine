@@ -600,6 +600,33 @@ No changes unless T9.3 is approved. The trace endpoint is local only and is not 
 
 ---
 
+## Progress · 18 Dec 2026
+
+Option C status on branch `demo/before-dawn`. Each commit passes all three test suites and builds.
+
+| Task | Status | Notes |
+| --- | --- | --- |
+| T0.1, T0.3 | Done | |
+| T0.2 Baseline | Done | Tag `demo-baseline-2026-12-18` is local until pushed. [Evidence](evidence/README.md) |
+| T1.1 Story mode | Done | Plus `?at=&tab=` links |
+| T1.2 Naive vs Pehle | Done | |
+| T1.3 Demo script | Done | 265 words of narration in [demo_script.md](../content/demo_script.md); not yet read aloud against a timer |
+| T2.1 Formatting | Done | |
+| T2.2 Chart legibility | Done | |
+| T2.3 Visual system | Done, partly | `theme.css`, header and new panels only. Older inline styles remain, as the plan allows |
+| T4.1 Simple farmer card | Done | Icons untested with farmers |
+| T5.1 Next actions | Done | |
+| T7.1 Timeline | Done | |
+| T7.2 AWS SDK trace | Done | Buffer of 500 calls, not 50 |
+| T7.3 Night report | Done | No counts of cleared alerts or resolved conflicts (see T7.3) |
+| T7.4 Architecture view | Done | Rows instead of an SVG, for screen readers |
+| T8.2 Accessibility | Done | No automated axe audit (needs T8.1 Playwright approval) |
+| T8.3 Degraded modes | Done | |
+| T9.1 Demo script and clean clone | Done | |
+| T10.1 Docs | Done | README, architecture, submission, API |
+| T10.2 Rehearse and record | Not started | Needs the team |
+| T10.3 Submit | Not started | Needs the team |
+
 ## 9. Demo plan
 
 ### Ideal live demo · 2:50
