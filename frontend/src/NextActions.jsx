@@ -12,6 +12,7 @@ export default function NextActions({ dashboard, dispatch, forecast }) {
             <li key={a.kind + a.title} data-kind={a.kind}>
               <strong>{a.title}</strong>
               <span>{a.reason}</span>
+              {a.suggestion && <span className="next-suggestion">{a.suggestion}</span>}
             </li>
           ))}
         </ol>
