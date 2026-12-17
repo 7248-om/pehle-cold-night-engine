@@ -8,6 +8,12 @@ Reviewed 17 December 2026. These references support a demonstration. None establ
 | Indian mustard during pod filling | [Niwas and Khichar, MAUSAM](https://mausamjournal.imd.gov.in/index.php/MAUSAM/article/view/1179) identify seed injury during pod development and discuss light irrigation a day ahead. A [Hisar field study](https://www.gcirc.org/fileadmin/documents/Proceedings/IRCWuhan2007vol2/398-400.pdf) assessed genotypes after four freezing nights. | The field temperatures do not establish a single injury cutoff. Keep +1°C labelled as a demo placeholder. Seek local guidance on irrigation suitability. |
 | Wheat at flowering | [University of Kentucky Extension, AGR-253, table 1](https://publications.mgcafe.uky.edu/sites/publications.ca.uky.edu/files/AGR253.pdf#page=1) lists 30°F at flowering with at least two hours of exposure. [Kansas State Extension](https://eupdate.agronomy.ksu.edu/eupdates/eUpdate042221.pdf#page=16) describes anther injury. | (30 − 32) × 5/9 ≈ −1.1°C. Apply only to flowering. Do not infer injury from one hourly minimum. |
 
+## Crop decision panel
+
+The Cost-Loss Screen shows **Why this crop decision?** for the selected farmer. It reuses the engine's hourly flags, including the per-model exposure count for wheat, so the panel and the score always agree. It lists how many models meet the crop rule, the current score against the audience cutoff, and each model's coldest adjusted hour.
+
+With three or more models, a leave-one-out preview recomputes the score without one model and reports whether the decision would change. It stops at two models because one remaining model uses the separate single-model fallback. The preview is read-only. Saved alerts stay unchanged. It shows dependence on one model, not forecast skill. `node --test frontend/tests/cropEvidence.test.js` checks the counts and the strict p > C/L cutoff.
+
 ## Limits for later work
 
 The engine compares a model-adjusted minimum with a temperature boundary. Forecast air temperature at 2 m and actual plant temperature can differ. Before issuing advice, validate against local varieties and field measurements, and obtain a mustard threshold. Treat all results as demonstration screens until then. Action templates are editorial prompts for review, not validated treatment instructions.
