@@ -19,9 +19,10 @@ export default function CommunityDashboard({ data }) {
     <div className="community">
       <section className="community-summary" aria-label="Confirmation progress">
         <div className="community-line">
-          <div><strong>{confirmed} / {total}</strong> farmers confirmed</div>
+          <div><strong>{confirmed} / {total}</strong> {data.forecast_driven ? "alerts confirmed" : "farmers confirmed"}</div>
           <span>{queue.length} awaiting confirmation</span>
         </div>
+        {data.forecast_driven && <p>{data.community_size} farmers screened · {data.community_size - total} outside the alert list</p>}
         <progress aria-label="Farmers confirmed" max={total || 1} value={confirmed} />
         <div className="community-line">
           <span>{queue.filter(r => r.status === "PENDING").length} pending</span>
@@ -35,7 +36,7 @@ export default function CommunityDashboard({ data }) {
       <div className="community-columns">
         <section>
           <h3>Follow-up queue</h3>
-          {sorted.length === 0 && <p>All farmers have confirmed.</p>}
+          {sorted.length === 0 && <p>No outstanding alerts.</p>}
           <ul>
             {sorted.map(row => (
               <li className="community-line" key={row.alert_id}>

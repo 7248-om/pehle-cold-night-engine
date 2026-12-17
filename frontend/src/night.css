@@ -13,3 +13,10 @@
   main select { max-width: 100%; }
   main label { min-width: 0; }
 }
+.crop-proof { color: #183347; background: #f1f7f7; border-left: 4px solid #117668; border-radius: 8px; padding: 1rem; margin: 1rem 0; font-size: .92rem; line-height: 1.55; }
+.crop-proof h3 { margin: 0 0 .5rem; }
+.crop-proof p { margin: .5rem 0; }
+.crop-proof a, .crop-proof summary { color: #075e55; }
+.crop-proof label { display: flex; flex-wrap: wrap; align-items: center; gap: .7rem; margin: .75rem 0; }
+.crop-proof select { padding: .5rem; border-radius: 6px; background: white; color: #183347; }
+.crop-proof summary { margin-top: .65rem; cursor: pointer; }

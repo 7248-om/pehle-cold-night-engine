@@ -11,6 +11,7 @@ from botocore.exceptions import ClientError
 from pehle_engine.fulfillment import conditional_put, history, transition, StaleDispatch
 from pehle_engine.presentation import decision_view
 from pehle_engine.storage import Run, request_key, token
+from pehle_engine.forecast_alerts import FORECAST, PRACTICE, dashboard_counts
 from pehle_engine.hindi import demo_alert
 from pehle_engine.timing import timestamp
 from pehle_engine.transactions import claim, confirm, transact_items
@@ -74,7 +75,7 @@ class LocalAPI:
 
     def start(self, actor, body):
         validate(body, "scenario", "request_id")
-        if body["scenario"] != "community.demo":
+        if body["scenario"] not in (FORECAST, PRACTICE):
             invalid("Unknown replay scenario.")
         key = request_key(actor, body["request_id"])
         mapping = self.get(key)
@@ -83,7 +84,7 @@ class LocalAPI:
         else:
             # The local HTTPServer serializes requests. Store the mapping after successful seeding.
             run = Run(uuid4().hex)
-            self.demo.seed(run)
+            self.demo.seed(run, body["scenario"])
             self.demo.table.put_item(Item={**key, "run_id": run.run_id},
                                      ConditionExpression="attribute_not_exists(pk)")
         status = self.demo.status(run)
@@ -97,7 +98,7 @@ class LocalAPI:
         farmers = {f["farmer_id"]: f for f in self.demo.rows(run, "FARMER")}
         follow_up, confirmed = [], set()
         for row in self.demo.rows(run, "ALERT"):
-            if row["audience"] != "farmer":
+            if row["audience"] != "farmer" or row["status"] == "CLEARED":
                 continue
             farmer = farmers[row["farmer_id"]]
             if row["status"] == "CONFIRMED":
@@ -106,7 +107,8 @@ class LocalAPI:
                 follow_up.append({**pick(row, "farmer_id", "alert_id", "status"),
                                   "name": farmer["name"], "zone": zones[farmer["zone_id"]]})
         history = [pick(h, "night", "outcome", "simulated") for h in self.demo.rows(run, "HISTORY")]
-        return {"as_of": meta["as_of"], "total": len(farmers), "confirmed": len(confirmed),
+        return {"as_of": meta["as_of"], **dashboard_counts(meta, len(farmers), len(confirmed), follow_up),
+                "confirmed": len(confirmed),
                 "follow_up": follow_up, "history": history[::-1], "simulated": True}
 
     def dispatch(self, run, meta):
@@ -232,8 +234,8 @@ class LocalAPI:
                 return 200, {**receipt, "farmer_name": farmer["name"], **pick(farmer, "crop", "stage"),
                              **pick(row, "alert_id", "farmer_id", "status", "send_time"),
                              "language": "hi-IN", "simulated": True, "audio_url": None,
-                             "text": demo_alert(farmer.get("crop"), farmer.get("stage")),
-                             "action_by": (timestamp(row["send_time"]) + timedelta(hours=6)).isoformat()}
+                             "text": demo_alert(farmer.get("crop"), farmer.get("stage"), row.get("action_by")),
+                             "action_by": row.get("action_by") or (timestamp(row["send_time"]) + timedelta(hours=6)).isoformat()}
             if method == "PUT" and alert[2]:
                 validate(body, "farmer_id")
                 require(body["farmer_id"] == actor)

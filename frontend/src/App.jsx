@@ -1,3 +1,4 @@
+import CropEvidence from "./CropEvidence.jsx";
 import NightOverview from "./NightOverview.jsx";
 import Fulfillment from "./Fulfillment.jsx";
 import BlanketPlan from "./BlanketPlan.jsx";
@@ -66,7 +67,7 @@ function formatIst(iso) {
   })} IST`;
 }
 
-const replayKey = "pehle.demo.request";
+const replayKey = "pehle.alerts.v2";
 
 function resumeRequest() {
   try {
@@ -75,7 +76,7 @@ function resumeRequest() {
   } catch {
     // Storage can be disabled in private browsing.
   }
-  return `start-${Date.now()}`;
+  return `forecast-${Date.now()}`;
 }
 
 export default function App() {
@@ -99,6 +100,7 @@ export default function App() {
   const generation = useRef(0);
   const [initialRequest] = useState(resumeRequest);
   const confirming = useRef(false);
+  const practice = runMeta?.scenario === "community.demo";
   const currentTick = REPLAY_TICKS[tickIndex];
 
   const loadRunState = useCallback(async (runId, asOfIso, selectedFarmer) => {
@@ -115,8 +117,12 @@ export default function App() {
       }
       const decRes = await fetchDecisions(runId, { asOf: asOfIso, farmerId: selectedFarmer });
       if (generationId !== generation.current) return;
+      const farmer = decRes.decisions.find(d => d.audience === "farmer");
+      const quiet = !practice && (!farmer?.first_crossing || !farmer.action_window);
       const [alertRes, dashRes, dispRes] = decRes.read_only ? [null, null, null] : await Promise.all([
-        fetchAlert(runId, selectedFarmer.replace(/^F/, "A"), selectedFarmer),
+        // Forecast-driven runs create an alert only inside an open window, so 404 means none was sent.
+        quiet ? null : fetchAlert(runId, selectedFarmer.replace(/^F/, "A"), selectedFarmer)
+          .catch(err => { if (!practice && err.status === 404) return null; throw err; }),
         fetchDashboard(runId, asOfIso),
         fetchDispatch(runId, asOfIso),
       ]);
@@ -139,7 +145,7 @@ export default function App() {
     } finally {
       if (generationId === generation.current) setLoading(false);
     }
-  }, []);
+  }, [practice]);
 
   const initDemoRun = useCallback(
     async (reqId) => {
@@ -147,7 +153,8 @@ export default function App() {
       setError(null);
       setActionNote("");
       try {
-        const meta = await startRun(reqId);
+        const scenario = reqId.startsWith("practice-") ? "community.demo" : "community.forecast";
+        const meta = await startRun(reqId, scenario);
         let selected = "F07";
         try {
           if (sessionStorage.getItem(replayKey) === reqId) {
@@ -163,7 +170,7 @@ export default function App() {
         setTickIndex(cursor < 0 ? REPLAY_TICKS.length - 1 : Math.max(2, cursor));
         setFarmerId(selected);
         setVolunteerId("V1");
-        setRunMeta(meta);
+        setRunMeta({ ...meta, scenario });
       } catch (err) {
         setError({
           status: err.status,
@@ -267,7 +274,15 @@ export default function App() {
             One cold night in Khandauli · Simulated forecast and community
           </p>
         </div>
-        <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", alignItems: "center" }}>
+          <label>Alerts{" "}
+            <select aria-label="Alerts" value={practice ? "practice" : "forecast"} disabled={loading || actionBusy}
+              onChange={e => initDemoRun(`${e.target.value}-${Date.now()}`)}
+              style={{ padding: ".45rem", borderRadius: 8 }}>
+              <option value="forecast">Forecast-driven</option>
+              <option value="practice">Scripted practice</option>
+            </select>
+          </label>
           <span
             style={{
               padding: "0.3rem 0.65rem",
@@ -281,7 +296,7 @@ export default function App() {
             LOCAL REPLAY
           </span>
           <button
-            onClick={() => initDemoRun(`reset-${Date.now()}`)}
+            onClick={() => initDemoRun(`${practice ? "practice" : "forecast"}-${Date.now()}`)}
             disabled={loading || actionBusy}
             style={{
               padding: "0.45rem 0.85rem",
@@ -472,9 +487,12 @@ export default function App() {
 
                 <p style={{ color: "#475569", fontSize: ".9rem" }}>
                   These scores describe model agreement in a simulation. They are not calibrated frost probabilities.
-                  The phone and dashboard use scripted alerts to demonstrate follow-up.
+                  {practice ? "This practice run starts with ten scripted alerts." :
+                    "The phone and dashboard receive alerts only when a farmer’s rule triggers."}
                 </p>
                 <ForecastBandChart data={decisionsData} />
+                <CropEvidence key={farmerId + currentTick.iso} data={decisionsData}
+                  rule={catalogue.crops.find(r => r.crop === decisionsData.crop && r.stage === decisionsData.stage)} />
 
                 <h3 style={{ marginBottom: "0.5rem" }}>Audience Thresholds &amp; Decision Timing (p &gt; C/L)</h3>
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 250px), 1fr))", gap: "0.85rem" }}>
@@ -543,10 +561,20 @@ export default function App() {
 
         {activeTab === "farmer" && (
           <div>
-            {alertData ? (
+            {alertData?.status === "CLEARED" ? (
+              <p role="status">The updated forecast cleared this alert. Follow-up has stopped.</p>
+            ) : alertData ? (
               <FarmerPhone key={alertData.alert_id} alert={alertData} forecast={decisionsData}
-                communityTotal={dashboardData?.total} communityConfirmed={dashboardData?.confirmed}
+                communityTotal={dashboardData?.community_size ?? dashboardData?.total} communityConfirmed={dashboardData?.confirmed}
                 busy={loading || actionBusy} onDone={handleConfirmDone} />
+            ) : !practice && decisionsData && !decisionsData.read_only && !error ? (
+              <div role="status">
+                <h3>No alert sent · {FARMER_PROFILES.find(f => f.farmerId === farmerId)?.label}</h3>
+                <p lang="hi">अभी कोई चेतावनी नहीं है।</p>
+                <p>{decisionsData.decisions.find(d => d.audience === "farmer")?.first_crossing
+                  ? "The crop rule crossed, but its review window closed before the replay created an alert."
+                  : "The crop rule has not opened an action window."} No confirmation or follow-up is needed.</p>
+              </div>
             ) : (
               <p>{loading ? "Loading…" : "Unavailable for this replay time."}</p>
             )}

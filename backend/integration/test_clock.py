@@ -9,7 +9,7 @@ from unittest.mock import patch
 from botocore.exceptions import ClientError
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from local_demo import BUCKET, Run, advance, offline_stack
+from local_demo import LocalAPI, BUCKET, Run, advance, offline_stack
 from lambdas import evaluate_night
 
 START = "2026-01-14T21:15+05:30"
@@ -25,6 +25,43 @@ class ClockTests(unittest.TestCase):
         self.demo = self.enterContext(offline_stack())
         self.run = Run("R1")
         self.demo.seed(self.run)
+
+    def test_generated_alerts_clear_and_rewinds_do_not_reissue(self):
+        run = Run("forecast")
+        demo = self.demo
+        demo.seed(run, "community.forecast")
+        api = LocalAPI(demo)
+        def alerts():
+            return {a["farmer_id"]: a for a in demo.rows(run, "ALERT")}
+
+        initial = alerts()
+        self.assertEqual(len(initial), 8)
+        self.assertNotIn("F09", initial)
+        self.assertNotIn("F03", initial)
+        self.assertEqual(initial["F08"]["action_by"], "2026-01-15T01:00:00+05:30")
+        self.assertEqual(initial["F07"]["action_by"], "2026-01-15T03:00:00+05:30")
+        advance(demo, run, START)
+        self.assertEqual(initial, alerts())
+        auth = "Bearer " + api.session(run, "F07")["token"]
+        api.request("PUT", "/v1/runs/forecast/alerts/A07/confirmation", auth, {"farmer_id": "F07"})
+        snapshot = demo.snapshot
+        def warmer(run, at):
+            doc = snapshot(run, at)
+            if doc["fetched_at"].startswith("2026-01-15"):
+                for rows in doc["models"].values():
+                    for hour in rows:
+                        hour.update(temp_2m_c=15, dew_point_c=10)
+            return doc
+        with patch.object(demo, "snapshot", warmer):
+            advance(demo, run, MIDNIGHT)
+            self.assertEqual(alerts()["F08"]["status"], "CLEARED")
+            self.assertEqual(alerts()["F07"]["status"], "CONFIRMED")
+            self.assertEqual(api.dashboard(run, demo.metadata(run))["follow_up"], [])
+            advance(demo, run, START)
+            advance(demo, run, THREE)
+        self.assertEqual(len(alerts()), 8)
+        self.assertEqual(len(list(demo.rows(run, "ONCE"))), 8)
+        self.assertNotIn("notified_at", alerts()["F08"])
 
     def test_retry_rewind_and_expiry(self):
         d, run = self.demo, self.run

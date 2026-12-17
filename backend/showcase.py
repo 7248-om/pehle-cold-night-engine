@@ -49,10 +49,10 @@ def main():
         for client in (demo.s3, demo.client):
             client.meta.events.register("before-call.*.*", lambda model, **kw: calls.append(model.name))
         run = Run("review")
-        demo.seed(run)
+        demo.seed(run, "community.forecast")
         api = LocalAPI(demo)
         compare_nights(demo, api)
-        print("Scripted community replay")
+        print("Forecast-driven community replay")
 
         def request(actor, method, path, body=None):
             auth = "Bearer " + api.session(run, actor)["token"]
@@ -61,11 +61,14 @@ def main():
         def stock():
             return next(s["quantity"] for s in demo.rows(run, "STOCK") if s["point_id"] == "P1")
 
-        before = request("C1", "GET", "dashboard")["confirmed"]
+        dashboard = request("C1", "GET", "dashboard")
+        before = dashboard["confirmed"]
+        check((dashboard["total"], dashboard["community_size"]) == (8, 10), "Unexpected alert count")
+        print("10 farmers screened | 8 alerts | 2 below threshold")
         request("F07", "PUT", "alerts/A07/confirmation", {"farmer_id": "F07"})
         after = request("C1", "GET", "dashboard")["confirmed"]
-        check((before, after) == (6, 7), "Confirmation failed")
-        print(f"Sita reviewed the advisory | {before} → {after} confirmations out of 10")
+        check((before, after) == (0, 1), "Confirmation failed")
+        print(f"Sita reviewed the advisory | {before} → {after} confirmations out of 8")
         for clock in ("2026-01-15T00:00:00+05:30", "2026-01-15T03:00:00+05:30"):
             result = advance(demo, run, clock)
         for d in result["decisions"]:

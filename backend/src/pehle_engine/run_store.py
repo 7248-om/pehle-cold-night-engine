@@ -11,6 +11,8 @@ from threading import RLock
 from typing import Any
 
 from .escalation import changes
+from .forecast_alerts import (FIELDS, FORECAST, PRACTICE, cleared, create_alerts,
+                              dashboard_counts, farmer_decision, scope)
 from .fulfillment import history, transition, StaleDispatch
 from .storage import ENTITIES, Run, request_key, token, utc
 
@@ -90,7 +92,7 @@ class RunStore:
         """Idempotently initialize an isolated run copy of the seed for (coordinator_id, request_id)."""
         token(coordinator_id)
         token(request_id)
-        if scenario != "community.demo":
+        if scenario not in (FORECAST, PRACTICE):
             raise ValueError("Unsupported scenario")
 
         req = request_key(coordinator_id, request_id)
@@ -100,6 +102,8 @@ class RunStore:
             return copy.deepcopy(meta), False
 
         seed = json.loads((DATA / "community.demo.json").read_text(encoding="utf-8"))
+        if scenario == FORECAST:
+            seed["alerts"], seed["confirmations"] = [], []
         self._run_counter += 1
         run_id = f"R{self._run_counter}"
         run = Run(run_id)
@@ -147,6 +151,8 @@ class RunStore:
                 item = run.item(kind, clean_row)
                 self.items[(item["pk"], item["sk"])] = copy.deepcopy(item)
 
+        if scenario == FORECAST:
+            self._refresh_alerts(run, run_as_of)
         return copy.deepcopy(meta), True
 
     def get_run_meta(self, run_id: str) -> dict[str, Any]:
@@ -156,14 +162,32 @@ class RunStore:
             raise NotFoundError(f"Run {run_id} not found")
         return copy.deepcopy(meta)
 
+    def _refresh_alerts(self, run, as_of):
+        from lambdas.evaluate_night import handler
+        now = datetime.fromisoformat(as_of)
+        alerts = self._collection(run, "ALERT")
+        farmers = {f["farmer_id"]: f for f in self._collection(run, "FARMER")}
+        decisions = {}
+        if self.get_run_meta(run.run_id)["scenario"] == FORECAST:
+            for key in {scope(f) for f in farmers.values()}:
+                result = handler(dict(scenario=PRACTICE, as_of=as_of, **dict(zip(FIELDS, key))))
+                if result["status"] != "ok":
+                    raise ValueError("Forecast unavailable")
+                decisions[key] = farmer_decision(result)
+            for operation in create_alerts(run, farmers.values(), decisions,
+                                           {a["farmer_id"] for a in alerts}, now, "2026-01-14"):
+                self._put_if_absent(operation["Put"]["Item"])
+        for alert in alerts:
+            fields = ({"status": "CLEARED"} if cleared(alert, farmers, decisions)
+                      else changes(alert, now))
+            self.items[(alert["pk"], alert["sk"])].update(fields)
+
     def advance_clock(self, run_id, as_of):
         """Keep the latest replay cursor when a previous forecast is previewed."""
         run = Run(run_id)
         meta = self.items[(run.pk, "META")]
         if datetime.fromisoformat(as_of) > datetime.fromisoformat(meta["as_of"]):
-            for alert in self._collection(run, "ALERT"):
-                fields = changes(alert, datetime.fromisoformat(as_of))
-                self.items[(alert["pk"], alert["sk"])].update(fields)
+            self._refresh_alerts(run, as_of)
             meta["as_of"] = as_of
         return meta["as_of"]
 
@@ -335,7 +359,7 @@ class RunStore:
         confirmed_farmers = {c["farmer_id"] for c in confirmations}
         follow_up = []
         for alert in alerts:
-            if alert["status"] == "CONFIRMED":
+            if alert["status"] in ("CONFIRMED", "CLEARED"):
                 continue
             farmer = farmers.get(alert["farmer_id"], {})
             zone = zones.get(farmer.get("zone_id", ""), {})
@@ -357,7 +381,7 @@ class RunStore:
 
         return {
             "as_of": latest_as_of,
-            "total": len(farmers),
+            **dashboard_counts(meta, len(farmers), len(confirmed_farmers), follow_up),
             "confirmed": len(confirmed_farmers),
             "follow_up": follow_up,
             "history": [
