@@ -1,8 +1,8 @@
 // Lay out the replayed night (21:00 to 05:00 IST) as lanes of positioned marks.
 export const NIGHT_START = "2026-01-14T21:00:00+05:30";
 export const NIGHT_END = "2026-01-15T05:00:00+05:30";
-const MIN_GAP = 9; // percent of the width one label needs before the next can share its row
-const LEVELS = 3;
+const LEVELS = 4;
+const CHAR_PX = 6.6, DOT_PX = 22, GAP_PX = 8;
 
 const ACTIONS = { farmer: "Farmer crop advice", shelter: "Shelter supplies", volunteer: "Volunteer blankets" };
 const ALERT_STEPS = [
@@ -15,17 +15,26 @@ const ALERT_STEPS = [
 // Some backends send microseconds; Date.parse needs at most milliseconds.
 const parse = iso => Date.parse(String(iso).replace(/(\.\d{3})\d+/, "$1"));
 
-export function placeLabels(marks) {
-  const lastAt = Array(LEVELS).fill(-Infinity);
+// Labels sit right of the point near the start, left of it near the end, centred otherwise.
+export const anchor = pct => (pct < 8 ? 0 : pct > 88 ? 1 : 0.5);
+
+// Estimated label width in percent of a track trackPx wide, including the time text.
+export const labelWidth = (mark, trackPx) => ((mark.label.length + 6) * CHAR_PX + DOT_PX + GAP_PX) / trackPx * 100;
+
+// Put each label on the first row where its span does not overlap the previous label's span.
+export function placeLabels(marks, trackPx = 600) {
+  const rowEnd = Array(LEVELS).fill(-Infinity);
   return [...marks].sort((a, b) => a.pct - b.pct || a.label.localeCompare(b.label)).map(mark => {
-    let level = lastAt.findIndex(pct => mark.pct - pct >= MIN_GAP);
-    if (level < 0) level = lastAt.indexOf(Math.min(...lastAt));
-    lastAt[level] = mark.pct;
+    const width = labelWidth(mark, trackPx);
+    const left = mark.pct - width * anchor(mark.pct);
+    let level = rowEnd.findIndex(end => left >= end);
+    if (level < 0) level = rowEnd.indexOf(Math.min(...rowEnd));
+    rowEnd[level] = left + width;
     return { ...mark, level };
   });
 }
 
-export function buildTimeline({ forecast, dashboard, dispatch }, start = NIGHT_START, end = NIGHT_END) {
+export function buildTimeline({ forecast, dashboard, dispatch }, { trackPx = 600, start = NIGHT_START, end = NIGHT_END } = {}) {
   const t0 = parse(start), span = parse(end) - t0;
   const pct = iso => {
     if (!iso) return null;
@@ -45,7 +54,7 @@ export function buildTimeline({ forecast, dashboard, dispatch }, start = NIGHT_S
       id: d.audience,
       label: ACTIONS[d.audience],
       window: window && window.to > window.from ? window : null,
-      marks: placeLabels(at === null ? [] : [{ kind: "crossing", at: d.first_crossing, pct: at, label: "starts" }]),
+      marks: placeLabels(at === null ? [] : [{ kind: "crossing", at: d.first_crossing, pct: at, label: "starts" }], trackPx),
     });
   }
 
@@ -65,14 +74,14 @@ export function buildTimeline({ forecast, dashboard, dispatch }, start = NIGHT_S
       id: "alerts",
       label: "Farmer alerts",
       window: null,
-      marks: placeLabels([...counts.values()].map(({ word, ...m }) => ({ ...m, label: `${m.names.length} ${word}` }))),
+      marks: placeLabels([...counts.values()].map(({ word, ...m }) => ({ ...m, label: `${m.names.length} ${word}` })), trackPx),
     });
   }
 
   const dispatchMarks = (dispatch?.events ?? [])
     .map(e => ({ kind: e.event, at: e.timestamp, pct: pct(e.timestamp), label: `${e.entity_id} ${e.event.replace("_", " ")}` }))
     .filter(m => m.pct !== null);
-  if (dispatchMarks.length) lanes.push({ id: "dispatch", label: "Bundles", window: null, marks: placeLabels(dispatchMarks) });
+  if (dispatchMarks.length) lanes.push({ id: "dispatch", label: "Bundles", window: null, marks: placeLabels(dispatchMarks, trackPx) });
 
   const ticks = [];
   for (let h = 0; h <= 8; h += 2) {
