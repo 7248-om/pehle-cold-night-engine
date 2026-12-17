@@ -25,3 +25,11 @@ test("beats have unique ids and never move the clock backwards", () => {
 test("story never starts before the first forecast", () => {
   assert.ok(Date.parse(STORY[0].tick) >= Date.parse(REPLAY_TICKS[1].iso));
 });
+
+test("view links pick a known time and tab and ignore anything else", async () => {
+  const { linkedView } = await import("../src/replayConfig.js");
+  assert.deepEqual(linkedView("?at=03:00&tab=dispatch"), { tickIndex: 5, tab: "dispatch" });
+  assert.deepEqual(linkedView("?at=05:00"), { tickIndex: 6, tab: null });
+  assert.deepEqual(linkedView("?at=04:00&tab=admin"), { tickIndex: null, tab: null });
+  assert.deepEqual(linkedView(""), { tickIndex: null, tab: null });
+});
