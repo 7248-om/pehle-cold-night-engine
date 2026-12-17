@@ -2,6 +2,7 @@ import CropEvidence from "./CropEvidence.jsx";
 import AwsTrace from "./AwsTrace.jsx";
 import Counterfactual from "./Counterfactual.jsx";
 import DawnReport from "./DawnReport.jsx";
+import HowItRuns from "./HowItRuns.jsx";
 import NextActions from "./NextActions.jsx";
 import NightTimeline from "./NightTimeline.jsx";
 import StoryBar from "./StoryBar.jsx";
@@ -454,6 +455,7 @@ export default function App() {
       )}
 
       <AwsTrace version={traceVersion} />
+      <HowItRuns />
 
       {activeTab === "cost-loss" && decisionsData && (
         <>
