@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildTimeline, placeLabels } from "../src/timeline.js";
+import { anchor, buildTimeline, labelWidth, placeLabels } from "../src/timeline.js";
 
 const decision = (audience, first_crossing, window) => ({
   audience, first_crossing, action_window: window && { start: window[0], end: window[1] },
@@ -50,13 +50,29 @@ test("microsecond UTC dispatch times are placed in IST (21:30Z is 03:00 IST)", (
   assert.deepEqual(bundles.marks.map(m => [m.label, m.pct]), [["B1 picked up", 75]]);
 });
 
-test("labels closer than the minimum gap move to another row", () => {
-  const placed = placeLabels([0, 3.3, 12.5, 14, 37.5].map(pct => ({ pct, label: String(pct) })));
-  assert.deepEqual(placed.map(m => m.level), [0, 1, 0, 1, 0]);
-  for (const level of [0, 1]) {
-    const row = placed.filter(m => m.level === level).map(m => m.pct);
-    row.slice(1).forEach((pct, i) => assert.ok(pct - row[i] >= 9));
+test("labels whose estimated spans touch move to another row", () => {
+  const marks = [[0, "8 sent"], [3.1, "1 confirmed"], [12.5, "7 reminded"], [37.5, "7 flagged"]]
+    .map(([pct, label]) => ({ pct, label }));
+  for (const trackPx of [600, 320]) {
+    const placed = placeLabels(marks, trackPx);
+    const spans = placed.map(m => {
+      const width = labelWidth(m, trackPx), left = m.pct - width * anchor(m.pct);
+      return { level: m.level, left, right: left + width };
+    });
+    for (let i = 0; i < spans.length; i++) {
+      for (let j = i + 1; j < spans.length; j++) {
+        const [a, b] = [spans[i], spans[j]];
+        assert.ok(a.level !== b.level || a.right <= b.left || b.right <= a.left, `${trackPx}px: ${i} and ${j} overlap`);
+      }
+    }
   }
+  assert.deepEqual(placeLabels(marks, 600).map(m => m.level), [0, 1, 2, 0]);
+});
+
+test("edge labels are anchored inside the track", () => {
+  assert.equal(anchor(0), 0);
+  assert.equal(anchor(50), 0.5);
+  assert.equal(anchor(100), 1);
 });
 
 test("events outside the night and missing data are left out", () => {
