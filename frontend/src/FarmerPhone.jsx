@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import HindiAudio from "./HindiAudio.jsx";
 import SimpleCard from "./SimpleCard.jsx";
+import SmsPreview from "./SmsPreview.jsx";
 import { PHONE_PREFS, readPhoneFlag, writePhoneFlag } from "./phonePrefs.js";
 
 const time = new Intl.DateTimeFormat("hi-IN", {
@@ -97,6 +98,7 @@ export default function FarmerPhone({ alert, forecast, communityTotal, community
             पुष्टि का समय · {time.format(new Date(alert.confirmed_at))} IST
           </div>
         )}
+        <SmsPreview text={alert.text} />
       </div>
       )}
     </article>
