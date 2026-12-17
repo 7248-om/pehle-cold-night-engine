@@ -42,3 +42,19 @@ export function dawnReport({ forecast, dashboard, dispatch }) {
     },
   };
 }
+
+// Exportable replay log marked simulated, built solely from data already loaded on screen.
+export function nightLog({ forecast, dashboard, dispatch }) {
+  const summary = dawnReport({ forecast, dashboard, dispatch });
+  if (!summary) return null;
+  return {
+    simulated: true,
+    notice: "Simulated replay log from Pehle local demo. Not real weather, crop, alert delivery, or field outcomes.",
+    run_id: forecast.run_id ?? null,
+    as_of: forecast.as_of ?? dashboard.as_of ?? dispatch.as_of ?? null,
+    summary,
+    alert_events: dashboard.alert_events ?? [],
+    not_alerted: dashboard.not_alerted ?? [],
+    dispatch_events: dispatch.events ?? [],
+  };
+}
