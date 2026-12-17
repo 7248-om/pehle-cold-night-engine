@@ -161,3 +161,14 @@ main button { min-width: 44px; }
 @media (max-width: 640px) {
   .glossary-tip { position: fixed; left: 1rem; right: 1rem; bottom: 1rem; top: auto; width: auto; }
 }
+
+.revision-diff { margin: .75rem 0 1rem; padding: .9rem 1rem; border: 1px solid #cbd5e1; border-left: 4px solid #0f766e; border-radius: 10px; background: #f8fafc; }
+.revision-head { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: .5rem; }
+.revision-head h3 { margin: 0; font-size: 1rem; }
+.revision-note { font-size: .8rem; color: #475569; }
+.revision-summary { margin: .45rem 0 .6rem; font-size: .9rem; color: #0f172a; }
+.revision-diff ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: .5rem; }
+.revision-diff li { display: grid; gap: .15rem; padding: .55rem .7rem; border-radius: 8px; background: #fff; border: 1px solid #e2e8f0; font-size: .85rem; }
+.revision-diff li[data-flipped=true] { border-color: #0f766e; background: #f0fdfa; }
+.revision-status { font-weight: 700; color: #475569; font-size: .78rem; }
+.revision-diff li[data-flipped=true] .revision-status { color: #0f766e; }
