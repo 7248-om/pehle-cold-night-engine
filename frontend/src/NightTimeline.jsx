@@ -55,7 +55,7 @@ export default function NightTimeline({ forecast, dashboard }) {
           {ticks.map(t => <span key={t.label} style={{ left: `${t.pct}%`, transform: `translateX(${shift(t.pct)})` }}>{t.label}</span>)}
         </div>
       </div>
-      <small>Shaded bars are action windows. Simulated replay events; no messages were delivered.</small>
+      <small>Shaded bars are action windows. Simulated replay events for the fictional village.</small>
     </section>
   );
 }

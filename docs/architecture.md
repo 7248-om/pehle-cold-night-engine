@@ -29,7 +29,7 @@ The table describes the offline path and the separate [full template](../infra/t
 | 4. Alerts, Done taps and the dashboard | Boto3 DynamoDB transactions to Moto | PehleStateTable (DynamoDB) behind HostedApi and HostedFunction | Emulated locally · Moto |
 | 5. Reminders and flags | Escalation rules applied on each clock move | AlertEscalation (Step Functions) | Defined in SAM · not deployed |
 | 6. Hindi voice | The device's own Hindi voice, if it has one | VoiceFunction → Amazon Polly; never run against AWS | Defined in SAM · not deployed |
-| 7. Messages to real people | In-app only; nothing is sent | No SMS or notification service in the template | Not built |
+| 7. Messages to real people | Optional WhatsApp alert to one phone you own, through Meta's WhatsApp Cloud API ([setup](whatsapp.md)) | No SMS or notification service in the template | Optional, off by default |
 
 The sections below describe the intended end-to-end system.
 
