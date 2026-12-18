@@ -74,3 +74,9 @@ def explain(plan, fields, options, reasons, resources):
                              else "negative_benefit" if choices else "action_not_allowed")
         skipped.append(dict(field_id=key, reason=reason, why=labels[reason]))
     return replace(plan, chosen=chosen, skipped=tuple(skipped))
+
+
+def sensitivity(fields, options, resources, total):
+    return {f"extra_{kind}_hour_gain_inr": solve_exact(fields, options,
+            replace(resources, **{key: getattr(resources, key) + 1})).total_benefit_inr - total
+            for kind, key in (("crew", "crew_hours"), ("pump", "pump_hours"))}
