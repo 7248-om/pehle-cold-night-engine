@@ -317,7 +317,7 @@ export default function App() {
     }
   };
 
-  const atEnd = tickIndex === REPLAY_TICKS.length - 1;
+  const atEnd = tickIndex >= REPLAY_TICKS.findIndex(t => t.chip === "05:00");
   const cursorIndex = decisionsData?.read_only
     ? REPLAY_TICKS.findIndex(t => Date.parse(t.iso) >= Date.parse(decisionsData.cursor)) : -1;
   const sky = skyFor(decisionsData?.as_of ?? currentTick.iso);
