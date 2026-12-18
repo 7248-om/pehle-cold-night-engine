@@ -80,3 +80,9 @@ test("nightLog exports simulated flag, alert events, and dispatch events", async
   assert.deepEqual(log.summary.blankets, { needed: 27, covered: 15, unmet: 12 });
   assert.equal(nightLog({ forecast: null, dashboard: richDash, dispatch: richDispatch }), null);
 });
+
+test("cleared alerts remain in the historical send count", () => {
+  const report = dawnReport({ forecast, dispatch: demo, dashboard: { ...dashboard, total: 1, sent_total: 8, follow_up: [] } });
+  assert.equal(report.alerts.sent, 8);
+  assert.equal(report.alerts.awaiting, 0);
+});

@@ -83,3 +83,11 @@ Select **Scripted practice** for the examples using `community.demo`. Switching 
 The Moto-backed server (`backend/local_demo.py`) records each AWS SDK call it makes. `GET /local/trace?since=<seq>` returns every call after that sequence number. The server keeps the latest 500 calls, and `truncated` is true when older calls after `since` were dropped. Each entry holds the service, operation, HTTP status, error code and any transaction cancellation codes. It never holds items, keys, names or contact fields. The trace lives in memory and is not part of the Lambda build or the SAM template. The lightweight Python API has no trace.
 
 The local server handles one request at a time. When the app races two volunteers for B1, one `TransactWriteItems` commits the reservation, stock deduction, claim receipt and audit entry together. The second request then reads B1 as taken and returns 409 without writing. The [integration tests](../backend/integration/test_local_api.py) separately force two stale reads so that the conditional transaction rejects the second write.
+
+### Replay safeguards
+
+In forecast mode both API adapters check the destination zone’s volunteer window using the stored replay clock. A new claim outside that window returns HTTP 409 with `WINDOW_CLOSED`. Replaying the winning request for an unchanged reservation still returns the original receipt. Scripted practice permits claims throughout the night.
+
+Dashboard `sent_total` includes alerts that subsequently cleared. The dawn report uses this historical count while the active dashboard denominator excludes cleared alerts.
+
+The simulated offline switch queues confirmation taps in this browser tab, scoped to the current replay. Sync retains failed taps until the server acknowledges their alert. Reset starts a different run. Switching runs, closing the tab or restarting the server cannot be used to resume queued work.

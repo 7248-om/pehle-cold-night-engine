@@ -255,8 +255,25 @@ class ApiTests(unittest.TestCase):
         self.assertNotIn("notified_at", alerts["F08"])
         _, _, dash = _req(self.app, "GET", path + "/dashboard", role="coordinator", actor_id="C1")
         self.assertEqual((dash["confirmed"], dash["total"], dash["follow_up"]), (1, 1, []))
+        self.assertEqual(dash["sent_total"], 8)
         _, _, cleared = _req(self.app, "GET", path + "/alerts/A08", role="farmer", actor_id="F08")
         self.assertEqual(cleared["status"], "CLEARED")
+
+    def test_only_new_forecast_claims_require_an_open_window(self):
+        store = self.app.store
+        meta, _ = store.create_or_get_run("C1", "community.forecast", "claim-clock")
+        rid = meta["run_id"]
+        def reserve(bundle):
+            return _req(self.app, "PUT", f"/v1/runs/{rid}/bundles/{bundle}/claim",
+                        role="volunteer", actor_id="V1", body={"volunteer_id": "V1"})
+        self.assertEqual(reserve("B1")[0], 409)
+        store.advance_clock(rid, "2026-01-15T03:00:00+05:30")
+        receipt = reserve("B1")
+        self.assertEqual(receipt[0], 200)
+        store.advance_clock(rid, "2026-01-15T05:00:00+05:30")
+        self.assertEqual(reserve("B1")[2], receipt[2])
+        self.assertEqual(reserve("B3")[0], 409)
+        self.assertEqual(store.get_dispatch(rid)["stock"][0]["quantity"], 5)
 
     def test_validation_and_role_denials(self):
         _, _, run = _req(

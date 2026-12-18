@@ -13,7 +13,7 @@ from typing import Any
 from .escalation import changes
 from .forecast_alerts import (FIELDS, FORECAST, PRACTICE, alert_events, cleared, create_alerts,
                               dashboard_counts, farmer_decision, not_alerted_farmers, scope)
-from .fulfillment import history, transition, StaleDispatch
+from .fulfillment import claim_open, history, transition, StaleDispatch
 from .storage import ENTITIES, Run, request_key, token, utc
 
 DATA = Path(__file__).resolve().parents[2] / "data"
@@ -388,6 +388,7 @@ class RunStore:
         return {
             "as_of": latest_as_of,
             **dashboard_counts(meta, len(farmers), len(confirmed_farmers), follow_up),
+            "sent_total": sum(a["audience"] == "farmer" for a in alerts),
             "confirmed": len(confirmed_farmers),
             "follow_up": follow_up,
             "alert_events": alert_events(alerts, confirmations, farmers,
@@ -512,7 +513,7 @@ class RunStore:
                 (
                     b["bundle_id"]
                     for b in self._collection(run, "BUNDLE")
-                    if b["status"] == "available" and b["bundle_id"] != bundle_id
+                    if b["status"] == "available" and b["bundle_id"] != bundle_id and claim_open(meta, b)
                     and self.items.get((run.pk, run.key("STOCK", **b)["sk"]), {}).get("quantity", 0)
                     >= b["quantity"]
                 ),
@@ -520,6 +521,8 @@ class RunStore:
             )
             raise ConflictError("ALREADY_CLAIMED", "Choose another bundle.", alternative_bundle_id=alt)
 
+        if not claim_open(meta, bundle):
+            raise ConflictError("WINDOW_CLOSED", "The destination pickup window is not open.")
         qty = bundle["quantity"]
         if qty <= 0 or int(qty) != qty:
             raise ValueError("Bundle quantity must be a positive integer")

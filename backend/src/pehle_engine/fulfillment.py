@@ -95,3 +95,15 @@ def conditional_put(record, expected):
         put["ConditionExpression"] = " AND ".join(
             f"attribute_not_exists(#{k})" if v is None else f"#{k} = :{k}" for k, v in expected.items())
     return {"Put": put}
+
+
+def claim_open(meta, bundle):
+    """Use the server clock and destination, independent of the selected farmer."""
+    from .forecast_alerts import PRACTICE
+    if meta["scenario"] == PRACTICE:
+        return True
+    from lambdas.evaluate_night import handler
+    result = handler({"scenario": PRACTICE, "as_of": meta["as_of"],
+                      "zone_id": bundle["destination_zone_id"]})
+    return any(d["audience"] == "volunteer" and d["timing_state"] == "OPEN"
+               for d in result.get("decisions", []))

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { enqueueTap, replayQueue, syncSummary } from "../src/offlineQueue.js";
+import { enqueueTap, replayQueue, syncSummary, restoreQueue, pendingAfterSync } from "../src/offlineQueue.js";
 
 const tap = { alertId: "A07", farmerId: "F07", tappedAt: "21:15" };
 
@@ -34,4 +34,12 @@ test("a server that recorded a second timestamp would be flagged", () => {
     { ok: true, confirmation: { alert_id: "A07", confirmed_at: "T2" } },
   ];
   assert.equal(syncSummary(results).deduplicated, false);
+});
+
+test("reload restores only this replay and sync retains unsent alerts", () => {
+  const other = { ...tap, alertId: "A08", farmerId: "F08" };
+  const storage = { getItem: () => JSON.stringify({ runId: "R1", taps: [tap, other] }) };
+  assert.deepEqual(restoreQueue(storage, "R1"), [tap, other]);
+  assert.deepEqual(restoreQueue(storage, "R2"), []);
+  assert.deepEqual(pendingAfterSync([{ tap, ok: false }, { tap, ok: true }, { tap: other, ok: false }]), [other]);
 });

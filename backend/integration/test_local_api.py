@@ -182,6 +182,27 @@ class LocalApiTests(unittest.TestCase):
         last, = [e for e in verified["events"] if e["event"] == "verified"]
         self.assertEqual((last["event"], last["actor"], last["shelter_id"]), ("verified", "C1", "S2"))
 
+    def test_forecast_claim_clock(self):
+        run = Run("window")
+        self.server.demo.seed(run, "community.forecast")
+        api = self.server.api
+        auth = "Bearer " + api.session(run, "V1")["token"]
+        def reserve(bid):
+            return api.request("PUT", f"/v1/runs/window/bundles/{bid}/claim", auth, {"volunteer_id": "V1"})
+        with self.assertRaises(Problem) as early:
+            reserve("B1")
+        self.assertEqual(early.exception.body["error"]["code"], "WINDOW_CLOSED")
+        from replay import advance
+        advance(self.server.demo, run, "2026-01-15T03:00:00+05:30")
+        receipt = reserve("B1")
+        self.assertEqual(receipt[0], 200)
+        advance(self.server.demo, run, "2026-01-15T05:00:00+05:30")
+        self.assertEqual(reserve("B1"), receipt)
+        with self.assertRaises(Problem) as late:
+            reserve("B3")
+        self.assertEqual(late.exception.status, 409)
+        self.assertEqual(len(list(self.server.demo.rows(run, "CLAIM"))), 1)
+
     def test_claim_retry_and_reroute(self):
         before = self.example("dispatch", "V1")
         self.assertEqual(before["zones"][0]["vulnerability_score"], 0.85)
