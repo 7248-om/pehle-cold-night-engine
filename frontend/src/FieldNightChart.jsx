@@ -29,7 +29,8 @@ export default function FieldNightChart({ field }) {
       </g>
       {[21,23,1,3,5,7].map((h,i)=><text key={h} textAnchor="middle" x={32+i*72} y="183">{String(h).padStart(2,"0")}:00</text>)}
     </svg>
-    <p>Blue · air　Green · field　Dashed · cutoff　Striped · frost window　Bracket · pump run</p>
+    <p className="fp-legend"><span><b style={{ color: "#1d4ed8" }}>━</b> Air</span><span><b style={{ color: "#047857" }}>━</b> Your field</span>
+      <span><b style={{ color: "#9a3412" }}>┅</b> Crop limit</span><span>▨ Frost hours</span><span>⎴ Pump run</span></p>
     <details><summary>Show as table</summary>
       <table><caption>Model medians in °C · * interpolated</caption>
         <thead><tr>{["IST","Air","Field","Cutoff"].map(v=><th key={v}>{v}</th>)}</tr></thead>
