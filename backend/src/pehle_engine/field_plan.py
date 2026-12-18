@@ -78,11 +78,19 @@ def build_field_plan(fixture, captures, as_of, conservative=False, overrides=Non
             reasons[key] = "too_late"
         else:
             options[key] = list(options_for(field, profiles, score, run.hours))
-    exact = explain(solve_exact(fields, options, resources), fields, options, reasons, resources)
-    greedy = solve_greedy(fields, options, resources)
+    runs = {r["field_id"]: r["run"] for r in rows}
+
+    def feasible(chosen):
+        # One physical pump. Adjacent half-open runs may share an endpoint.
+        intervals = sorted((runs[o.field_id]["start"], runs[o.field_id]["stop"])
+                           for o in chosen if o.pump_h)
+        return all(end <= start for (_, end), (start, _) in zip(intervals, intervals[1:]))
+
+    exact = explain(solve_exact(fields, options, resources, feasible), fields, options, reasons, resources)
+    greedy = solve_greedy(fields, options, resources, feasible)
     greedy["chosen"] = [asdict(o) for o in greedy["chosen"]]
     plan = dict(**asdict(exact), solver="exact-enumeration", resources=asdict(resources),
-                greedy=greedy, sensitivity=sensitivity(fields, options, resources, exact.total_benefit_inr))
+                greedy=greedy, sensitivity=sensitivity(fields, options, resources, exact.total_benefit_inr, feasible))
     inputs = [capture["models"], fetched.isoformat(), now.isoformat(), conservative, repr(fixture), asdict(resources)]
     digest = sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest()
     return dict(status="ok", simulated=True, farm_id=fixture["farm"]["farm_id"], as_of=now.isoformat(),

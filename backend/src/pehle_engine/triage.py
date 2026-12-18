@@ -12,7 +12,7 @@ def options_for(field, profiles, score, hours):
                            gross - cost["cost_inr"], score)
 
 
-def solve_exact(fields, options, resources):
+def solve_exact(fields, options, resources, feasible=None):
     if len(fields) > 10:
         raise ValueError("At most ten fields")
     ordered = sorted(fields, key=lambda f: f.field_id)
@@ -32,14 +32,15 @@ def solve_exact(fields, options, resources):
         for o in options.get(field.field_id, ()):
             if (o.action in field.allowed_actions and o.benefit_inr > 0
                     and crew + o.crew_h <= resources.crew_hours
-                    and pump + o.pump_h <= resources.pump_hours):
+                    and pump + o.pump_h <= resources.pump_hours
+                    and (feasible is None or feasible(chosen + (o,)))):
                 visit(i + 1, crew + o.crew_h, pump + o.pump_h, total + o.benefit_inr, chosen + (o,))
 
     visit(0, 0, 0, 0, ())
     return TriagePlan(best[1], (), -best[0][0], checked)
 
 
-def solve_greedy(fields, options, resources):
+def solve_greedy(fields, options, resources, feasible=None):
     # Rank by benefit per crew hour. Pump hours remain a hard constraint.
     choices = [o for f in fields for o in options.get(f.field_id, ())
                if o.action in f.allowed_actions and o.benefit_inr > 0]
@@ -47,6 +48,8 @@ def solve_greedy(fields, options, resources):
     crew, pump = resources.crew_hours, resources.pump_hours
     for o in sorted(choices, key=lambda x: (-Fraction(x.benefit_inr, x.crew_h), x.field_id, x.action)):
         if o.field_id not in selected and o.crew_h <= crew and o.pump_h <= pump:
+            if feasible and not feasible((*selected.values(), o)):
+                continue
             selected[o.field_id] = o
             crew -= o.crew_h
             pump -= o.pump_h
@@ -76,7 +79,7 @@ def explain(plan, fields, options, reasons, resources):
     return replace(plan, chosen=chosen, skipped=tuple(skipped))
 
 
-def sensitivity(fields, options, resources, total):
+def sensitivity(fields, options, resources, total, feasible=None):
     return {f"extra_{kind}_hour_gain_inr": solve_exact(fields, options,
-            replace(resources, **{key: getattr(resources, key) + 1})).total_benefit_inr - total
+            replace(resources, **{key: getattr(resources, key) + 1}), feasible).total_benefit_inr - total
             for kind, key in (("crew", "crew_hours"), ("pump", "pump_hours"))}
