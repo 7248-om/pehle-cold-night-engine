@@ -4,8 +4,9 @@ import { useLang } from "./langContext.jsx";
 const packs = import.meta.glob("./pehle-voice.json", { eager: true, import: "default" });
 const clips = packs["./pehle-voice.json"] ?? {};
 
-export default function HindiAudio({ text, rawHindi, url, fallback }) {
-  const { lang } = useLang();
+export default function HindiAudio({ text, rawHindi, url, fallback, schedule = false }) {
+  const { lang: ui } = useLang();
+  const lang = schedule ? "hi" : ui;
   url = url || clips[rawHindi || text];
   const synth = window.speechSynthesis;
   const active = useRef(null);
@@ -60,9 +61,9 @@ export default function HindiAudio({ text, rawHindi, url, fallback }) {
 
   if (url && !failure) {
     return <>
-      {url.startsWith("/pehle-voice/polly-") && <small lang="en" className="phone-audio-source">Amazon Polly · Kajal · Recorded Hindi alert</small>}
+      {url.startsWith("/pehle-voice/polly-") && <small lang="en" className="phone-audio-source">Amazon Polly · Kajal · {schedule ? "Hindi schedule" : "Recorded Hindi alert"}</small>}
       <audio controls preload="none" src={url} onError={() => setFailure("url")}
-        aria-label={lang === "en" ? "Recorded Hindi alert" : "हिंदी संदेश"} className="phone-audio" />
+        aria-label={schedule ? "हिंदी योजना" : lang === "en" ? "Recorded Hindi alert" : "हिंदी संदेश"} className="phone-audio" />
     </>;
   }
   if (!voice || failure === "device") {

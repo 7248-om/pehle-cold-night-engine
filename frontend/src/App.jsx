@@ -1,3 +1,4 @@
+import { rememberPlan } from "./OfflineFarm.jsx";
 import FieldPlanScreen from "./screens/FieldPlanScreen.jsx";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import AwsTrace from "./AwsTrace.jsx";
@@ -76,6 +77,7 @@ export default function App() {
   const [alertData, setAlertData] = useState(null);
   const [dashboardData, setDashboardData] = useState(null);
 
+  const [offlineStatus, setOfflineStatus] = useState("");
   const [nightData, setNightData] = useState(null);
   const [signedIn, setSignedIn] = useState(() => {
     try { return sessionStorage.getItem(LOGIN_KEY) === FARM.farmerId; } catch { return false; }
@@ -86,7 +88,7 @@ export default function App() {
     setSignedIn(true);
   };
   const signOut = () => {
-    try { sessionStorage.removeItem(LOGIN_KEY); } catch { /* ignore */ }
+    try { sessionStorage.removeItem(LOGIN_KEY); sessionStorage.removeItem("pehle.offline.schedule"); } catch { /* ignore */ }
     setStoryOn(false);
     setSignedIn(false);
   };
@@ -270,6 +272,17 @@ export default function App() {
     }
   }, [tapQueue, runMeta?.run_id]);
 
+  useEffect(() => {
+    if (!signedIn || !runMeta?.run_id) return;
+    const preparation = rememberPlan(runMeta.run_id, nightData, uiLang);
+    let current = true;
+    setOfflineStatus(preparation ? "loading" : "");
+    if (preparation) preparation.then(status => {
+      if (current) setOfflineStatus(status);
+    }).catch(() => { if (current) setOfflineStatus("failed"); });
+    return () => { current = false; };
+  }, [runMeta?.run_id, nightData, signedIn, uiLang]);
+
   const handleOpenAlert = async () => {
     if (!runMeta?.run_id || confirming.current) return;
     confirming.current = true;
@@ -332,7 +345,7 @@ export default function App() {
     }
   };
 
-  const atEnd = tickIndex === REPLAY_TICKS.length - 1;
+  const atEnd = tickIndex >= REPLAY_TICKS.findIndex(t => t.chip === "05:00");
   const cursorIndex = decisionsData?.read_only
     ? REPLAY_TICKS.findIndex(t => Date.parse(t.iso) >= Date.parse(decisionsData.cursor)) : -1;
   const sky = skyFor(decisionsData?.as_of ?? currentTick.iso);
@@ -356,7 +369,7 @@ export default function App() {
     screen = <ForecastScreen runId={runMeta?.run_id} forecast={decisionsData} previous={prevDecisionsData} farmerId={farmerId}
       onFarmer={selectFarmer} practice={practice} tickKey={currentTick.iso} onFirstForecast={() => setTickIndex(1)} />;
   } else if (activeTab === "fields") {
-    screen = <FieldPlanScreen onReset={newRun} key={runMeta?.run_id} runId={runMeta?.run_id} asOf={currentTick.iso} />;
+    screen = <FieldPlanScreen offlineStatus={offlineStatus} night={nightData} onSaved={setNightData} loading={loading || actionBusy} onReset={newRun} key={runMeta?.run_id} runId={runMeta?.run_id} asOf={currentTick.iso} />;
   } else if (activeTab === "farmer") {
     screen = <FarmerScreen alert={alertData} forecast={decisionsData} dashboard={dashboardData} farmerId={farmerId}
       onFarmer={selectFarmer} practice={practice} loading={loading} busy={actionBusy} error={error} onDone={handleConfirmDone}

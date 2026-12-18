@@ -9,9 +9,9 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
-from pehle_engine.field_plan import captures
+from pehle_engine.field_plan import captures, build_field_plan
 from pehle_engine.fields import load_field_fixture
-from pehle_engine.hindi import STAGES, demo_alert
+from pehle_engine.hindi import STAGES, demo_alert, task_hi
 from pehle_engine.night_flow import build_alert, check_fields
 from pehle_engine.timing import timestamp
 
@@ -25,9 +25,21 @@ def farm_message():
     return build_alert(rows, timestamp(capture["fetched_at"]), "A07")["text_hi"]
 
 
+def schedule_messages():
+    scripts = set()
+    for capture in captures():
+        for safe in (False, True):
+            data = build_field_plan(load_field_fixture(), [capture], capture["fetched_at"], safe)
+            for field in data["fields"]:
+                if field["run"]:
+                    scripts.add(task_hi(field["crop"], field["cover_by"]))
+                    scripts.add(task_hi(field["crop"], field["run"]["start"], field["run"]["stop"]))
+    return sorted(scripts)
+
+
 def messages():
     return [demo_alert(crop, stage, f"2026-01-15T{hour:02}:00:00+05:30")
-            for crop, stage in STAGES for hour in (1, 3)] + [farm_message()]
+            for crop, stage in STAGES for hour in (1, 3)] + [farm_message()] + schedule_messages()
 
 
 def render(provider, text, path):

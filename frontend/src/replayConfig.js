@@ -31,6 +31,7 @@ export const REPLAY_TICKS = [
   { iso: "2026-01-15T00:00:00+05:30", chip: "00:00", label: "12:00 AM", short: "12:00 AM · midnight update" },
   { iso: "2026-01-15T03:00:00+05:30", chip: "03:00", label: "3:00 AM", short: "3:00 AM · coldest hour check" },
   { iso: "2026-01-15T05:00:00+05:30", chip: "05:00", label: "5:00 AM", short: "5:00 AM · dawn" },
+  { iso: "2026-01-15T08:00:00+05:30", chip: "08:00", label: "8:00 AM", short: "8:00 AM · morning review" },
 ];
 
 // The one farm with its own fields. Its nightly check drives the alert.

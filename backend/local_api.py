@@ -16,7 +16,8 @@ from pehle_engine.forecast_alerts import (FORECAST, PRACTICE, alert_events, dash
 from pehle_engine.hindi import demo_alert
 from pehle_engine.night_flow import night_view, state_at
 from pehle_engine.timing import timestamp
-from pehle_engine.transactions import confirm, open_alert, transact_items
+from pehle_engine.farm_work import change
+from pehle_engine.transactions import confirm, open_alert, transact_items, save_night
 from replay import advance, native
 
 
@@ -160,6 +161,11 @@ class LocalAPI:
         view = night_view(night, alert, now, cursor, capture)
         if view["alert"] and self.demo.messenger:
             view["message"] = self.demo.messenger.status(run.run_id)
+        if (view.get("outdated") and view["state"] != "action_done" and not view["read_only"]
+                and now.hour != 8):
+            preview = change("plan", {"revision": view["revision"], "conservative": view["conservative"]},
+                             night, now.isoformat(), capture)
+            view["proposal"] = pick(preview, "tasks", "skipped", "benefit")
         return view
 
     def farm_request(self, method, run, role, actor, meta, farm_id, action, query, body):
@@ -172,6 +178,28 @@ class LocalAPI:
             if set(args) - {"as_of"} or any(len(v) != 1 for v in args.values()):
                 invalid("Only as_of is accepted.")
             return 200, self.night(run, meta, farm, args.get("as_of", [None])[0])
+        steps = {"resources": "PUT", "plan": "POST", "done": "PUT", "observations": "PUT"}
+        if action in steps and method == steps[action] and not query:
+            key = run.key("NIGHT", farm_id=farm_id, night=meta["night"])
+            row = self.get(key)
+            if not row or "alert_opened" not in row["times"]:
+                raise Problem(409, "WRONG_STATE", "Open the alert first.")
+            if not isinstance(body, dict) or type(body.get("revision")) is not int:
+                invalid("Supply a revision.")
+            if body["revision"] != row["revision"]:
+                raise Problem(409, "STATE_CHANGED", "Refresh before trying again.")
+            at = meta["as_of"]
+            try:
+                event = change(action, body, native(row), at, self.demo.snapshot(run, at))
+            except ValueError as exc:
+                invalid(str(exc))
+            record = {k: v for k, v in row.items() if k not in ("pk", "sk")}
+            record["work"] = [*row.get("work", []), dict(event, at=at)]
+            record["revision"] += 1
+            guard = {"ConditionCheck": {"Key": run.meta, "ConditionExpression": "as_of = :at",
+                                        "ExpressionAttributeValues": {":at": at}}}
+            self.commit(lambda: None, [guard, save_night(run, record, row["revision"])])
+            return 200, self.night(run, meta, farm)
         if method == "PUT" and action == "alert/opened" and not query:
             validate(body)
             key = run.key("NIGHT", farm_id=farm_id, night=meta["night"])

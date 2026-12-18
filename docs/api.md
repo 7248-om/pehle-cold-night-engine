@@ -92,3 +92,17 @@ The simulated offline switch queues confirmation taps in this browser tab, scope
 `GET /v1/runs/{run_id}/field-plan` reads a simulated plan without changing the replay. Coordinators and F07 can request an ISO timestamp in `as_of` (defaults to run clock) and `conservative=true` or `false` (default). Only coordinators can set `crew_hours` and `pump_hours` independently to whole numbers from 0 through 24. Encode a timezone plus sign as %2B.
 
 Example query for midnight IST is `?as_of=2026-01-15T00:00:00%2B05:30&crew_hours=7&pump_hours=6`. Before the first capture, expect `status=no_forecast`. Otherwise `status=ok` includes forecast time, hourly fields, windows, schedules, chosen and skipped options under `plan`, greedy comparison, sensitivity, assumptions and input hash. See [calculation and limitations](field-plan.md).
+
+## Saved farmer schedule
+
+Use the farmer session for `/v1/runs/{run_id}/farms/farm-F07`. Open the alert before saving. Each write returns the updated night view. Use its integer revision for the next write. Refresh the night on a 409 conflict.
+
+| Relative route | Body and result |
+|---|---|
+| `PUT /resources` | Send the Stage 2 body in [FLOW](../FLOW.md). The demo accepts up to 24 aggregate work hours, 0–3 optional cloth fields and 0–1000 optional litres. Use ordered IST pump intervals within 21:00–07:00. An empty array disables irrigation. |
+| `POST /plan` | Send `{"revision":4,"conservative":false}` with the actual revision. This saves the plan and schedule together. Tasks contain the field, action, deadline or start in `by`, and an optional exclusive pump stop. |
+| `PUT /done` | Send `{"revision":5,"field_id":"A"}` with the actual revision and scheduled field. A pump task requires its stop time to have passed or been reached. |
+| `PUT /observations` | At 08:00 send the current revision and an `observations` map keyed by A, B and C. Each value is `unseen`, `clear`, `changes` or `unsure`. No image or diagnosis is stored. |
+| `GET /night` | The current view includes a proposal when a newer capture is available before morning and the schedule is still open. Reading it leaves the stored schedule intact. Earlier previews omit later events. |
+
+Editing resources replaces the active schedule until the farmer generates another one. The first recorded task locks the resource inputs. Replanning keeps completed tasks and subtracts their resource use. The separate village-phone acknowledgment does not complete a field task.

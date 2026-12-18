@@ -115,7 +115,7 @@ test("stage 1: the alert arrives, is opened once, and earlier times show history
   await expect(card.getByRole("button", { name: "Open message" })).toBeDisabled();
   await at(page, "00:00", "12:00 AM");
   await card.getByRole("button", { name: /See what to do/ }).click();
-  await expect(page.locator(".fp-hero")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save resources" })).toBeVisible();
 });
 
 test("demo sign-in comes first and sign out returns to it", async ({ page }) => {
@@ -269,3 +269,57 @@ for (const card of OFFICIAL_CARDS) {
     expect(serious.map(v => `${v.id}: ${v.nodes.length} × ${v.nodes[0]?.target.join(" ")}`)).toEqual([]);
   });
 }
+
+test("saved work survives reload and morning completion @phone", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await freshRun(page);
+  const click = name => page.getByRole("button", { name }).click();
+  await click("Open message");
+  await click(/See what to do/);
+  await click("Save resources");
+  await click("Make plan");
+  const work = page.locator(".farm-work");
+  await expect(work).toContainText("Saved schedule");
+  await page.reload();
+  await tab(page, "My field");
+  await expect(work).toContainText("Saved schedule");
+  await at(page, "00:00", "12:00 AM");
+  await expect(work).toContainText("Forecast changed");
+  await expect(work).toContainText("If you replan now");
+  await at(page, "08:00", "8:00 AM");
+  await expect(work).toContainText("Morning review");
+  await work.getByRole("button", {name:"I completed this"}).first().click();
+  await expect(work).toContainText("✓");
+  await work.locator("select").first().selectOption("changes");
+  await click("Save observations");
+  await expect(work).toContainText("Observations recorded");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+});
+
+test("saved schedule plays offline and syncs a completion on reconnect", async ({page, context}) => {
+  test.skip(!process.env.PEHLE_OFFLINE_TEST, "Production build with a service worker");
+  await freshRun(page);
+  const click = name => page.getByRole("button", {name}).click();
+  await click("Open message");
+  await click(/See what to do/);
+  await click("Save resources");
+  await click("Make plan");
+  await expect(page.locator(".farm-work")).toContainText("Saved schedule");
+  await expect(page.locator('[data-offline="ready"]')).toBeVisible({timeout:30000});
+  await expect.poll(() => page.evaluate(async () => {
+    const audio = document.querySelector(".farm-work audio");
+    const worker = navigator.serviceWorker.controller;
+    return worker?.state === "activated" && !!audio && !!await caches.match("/") && !!await caches.match(audio.src);
+  }), { timeout: 30000 }).toBe(true);
+  await context.setOffline(true);
+  await expect(page.getByText("Offline schedule")).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("Offline schedule")).toBeVisible();
+  await page.locator("audio").evaluate(el => el.play());
+  await click("Record offline");
+  await expect(page.getByText("Waiting to sync")).toBeVisible();
+  await context.setOffline(false);
+  await expect(clock(page)).toBeVisible({timeout:30000});
+  await tab(page, "My field");
+  await expect(page.locator(".farm-work")).toContainText("✓");
+});

@@ -177,5 +177,93 @@ class NightApiTests(unittest.TestCase):
                          {"channel": "whatsapp", "status": "accepted", "reason": None, "pending": False})
 
 
+
+    def inputs(self, revision):
+        return dict(revision=revision, people=3, hours_each=2, cloth_fields=None, diesel_l=None,
+                    pump=[{"from": "2026-01-15T01:00:00+05:30", "to": "2026-01-15T07:00:00+05:30"}])
+
+    def step(self, action, body, actor="F07"):
+        return self.api.request("POST" if action in ("plan", "schedule") else "PUT",
+                                BASE + action, self.auth[actor], body)[1]
+
+    def test_farm_resources(self):
+        body = self.inputs(self.get()["revision"])
+        self.assertEqual(self.refused(lambda: self.step("resources", body))[0], 409)
+        body = self.inputs(self.open()["revision"])
+        self.assertEqual(self.refused(lambda: self.step("resources", body, "F08"))[0], 403)
+        for bad in (dict(people=True), dict(pump=body["pump"]*2), dict(diesel_l=-1)):
+            self.assertEqual(self.refused(lambda: self.step("resources", body | bad))[0], 400)
+        saved = self.step("resources", body)
+        self.assertEqual(saved["state"], "resources_entered")
+        self.assertEqual(self.get()["resources"]["pump_minutes"], 360)
+        self.assertEqual(self.refused(lambda: self.step("resources", body))[0], 409)
+        self.assertNotIn("resources", self.get("?as_of=2026-01-14T21:00:00%2B05:30"))
+
+    def make_schedule(self):
+        saved = self.step("resources", self.inputs(self.open()["revision"]))
+        return self.step("plan", dict(revision=saved["revision"], conservative=False))
+
+    def test_schedule_survives_and_marks_forecast_change(self):
+        plan = self.make_schedule()
+        self.assertTrue(plan["tasks"])
+        self.assertFalse(plan["outdated"])
+        self.assertEqual(plan["tasks"], self.get()["tasks"])
+        advance(self.demo, self.run_, "2026-01-15T00:00:00+05:30")
+        changed = self.get()
+        self.assertTrue(changed["outdated"])
+        self.assertEqual(changed["tasks"], plan["tasks"])
+        self.assertEqual(self.get()["revision"], changed["revision"])
+        updated = self.step("plan", dict(revision=changed["revision"], conservative=False))
+        self.assertEqual(updated["tasks"], changed["proposal"]["tasks"])
+        self.assertFalse(updated["outdated"])
+        self.assertFalse(self.get("?as_of=2026-01-14T21:15:00%2B05:30")["outdated"])
+
+    def test_done_is_separate_from_open_and_revision_guarded(self):
+        plan = self.make_schedule()
+        self.assertFalse(plan["completed"])
+        body = dict(revision=plan["revision"], field_id="A")
+        self.assertEqual(self.refused(lambda: self.step("done", body | {"field_id": "C"}))[0], 400)
+        result = self.step("done", body)
+        self.assertEqual(result["completed"]["A"], plan["now"])
+        self.assertEqual(self.refused(lambda: self.step("done", body))[0], 409)
+        self.assertEqual(self.get()["completed"], result["completed"])
+
+
+    def test_morning_review_without_a_schedule(self):
+        values = {"A": "clear", "B": "changes", "C": "unseen"}
+        body = dict(revision=self.open()["revision"], observations=values)
+        self.assertEqual(self.refused(lambda: self.step("observations", body))[0], 400)
+        advance(self.demo, self.run_, "2026-01-15T08:00:00+05:30")
+        body["revision"] = self.get()["revision"]
+        self.step("observations", body)
+        self.assertEqual(self.get()["observations"], values)
+        self.assertNotIn("observations", self.get("?as_of=2026-01-15T05:00:00%2B05:30"))
+
+    def test_partial_replan_reserves_completed_work(self):
+        inputs = self.inputs(self.open()["revision"])
+        saved = self.step("resources", inputs | {"people": 5, "cloth_fields": 2})
+        plan = self.step("plan", dict(revision=saved["revision"], conservative=False))
+        self.assertEqual(len(plan["tasks"]), 2)
+        result = self.step("done", dict(revision=plan["revision"], field_id="A"))
+        revised = self.step("plan", dict(revision=result["revision"], conservative=True))
+        self.assertEqual(revised["completed"], result["completed"])
+        self.assertEqual([t for t in revised["tasks"] if t["field_id"] == "A"],
+                         [t for t in plan["tasks"] if t["field_id"] == "A"])
+        self.assertLessEqual(sum(t["crew_minutes"] for t in revised["tasks"]), 600)
+
+    def test_pump_completion_requires_finished_run(self):
+        inputs = self.inputs(self.open()["revision"])
+        saved = self.step("resources", inputs | {"cloth_fields": 0, "pump": [
+            {"from": "2026-01-14T21:00:00+05:30", "to": "2026-01-15T07:00:00+05:30"}]})
+        plan = self.step("plan", dict(revision=saved["revision"], conservative=False))
+        task = plan["tasks"][0]
+        body = dict(revision=plan["revision"], field_id=task["field_id"])
+        self.assertEqual(self.refused(lambda: self.step("done", body))[0], 400)
+        advance(self.demo, self.run_, "2026-01-15T08:00:00+05:30")
+        body["revision"] = self.get()["revision"]
+        self.assertEqual(self.step("done", body)["state"], "action_done")
+        self.assertFalse(self.get("?as_of=2026-01-15T05:00:00%2B05:30")["completed"])
+
+
 if __name__ == "__main__":
     unittest.main()

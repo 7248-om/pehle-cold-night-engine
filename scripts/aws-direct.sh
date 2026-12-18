@@ -10,7 +10,7 @@ python3 backend/demo_voice.py polly
 sam build -t infra/direct.yaml --build-dir .aws-sam/direct
 site=.aws-sam/direct/HostedFunction/site
 mkdir -p "$site/pehle-voice"
-cp -R frontend/dist/assets frontend/dist/index.html "$site/"
+cp -R frontend/dist/assets frontend/dist/index.html frontend/dist/farm-worker.js "$site/"
 cp frontend/dist/pehle-voice/polly-*.mp3 "$site/pehle-voice/"
 sam deploy -t .aws-sam/direct/template.yaml --stack-name pehle-direct --resolve-s3 \
   --capabilities CAPABILITY_IAM --no-fail-on-empty-changeset --no-confirm-changeset \

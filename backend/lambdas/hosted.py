@@ -22,7 +22,7 @@ def handler(event, _context=None):
                 "body": '{"error":{"code":"EXPIRED","message":"This demo has ended."}}'}
     path = event.get("rawPath", "")
     if event.get("requestContext", {}).get("http", {}).get("method") == "GET":
-        if path == "/" or re.fullmatch(r"/(?:assets/[\w.-]+\.(?:js|css)|pehle-voice/polly-[a-f0-9]{64}\.mp3)", path):
+        if path in ("/", "/farm-worker.js") or re.fullmatch(r"/(?:assets/[\w.-]+\.(?:js|css)|pehle-voice/polly-[a-f0-9]{64}\.mp3)", path):
             file = Path(__file__).resolve().parents[1] / "site" / (path[1:] or "index.html")
             if not file.is_file():
                 return {"statusCode": 404, "body": "Missing asset"}
