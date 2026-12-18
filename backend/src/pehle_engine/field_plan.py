@@ -17,7 +17,7 @@ def captures():
     return [base, *json.loads((DATA / "forecast_updates.demo.json").read_text())["updates"]]
 
 
-def build_field_plan(fixture, captures, as_of, conservative=False, overrides=None):
+def build_field_plan(fixture, captures, as_of, conservative=False, overrides=None, availability=None):
     now = timestamp(as_of)
     available = [c for c in captures if timestamp(c["fetched_at"]) <= now]
     if not available:
@@ -74,16 +74,36 @@ def build_field_plan(fixture, captures, as_of, conservative=False, overrides=Non
                             hours=run.hours, min_run_h=p.min_run_h, stop_rule_note=p.stop_rule_note),
                    start_passed=now > timestamp(iso(run.start)), fuel_saved_l_estimate=litres,
                    fuel_saved_inr_estimate=litres * fixture["fuel_price_inr_per_l"])
-        if row["start_passed"]:
+        row["cover_by"] = iso(span.first - profiles["cover"].lead_h)
+        options[key] = [o for o in options_for(field, profiles, score, run.hours)
+                        if now <= timestamp(row["run"]["start"] if o.pump_h else row["cover_by"])]
+        if not options[key]:
             reasons[key] = "too_late"
-        else:
-            options[key] = list(options_for(field, profiles, score, run.hours))
     runs = {r["field_id"]: r["run"] for r in rows}
+
+    deadlines = {r["field_id"]: r.get("cover_by") for r in rows}
 
     def feasible(chosen):
         # One physical pump. Adjacent half-open runs may share an endpoint.
         intervals = sorted((runs[o.field_id]["start"], runs[o.field_id]["stop"])
                            for o in chosen if o.pump_h)
+        if availability is not None:
+            if any(not any(w["from"] <= a and b <= w["to"] for w in availability["pump"])
+                   for a, b in intervals):
+                return False
+            cloth, fuel = availability["cloth_fields"], availability["diesel_l"]
+            if cloth is not None and sum(o.action == "cover" for o in chosen) > cloth:
+                return False
+            if fuel is not None and sum(o.pump_h for o in chosen) * profiles["irrigate"].rate_l_per_h > fuel:
+                return False
+            # Divisible preparation work, earliest deadline first.
+            jobs = sorted((timestamp(runs[o.field_id]["start"] if o.pump_h else deadlines[o.field_id]),
+                           o.crew_h) for o in chosen)
+            work = 0
+            for deadline, hours_needed in jobs:
+                work += hours_needed * 3600
+                if work > availability["people"] * (deadline - now).total_seconds():
+                    return False
         return all(end <= start for (_, end), (start, _) in zip(intervals, intervals[1:]))
 
     exact = explain(solve_exact(fields, options, resources, feasible), fields, options, reasons, resources)
@@ -91,7 +111,7 @@ def build_field_plan(fixture, captures, as_of, conservative=False, overrides=Non
     greedy["chosen"] = [asdict(o) for o in greedy["chosen"]]
     plan = dict(**asdict(exact), solver="exact-enumeration", resources=asdict(resources),
                 greedy=greedy, sensitivity=sensitivity(fields, options, resources, exact.total_benefit_inr, feasible))
-    inputs = [capture["models"], fetched.isoformat(), now.isoformat(), conservative, repr(fixture), asdict(resources)]
+    inputs = [capture["models"], fetched.isoformat(), now.isoformat(), conservative, repr(fixture), asdict(resources), availability]
     digest = sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest()
     return dict(status="ok", simulated=True, farm_id=fixture["farm"]["farm_id"], as_of=now.isoformat(),
                 forecast_fetched_at=fetched.isoformat(), conservative=conservative, fields=rows,

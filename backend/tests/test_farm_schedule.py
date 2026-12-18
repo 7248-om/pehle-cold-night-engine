@@ -12,3 +12,16 @@ class FarmScheduleTests(unittest.TestCase):
             for result in (plan, plan["greedy"]):
                 self.assertLessEqual(sum(o["action"] == "irrigate" for o in result["chosen"]), 1)
             self.assertEqual(plan["sensitivity"]["extra_pump_hour_gain_inr"], 0)
+
+    def test_limits_and_availability(self):
+        base = dict(people=4, cloth_fields=0, diesel_l=12,
+                    pump=[{"from": "2026-01-15T01:00:00+05:30", "to": "2026-01-15T07:00:00+05:30"}])
+        def choose(**limits):
+            return build_field_plan(load_field_fixture(), captures(), "2026-01-15T00:00:00+05:30",
+                                    overrides={"crew_hours": 8, "pump_hours": 6},
+                                    availability=base | limits)["plan"]["chosen"]
+        self.assertEqual(len(choose()), 1)
+        self.assertFalse(choose(diesel_l=0))
+        self.assertFalse(choose(pump=[]))
+        self.assertFalse(choose(people=1))
+        self.assertEqual(choose(cloth_fields=1, pump=[])[0]["action"], "cover")
