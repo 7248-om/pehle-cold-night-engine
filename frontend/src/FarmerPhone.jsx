@@ -81,7 +81,7 @@ export default function FarmerPhone({ alert, forecast, communityTotal, community
           </p>
         )}
         <p>{alert.text}</p>
-        <HindiAudio text={alert.text} url={alert.audio_url} />
+        <HindiAudio key={alert.text} text={alert.text} url={alert.audio_url} />
         {farmer && (
           <section style={{ color: "#334155", fontSize: "0.95em", margin: "0.75rem 0 1rem" }}>
             <strong>अभी का अनुमान क्या कहता है?</strong>
