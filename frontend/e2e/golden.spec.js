@@ -271,6 +271,9 @@ test("saved work survives reload and morning completion @phone", async ({ page }
   await expect(work).toContainText("Morning review");
   await work.getByRole("button", {name:"I completed this"}).first().click();
   await expect(work).toContainText("✓");
+  await work.locator("select").first().selectOption("changes");
+  await click("Save observations");
+  await expect(work).toContainText("Observations recorded");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
 });
 
@@ -283,9 +286,14 @@ test("saved schedule plays offline and syncs a completion on reconnect", async (
   await click("Save resources");
   await click("Make plan");
   await expect(page.locator(".farm-work")).toContainText("Saved schedule");
-  await page.waitForFunction(async () => navigator.serviceWorker.controller &&
-    !!(await caches.match("/")) && !!(await caches.match(document.querySelector(".farm-work audio").src)));
+  await expect(page.locator('[data-offline="ready"]')).toBeVisible({timeout:30000});
+  await expect.poll(() => page.evaluate(async () => {
+    const audio = document.querySelector(".farm-work audio");
+    const worker = navigator.serviceWorker.controller;
+    return worker?.state === "activated" && !!audio && !!await caches.match("/") && !!await caches.match(audio.src);
+  }), { timeout: 30000 }).toBe(true);
   await context.setOffline(true);
+  await expect(page.getByText("Offline schedule")).toBeVisible();
   await page.reload();
   await expect(page.getByText("Offline schedule")).toBeVisible();
   await page.locator("audio").evaluate(el => el.play());

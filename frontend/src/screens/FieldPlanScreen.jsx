@@ -113,7 +113,7 @@ function Numbers({ data }) {
   );
 }
 
-export default function FieldPlanScreen({ runId, asOf, onReset, night, onSaved, loading }) {
+export default function FieldPlanScreen({ runId, asOf, onReset, night, onSaved, loading, offlineStatus }) {
   const { lang, t } = useLang();
   const [options, setOptions] = useState({});
   const [result, setResult] = useState({});
@@ -186,7 +186,7 @@ export default function FieldPlanScreen({ runId, asOf, onReset, night, onSaved, 
   }
   const opened = night?.alert?.opened_at;
   return <div className="stack" data-story-focus="fields">
-    {opened && <FarmSchedule key={night.now + "/" + night.revision} night={night} runId={runId}
+    {opened && <FarmSchedule offlineStatus={offlineStatus} key={night.now + "/" + night.revision} night={night} runId={runId}
       onSaved={onSaved} locked={loading || night.read_only || Date.parse(asOf) !== Date.parse(night.now)} />}
     {opened ? <details className="card"><summary>{lang === "en" ? "Explore a separate what-if scenario" : "अलग स्थिति आज़माएँ"}</summary>
       {body}</details> : body}

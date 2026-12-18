@@ -14,7 +14,7 @@ function instant(night, clock) {
   return date.toISOString().slice(0, 10) + "T" + clock + ":00+05:30";
 }
 
-export default function FarmSchedule({ night, runId, onSaved, locked }) {
+export default function FarmSchedule({ night, runId, onSaved, locked, offlineStatus }) {
   const { lang, t } = useLang();
   const say = (en, hi) => lang === "en" ? en : hi;
   const [busy, setBusy] = useState(false);
@@ -103,6 +103,12 @@ export default function FarmSchedule({ night, runId, onSaved, locked }) {
       </>}
       {night.tasks && <>
         <h3>{say("Saved schedule", "सहेजी गई योजना")} · {recorded}/{night.tasks.length}</h3>
+        {offlineStatus && !night.read_only && <p role="status" data-offline={offlineStatus}>{{
+          loading: say("Preparing offline access…", "ऑफ़लाइन पहुँच तैयार हो रही है…"),
+          ready: say("Ready offline in this tab · schedule and audio", "इस टैब में योजना और आवाज़ ऑफ़लाइन तैयार हैं"),
+          text: say("Ready offline in this tab · text only", "इस टैब में केवल लिखित योजना ऑफ़लाइन उपलब्ध है"),
+          failed: say("Offline copy unavailable. Stay connected.", "ऑफ़लाइन प्रति उपलब्ध नहीं है। जुड़े रहें।"),
+        }[offlineStatus]}</p>}
         <p>{formatTime12(night.forecast_fetched_at)} IST · {night.conservative ? t("playSafe") : say("Standard", "सामान्य")}</p>
         {night.tasks.map(task => {
           const done = night.completed[task.field_id];

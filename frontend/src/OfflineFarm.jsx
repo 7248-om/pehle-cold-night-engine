@@ -17,19 +17,23 @@ export function rememberPlan(runId, night, lang) {
     const pending = old?.runId === runId && old.night.plan_id === night.plan_id ? old.pending : [];
     sessionStorage.setItem(key, JSON.stringify({runId, night, lang, pending}));
   } catch { return; }
-  if (import.meta.env.PROD && "serviceWorker" in navigator) {
-    prepare(night).catch(() => {}); // The open tab still works if offline storage is unavailable.
-  }
+  if (!import.meta.env.PROD || !("serviceWorker" in navigator)) return;
+  return prepare(night);
+
 }
 
 async function prepare(night) {
   await navigator.serviceWorker.register("/farm-worker.js");
   await navigator.serviceWorker.ready;
+  if (!navigator.serviceWorker.controller) {
+    await new Promise(resolve => navigator.serviceWorker.addEventListener("controllerchange", resolve, {once:true}));
+  }
   const cache = await caches.open("pehle-static-1");
   const assets = [...document.querySelectorAll("script[src],link[rel=stylesheet]")]
     .map(el => el.src || el.href).filter(url => url.startsWith(location.origin + "/assets/"));
   const audio = night.tasks.map(t => clips[t.text_hi]).filter(Boolean);
   await cache.addAll([...new Set([...assets, ...audio, "/"])]);
+  return audio.length === night.tasks.length ? "ready" : "text";
 }
 
 function read() {
