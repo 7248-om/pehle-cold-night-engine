@@ -1,8 +1,10 @@
 # Pehle · पहले
 
-[Watch or download the 1:43 narrated demo](https://github.com/7248-om/pehle-cold-night-engine/blob/main/content/Pehle-demo.mp4) · [Verification results](https://github.com/7248-om/pehle-cold-night-engine/blob/main/docs/evidence/hosted-replay.md)
+[Watch the 2:13 demo with Field plan](https://github.com/7248-om/pehle-cold-night-engine/blob/main/content/Pehle-field-plan.mp4) · [Original 1:43 demo](https://github.com/7248-om/pehle-cold-night-engine/blob/main/content/Pehle-demo.mp4) · [Verification results](https://github.com/7248-om/pehle-cold-night-engine/blob/main/docs/evidence/hosted-replay.md)
 
 **Who should act first on a cold night?** A farmer can review an advisory quickly. A shelter needs time to prepare beds. Sending volunteers to move scarce supplies takes more coordination. A single minimum-temperature alert gives all three the same instruction at the same time.
+
+At midnight, the [Field plan](../docs/field-plan.md) compares three plots on Sita’s farm. With six pump hours and seven crew hours, it includes mustard irrigation. A wider temperature margin makes that run too long. The inputs and rupee estimates are illustrative.
 
 Pehle replays one night in a fictional community near Khandauli, Agra. It compares a crop or air-temperature screening score with each action’s estimated cost relative to the loss it could avoid. In the Market scenario, farmer review starts at 21:00 IST, shelter preparation at midnight and volunteer pickup at 03:00. The interface shows the first trigger and whether the action window remains open.
 

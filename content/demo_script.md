@@ -32,3 +32,12 @@ Use the [Sydney demo](https://825wnn933i.execute-api.ap-southeast-2.amazonaws.co
 - In the app's race, the second volunteer reads B1 as taken and gets a 409 conflict before writing, so the AWS panel shows one `TransactWriteItems`. Don't say a transaction was cancelled on screen. The integration tests separately force two stale reads to check that DynamoDB rejects the second write.
 - The hosted recording uses a cached Amazon Polly clip. The offline demo may use device speech.
 - The simple-view icons have not been tested with farmers.
+
+## Extended cut · 01:43–02:13
+
+| Time | Screen and narration |
+|---|---|
+| 01:43 | Field plan at midnight. Sita can cover the potatoes. Three pump hours are too few for mustard. |
+| 01:51 | Add three pump hours and one crew hour. With six pump hours and seven crew hours the simulated plan includes both crops. |
+| 01:59 | Enable Conservative margin. The run extends to seven hours and the pump falls short again. |
+| 02:07 | Roadmap slide. Propose comparing the estimates with observations farmers choose to record after sunrise. |
