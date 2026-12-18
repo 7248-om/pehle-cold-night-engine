@@ -29,3 +29,31 @@ def field_temperature(hour, field, pooling):
     rad = compute_radiative_adjustment(hour)
     return dict(air_c=hour.temp_2m_c, radiative_c=rad, pooling_c=round(pool, 2),
                 field_c=round(hour.temp_2m_c - rad - pool, 2))
+
+
+def frost_windows(hours, temps, t_crit, margin=0, min_exposure_h=1):
+    margins = margin if isinstance(margin, list) else [margin] * len(hours)
+    groups = []
+    for h, temp, extra in zip(hours, temps, margins, strict=True):
+        if temp <= t_crit + extra:
+            if not groups or groups[-1][-1] + 1 != h:
+                groups.append([])
+            groups[-1].append(h)
+    windows = []
+    for group in groups:
+        if len(group) < min_exposure_h:
+            continue
+        first = group[0]
+        if windows and first == windows[-1].last + 2:
+            first = windows.pop().first
+        windows.append(FrostWindow(first, group[-1]))
+    return windows
+
+
+def run_schedule(window, profile, night):
+    low, high = night
+    if high - low < profile.min_run_h:
+        raise ValueError("Night shorter than minimum run")
+    start = max(low, window.first - profile.lead_h)
+    stop = min(high, max(start + profile.min_run_h, window.last + 1 + profile.buffer_h))
+    return RunSchedule(min(start, stop - profile.min_run_h), stop)
