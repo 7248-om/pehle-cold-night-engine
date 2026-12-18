@@ -4,7 +4,7 @@
 
 Open Sita’s message first. Save people, hours per person, a pump interval and optional cover and diesel limits. The saved planner checks cumulative preparation work at each deadline, assuming work can be divided between people. One pump can serve one field at a time. Irrigation must fit entirely inside the available window. A cover has its own deadline based on the first qualifying hour and the cover lead time.
 
-The 8 AM review records reported completion. No later weather is inferred after the final 5 AM observation. A newer capture triggers a read-only proposal until any task is recorded. The current version locks the schedule after the first completion.
+The 8 AM review records reported completion. No later weather is inferred after the final 5 AM observation. A newer capture can trigger a read-only proposal for unfinished work. Completed tasks retain their timestamps and use their original work, pump, cloth and fuel allowances. Resource editing locks after the first completion. The morning review stores one observation per plot independently of the work log.
 
 ## Reproduce the midnight comparison
 

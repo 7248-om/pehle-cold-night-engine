@@ -8,6 +8,6 @@ At midnight, a revised forecast can change the recommendation. Sita sees the ori
 
 ## Implementation and evidence
 
-The [local walkthrough](demo_script.md) exercises the farmer workflow. The Python backend uses Boto3 with S3 forecast snapshots and conditional DynamoDB writes, emulated locally by Moto. The repository includes a Sydney deployment template and prerecorded Hindi clips made with Amazon Polly. The existing hosted recording predates this workflow.
+The [1:42 narrated walkthrough](Pehle-farm.mp4) shows the [Sydney deployment](https://825wnn933i.execute-api.ap-southeast-2.amazonaws.com/?lang=en). API Gateway and AWS Lambda serve the replay. The Python backend uses Boto3 with S3 forecast snapshots and conditional DynamoDB writes, emulated locally by Moto. Amazon Polly voices the Hindi tasks. After the schedule and audio are cached, Sita can listen offline in the same tab and queue a completion. At 8 AM she can record visible changes separately for each crop.
 
 The weather, people and economic inputs are simulated. Model agreement measures how many forecasts meet a rule. The demo does not establish crop outcomes or financial returns. Agricultural thresholds, action timing, effectiveness and Hindi instructions require local review before field use.

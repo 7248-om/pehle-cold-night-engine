@@ -2,7 +2,7 @@
 
 **One cold night, one farm.** Sita receives a frost warning in Hindi, enters tonight’s resources and compares possible work across three fields.
 
-[Run locally](#quick-start) · [Farmer walkthrough](content/demo_script.md) · [Planning assumptions](docs/field-plan.md) · [Decision rule](docs/cost-loss.md)
+[Watch the 1:42 farm replay](content/Pehle-farm.mp4) · [Try the Sydney demo](https://825wnn933i.execute-api.ap-southeast-2.amazonaws.com/?lang=en) · [Run locally](#quick-start) · [Farmer walkthrough](content/demo_script.md) · [Planning assumptions](docs/field-plan.md) · [Decision rule](docs/cost-loss.md)
 
 ## Try the farmer workflow
 
@@ -11,7 +11,11 @@
 3. Use **Demo** to advance to midnight. Compare the saved potato cover task with the new irrigation proposal. Select **Recalculate plan** to replace the schedule.
 4. Advance to 8 AM and record the simulated work. Return to 5 AM to check the earlier read-only view.
 
-The [previous hosted recording](content/Pehle-field-plan.mp4) and Sydney site show an older prototype. Use the local app for this workflow.
+For offline playback in the production build, wait for **Ready offline in this tab** before disconnecting. Keep the tab open. A completion recorded offline is queued for reconnection. A stale revision requires review. The saved copy uses tab storage, so closing the tab can lose pending work.
+
+| Midnight comparison | Morning observations |
+|---|---|
+| ![Original and proposed work](docs/evidence/farm-replan.png) | ![Observations by field](docs/evidence/farm-review.png) |
 
 ## Village and planning tools
 

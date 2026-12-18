@@ -1,13 +1,17 @@
-# Pehle farmer walkthrough · local replay
+# Pehle farmer walkthrough
 
-Start the local app using the README. Sign in as Sita. Choose English for narration or Hindi for the farmer walkthrough. Start a fresh forecast-driven demo at 9:15 PM.
+[Watch the narrated farm replay](Pehle-farm.mp4). The video uses nine screen captures from the Sydney demo, synthetic English narration and a Hindi task recording from Amazon Polly. It was recorded before the offline readiness label was added.
 
-| Time | Show | Narration |
-|---|---|---|
-| 0:00–0:20 | Message | Sita has three fields and one pump. Tonight, two fields cross the demo alert threshold. What can she do before the cold arrives? |
-| 0:20–0:40 | Play the Hindi message. Open it and select See what to do. | Opening a warning records that Sita saw it. Field work is tracked separately. |
-| 0:40–1:05 | Show three people, two hours each and one pump from 1 to 7 AM. Save resources and select Make plan. | The planner considers work deadlines, pump availability and overlapping runs. Blank fuel and cover limits are unrestricted. |
-| 1:05–1:30 | Show potato cover and the estimated benefit comparison. | The default plan includes covering potatoes by 2 AM. Costs and expected effects are placeholders. |
-| 1:30–2:00 | In Demo, advance to midnight. Compare saved and proposed tasks. | The new forecast brings the preparation deadline forward. With three people and one hour remaining, four hours of preparation no longer fit. The updated simulation proposes irrigation. |
-| 2:00–2:20 | Recalculate, advance to 8 AM and confirm the simulated work. | The replay records completion separately. The forecast ends at 5 AM, so later conditions remain unknown. |
-| 2:20–2:40 | Return to 5 AM, then show AWS calls. | The earlier view hides the later completion. This local demo uses Boto3 with Moto to emulate DynamoDB and S3. |
+| Video time | Reproduce the scene |
+|---|---|
+| 0:00 | Start the English demo as Sita with a fresh forecast-driven replay. |
+| 0:10 | Open the warning for two fields. Choose **See what to do**. |
+| 0:20 | Keep three people, two hours each and a pump from 1 to 7 AM. Save resources. |
+| 0:29 | Choose **Make plan**. The potato cover deadline is 2 AM. |
+| 0:40 | In the production build, wait for offline readiness, disconnect and play the cached Hindi task. Reconnect without recording completion so the original task can still be revised. |
+| 0:52 | Use **Demo** to advance to midnight. The earlier deadline leaves three work hours for a four-hour job. Compare both schedules. |
+| 1:05 | Recalculate. The proposed irrigation run fits the pump interval. The forecast ends at 5 AM. |
+| 1:17 | Advance to 8 AM. Record the simulated task and field observations. |
+| 1:27 | Open the developer section in the footer and choose **Show AWS calls**. The trace shows the responding Lambda container’s operations. |
+
+These are synthetic inputs. The thresholds and timing require local agronomic review.
