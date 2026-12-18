@@ -1,0 +1,43 @@
+/* Live mode. Uses the shared tokens; nothing here is replay-specific. */
+.live-app { min-height: 100vh; background: var(--page); display: flex; flex-direction: column; }
+.live-header { display: flex; flex-wrap: wrap; gap: var(--s3); align-items: center; justify-content: space-between;
+  padding: var(--s3) var(--s4); background: var(--night); color: var(--on-night); }
+.live-brand { display: flex; align-items: center; gap: var(--s2); font-size: var(--fs-lg); }
+.live-badge { padding: 2px var(--s2); border-radius: 999px; background: var(--open-bg); color: var(--open); font-size: var(--fs-sm); font-weight: 700; }
+.live-who { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.live-lang { display: inline-flex; border: 1px solid var(--on-night-muted); border-radius: var(--radius-sm); overflow: hidden; }
+.live-lang button { min-height: 40px; padding: 0 var(--s3); border: 0; background: transparent; color: var(--on-night); font: inherit; cursor: pointer; }
+.live-lang button[aria-pressed="true"] { background: var(--on-night); color: var(--night); font-weight: 700; }
+.live-nav { background: var(--surface); border-bottom: 1px solid var(--line); overflow-x: auto; }
+.live-nav ul { display: flex; gap: var(--s1); margin: 0; padding: 0 var(--s3); list-style: none; }
+.live-nav button { min-height: 48px; padding: 0 var(--s3); border: 0; border-bottom: 3px solid transparent; background: none;
+  font: inherit; color: var(--ink-2); cursor: pointer; white-space: nowrap; }
+.live-nav button[aria-current="page"] { border-bottom-color: var(--brand); color: var(--ink); font-weight: 700; }
+.live-main { flex: 1; width: min(100%, 64rem); margin: 0 auto; padding: var(--s4); display: grid; gap: var(--s4); align-content: start; }
+.live-footer { padding: var(--s3) var(--s4); text-align: center; }
+.live-form { display: grid; gap: var(--s3); }
+.live-form label, .live-field label, .live-resources label { display: grid; gap: var(--s1); font-weight: 600; min-width: 0; }
+.live-form input, .live-form select { min-height: 44px; padding: 0 var(--s2); border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm); font: inherit; background: var(--surface); color: var(--ink); width: 100%; min-width: 0; box-sizing: border-box; }
+.live-form fieldset { display: grid; gap: var(--s3); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: var(--s3); min-width: 0; }
+.live-field { display: grid; gap: var(--s2); grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); align-items: end;
+  padding: var(--s3); border-radius: var(--radius-sm); background: var(--surface-soft); }
+.live-check { display: flex !important; align-items: center; gap: var(--s2); font-weight: 400 !important; }
+.live-check input { min-height: auto; width: 20px; height: 20px; }
+.live-error { margin: 0; padding: var(--s2) var(--s3); border-radius: var(--radius-sm); background: var(--danger-bg); color: var(--danger); border: 1px solid var(--danger-line); }
+.live-warn { margin: 0; padding: var(--s2) var(--s3); border-radius: var(--radius-sm); background: var(--warn-bg); color: var(--dawn-ink); }
+.live-ok { margin: 0; padding: var(--s2) var(--s3); border-radius: var(--radius-sm); background: var(--success-bg); color: var(--success); }
+.live-alert { display: grid; gap: var(--s2); padding: var(--s3); border-radius: var(--radius-sm); background: var(--attention-bg); color: var(--attention); border-left: 6px solid var(--attention); }
+.live-alert .btn { justify-self: start; }
+.live-risk { color: var(--attention); }
+.live-tasks { display: grid; gap: var(--s2); padding-left: var(--s4); }
+.live-tasks li span { display: block; color: var(--ink-muted); }
+.live-table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
+.live-table th, .live-table td { padding: var(--s2); border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.live-list { display: grid; gap: var(--s2); margin: 0; padding: 0; list-style: none; }
+.live-list > li { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; justify-content: space-between;
+  padding: var(--s3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); }
+.live-row-actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.live-open { flex-basis: 100%; display: grid; gap: var(--s3); }
+.live-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: var(--s2); margin: 0 0 var(--s3); }
+.live-consent ul { display: grid; gap: var(--s2); padding-left: var(--s4); }

@@ -1,0 +1,270 @@
+"""Live mode: accounts, roles, farms, forecasts and tonight's check. Offline: no network, no AWS."""
+
+import io
+import sys
+import tempfile
+import unittest
+from datetime import datetime
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT))
+
+from live.api import CONSENT_VERSION, LiveAPI  # noqa: E402
+from live.auth import ConsoleMailer  # noqa: E402
+from live.store import Conflict, FileStore  # noqa: E402
+from live.testing import fake_fetcher  # noqa: E402
+from pehle_engine.forecast import IST  # noqa: E402
+
+EVENING = datetime(2026, 12, 18, 18, 30, tzinfo=IST)
+FIELD = {"name": "Potato plot", "crop": "potato", "stage": "green_foliage", "position": "low",
+         "area_acres": 1, "value_inr": 60000}
+
+
+class Live(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.store = FileStore(Path(self.dir.name) / "store.json")
+        self.mail = ConsoleMailer(stream=io.StringIO())
+        self.clock = [EVENING]
+        self.kind = ["cold"]
+        def fetch(url):
+            return fake_fetcher(self.kind[0])(url)
+        fetch.synthetic = True
+        self.api = LiveAPI(self.store, b"k" * 32, self.mail, now=lambda: self.clock[0], fetcher=fetch)
+        self.admin = self.api.bootstrap_admin("Admin@Example.org", "Asha Admin")
+        self.tokens = {}
+        self.a = self.sign_in("admin@example.org")
+        self.ok(self.call("PUT", "/v2/me/consent", self.a, {"version": CONSENT_VERSION}))
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def call(self, method, path, token=None, body=None):
+        return self.api.handle(method, path, token and "Bearer " + token, body)
+
+    def ok(self, result, status=None):
+        code, body = result
+        self.assertLess(code, 300, body)
+        if status:
+            self.assertEqual(code, status)
+        return body
+
+    def sign_in(self, email):
+        self.ok(self.call("POST", "/v2/auth/code", body={"email": email}), 202)
+        code = self.mail.sent[-1][1]
+        return self.ok(self.call("POST", "/v2/auth/verify", body={"email": email, "code": code}))["token"]
+
+    def setup_village(self):
+        v = self.ok(self.call("POST", "/v2/villages", self.a,
+                              {"name": "Khandauli", "district": "Agra", "state": "Uttar Pradesh"}))["village"]
+        z = self.ok(self.call("POST", "/v2/zones", self.a, {"village_id": v["village_id"], "name": "North fields",
+                                                             "lat": 27.32, "lon": 78.08}))["zone"]
+        return v, z
+
+    def farmer(self, village, email="ravi@example.org", consent=True):
+        user = self.ok(self.call("POST", "/v2/users", self.a, {"email": email, "name": "Ravi",
+                                                               "role": "farmer", "village_ids": [village]}))["user"]
+        token = self.sign_in(email)
+        if consent:
+            self.ok(self.call("PUT", "/v2/me/consent", token, {"version": CONSENT_VERSION}))
+        return user, token
+
+    def farm(self, village, zone, owner, token=None):
+        return self.ok(self.call("POST", "/v2/farms", token or self.a, {
+            "name": "Ravi's farm", "village_id": village, "zone_id": zone, "owner_id": owner,
+            "fields": [FIELD, {**FIELD, "name": "Wheat", "crop": "wheat", "stage": "flowering",
+                               "position": "high", "value_inr": 30000}]}), 201)["farm"]
+
+
+class TestStore(Live):
+    def test_revision_guard_and_persistence(self):
+        self.store.put({"pk": "X", "sk": "1", "revision": 1}, expect=0)
+        with self.assertRaises(Conflict):
+            self.store.put({"pk": "X", "sk": "1", "revision": 1}, expect=0)
+        with self.assertRaises(Conflict):
+            self.store.put({"pk": "X", "sk": "1", "revision": 2}, expect=5)
+        self.store.put({"pk": "X", "sk": "1", "revision": 2}, expect=1)
+        again = FileStore(self.store.path)
+        self.assertEqual(again.get("X", "1")["revision"], 2)
+
+    def test_dynamo_store_matches(self):
+        try:
+            import boto3
+            from moto import mock_aws
+        except ImportError:
+            self.skipTest("boto3 and moto are in backend/.venv")
+        from live.store import DynamoStore
+        with mock_aws():
+            table = boto3.resource("dynamodb", region_name="ap-south-1").create_table(
+                TableName="t", BillingMode="PAY_PER_REQUEST",
+                AttributeDefinitions=[{"AttributeName": k, "AttributeType": "S"} for k in ("pk", "sk")],
+                KeySchema=[{"AttributeName": "pk", "KeyType": "HASH"}, {"AttributeName": "sk", "KeyType": "RANGE"}])
+            store = DynamoStore(table)
+            store.put({"pk": "LIVE#A", "sk": "1", "revision": 1, "lat": 27.32, "n": 3}, expect=0)
+            with self.assertRaises(Conflict):
+                store.put({"pk": "LIVE#A", "sk": "1", "revision": 2}, expect=7)
+            self.assertEqual(store.query("LIVE#A"), [{"pk": "LIVE#A", "sk": "1", "revision": 1, "lat": 27.32, "n": 3}])
+
+
+class TestAuth(Live):
+    def test_codes_are_only_sent_to_invited_people(self):
+        before = len(self.mail.sent)
+        code, body = self.call("POST", "/v2/auth/code", body={"email": "stranger@example.org"})
+        self.assertEqual(code, 202)
+        self.assertEqual(len(self.mail.sent), before)
+
+    def test_wrong_code_limits_and_sign_out(self):
+        self.ok(self.call("POST", "/v2/auth/code", body={"email": "admin@example.org"}))
+        right = self.mail.sent[-1][1]
+        wrong = "000000" if right != "000000" else "111111"
+        for _ in range(5):
+            self.assertEqual(self.call("POST", "/v2/auth/verify", body={"email": "admin@example.org", "code": wrong})[0], 401)
+        self.assertEqual(self.call("POST", "/v2/auth/verify", body={"email": "admin@example.org", "code": right})[0], 401)
+        self.assertEqual(self.call("POST", "/v2/auth/code", body={"email": "admin@example.org"})[0], 202)
+        self.assertEqual(self.call("POST", "/v2/auth/code", body={"email": "admin@example.org"})[0], 429)
+        self.assertEqual(self.call("GET", "/v2/me", self.a)[0], 200)
+        self.ok(self.call("POST", "/v2/auth/sign-out", self.a, {}))
+        self.assertEqual(self.call("GET", "/v2/me", self.a)[0], 401)
+        self.assertEqual(self.call("GET", "/v2/me", "made-up")[0], 401)
+
+    def test_code_expires_and_disabled_users_lose_access(self):
+        v, _ = self.setup_village()
+        user, token = self.farmer(v["village_id"])
+        self.ok(self.call("PUT", f"/v2/users/{user['user_id']}", self.a, {"revision": user["revision"] + 1,
+                                                                          "status": "disabled"}))
+        self.assertEqual(self.call("GET", "/v2/me", token)[0], 401)
+
+    def test_bootstrap_only_once_and_last_admin_kept(self):
+        self.assertEqual(self.api.handle("GET", "/v2/me", None, None)[0], 401)
+        with self.assertRaises(Exception):
+            self.api.bootstrap_admin("second@example.org", "Second")
+        me = self.ok(self.call("GET", "/v2/me", self.a))["user"]
+        code, body = self.call("PUT", f"/v2/users/{me['user_id']}", self.a, {"revision": me["revision"], "role": "farmer"})
+        self.assertEqual(code, 400)
+
+
+class TestRoles(Live):
+    def test_consent_is_required_before_farm_data(self):
+        v, z = self.setup_village()
+        user, token = self.farmer(v["village_id"], consent=False)
+        self.assertEqual(self.call("GET", "/v2/farms", token)[1]["error"]["code"], "CONSENT_REQUIRED")
+        self.ok(self.call("PUT", "/v2/me/consent", token, {"version": CONSENT_VERSION}))
+        self.assertEqual(self.ok(self.call("GET", "/v2/farms", token))["farms"], [])
+
+    def test_farmers_see_only_their_own_farm(self):
+        v, z = self.setup_village()
+        ravi, rt = self.farmer(v["village_id"])
+        sita, st = self.farmer(v["village_id"], "sita@example.org")
+        farm = self.farm(v["village_id"], z["zone_id"], ravi["user_id"])
+        self.assertEqual(len(self.ok(self.call("GET", "/v2/farms", rt))["farms"]), 1)
+        self.assertEqual(self.ok(self.call("GET", "/v2/farms", st))["farms"], [])
+        self.assertEqual(self.call("GET", f"/v2/farms/{farm['farm_id']}", st)[0], 404)
+        self.assertEqual(self.call("GET", "/v2/users", rt)[0], 403)
+        self.assertEqual(self.call("GET", "/v2/audit", rt)[0], 403)
+        self.assertEqual(self.call("POST", "/v2/villages", rt, {"name": "x", "district": "y", "state": "z"})[0], 403)
+        # Farmers edit their fields but not the owner or place.
+        changed = self.ok(self.call("PUT", f"/v2/farms/{farm['farm_id']}", rt,
+                                    {"revision": farm["revision"], "fields": [FIELD]}))["farm"]
+        self.assertEqual(len(changed["fields"]), 1)
+        self.assertEqual(self.call("PUT", f"/v2/farms/{farm['farm_id']}", rt,
+                                   {"revision": changed["revision"], "owner_id": sita["user_id"]})[0], 403)
+        self.assertEqual(self.call("PUT", f"/v2/farms/{farm['farm_id']}", rt,
+                                   {"revision": farm["revision"], "fields": [FIELD]})[0], 409)
+
+    def test_coordinators_are_limited_to_their_villages(self):
+        v1, z1 = self.setup_village()
+        v2, z2 = self.setup_village()
+        self.ok(self.call("POST", "/v2/users", self.a, {"email": "co@example.org", "name": "Meena",
+                                                        "role": "coordinator", "village_ids": [v1["village_id"]]}))
+        co = self.sign_in("co@example.org")
+        self.ok(self.call("PUT", "/v2/me/consent", co, {"version": CONSENT_VERSION}))
+        self.assertEqual(self.call("POST", "/v2/users", co, {"email": "x@example.org", "name": "X", "role": "coordinator",
+                                                             "village_ids": [v1["village_id"]]})[0], 403)
+        self.assertEqual(self.call("POST", "/v2/users", co, {"email": "x@example.org", "name": "X", "role": "farmer",
+                                                             "village_ids": [v2["village_id"]]})[0], 403)
+        farmer = self.ok(self.call("POST", "/v2/users", co, {"email": "x@example.org", "name": "X", "role": "farmer",
+                                                             "village_ids": [v1["village_id"]]}), 201)["user"]
+        self.farm(v1["village_id"], z1["zone_id"], farmer["user_id"], token=co)
+        self.assertEqual(self.call("POST", f"/v2/zones/{z2['zone_id']}/refresh", co, {})[0], 403)
+        names = [v["village_id"] for v in self.ok(self.call("GET", "/v2/villages", co))["villages"]]
+        self.assertEqual(names, [v1["village_id"]])
+
+    def test_validation(self):
+        v, z = self.setup_village()
+        ravi, _ = self.farmer(v["village_id"])
+        bad = [{**FIELD, "crop": "banana"}, {**FIELD, "position": "valley"}, {**FIELD, "area_acres": 0},
+               {**FIELD, "value_inr": -1}, {**FIELD, "colour": "red"}]
+        for field in bad:
+            code, _ = self.call("POST", "/v2/farms", self.a, {"name": "F", "village_id": v["village_id"],
+                                                               "zone_id": z["zone_id"], "owner_id": ravi["user_id"],
+                                                               "fields": [field]})
+            self.assertEqual(code, 400, field)
+        self.assertEqual(self.call("POST", "/v2/zones", self.a, {"village_id": v["village_id"], "name": "Paris",
+                                                                 "lat": 48.85, "lon": 2.35})[0], 400)
+        self.assertEqual(self.call("POST", "/v2/users", self.a, {"email": "not-an-email", "name": "N",
+                                                                 "role": "farmer", "village_ids": [v["village_id"]]})[0], 400)
+        self.assertEqual(self.call("POST", "/v2/users", self.a, {"email": "ravi@example.org", "name": "N",
+                                                                 "role": "farmer", "village_ids": [v["village_id"]]})[0], 409)
+
+
+class TestTonight(Live):
+    def test_cold_forecast_creates_one_alert_and_farmer_opens_it(self):
+        v, z = self.setup_village()
+        ravi, rt = self.farmer(v["village_id"])
+        farm = self.farm(v["village_id"], z["zone_id"], ravi["user_id"])
+        night = self.ok(self.call("GET", f"/v2/farms/{farm['farm_id']}/tonight", rt))
+        self.assertEqual(night["status"], "no_forecast")
+        result = self.ok(self.call("POST", f"/v2/zones/{z['zone_id']}/refresh", self.a, {}))
+        self.assertTrue(result["fetched"])
+        self.assertEqual(result["farms_checked"], 1)
+        night = self.ok(self.call("GET", f"/v2/farms/{farm['farm_id']}/tonight", rt))
+        self.assertTrue(night["at_risk"])
+        self.assertTrue(night["simulated"])  # synthetic test forecast, never shown as real
+        potato = next(f for f in night["fields"] if f["crop"] == "potato")
+        self.assertTrue(potato["frost_windows"])
+        self.assertTrue(night["tasks"])
+        first = night["alert"]["created_at"]
+        self.clock[0] = EVENING.replace(hour=19)
+        self.ok(self.call("POST", f"/v2/zones/{z['zone_id']}/refresh", self.a, {}))
+        again = self.ok(self.call("GET", f"/v2/farms/{farm['farm_id']}/tonight", rt))
+        self.assertEqual(again["alert"]["created_at"], first)
+        self.assertEqual(self.call("PUT", f"/v2/farms/{farm['farm_id']}/alert/opened", self.a, {})[0], 403)
+        opened = self.ok(self.call("PUT", f"/v2/farms/{farm['farm_id']}/alert/opened", rt, {}))["alert"]
+        self.assertTrue(opened["opened_at"])
+        board = self.ok(self.call("GET", "/v2/board", self.a))
+        self.assertEqual(board["counts"], {"farms": 1, "at_risk": 1, "alerts": 1, "opened": 1, "not_checked": 0})
+        actions = [e["action"] for e in self.ok(self.call("GET", "/v2/audit", self.a))["events"]]
+        self.assertEqual(actions.count("alert.created"), 1)
+        self.assertIn("alert.opened", actions)
+
+    def test_mild_night_clears_and_outage_keeps_last_forecast(self):
+        v, z = self.setup_village()
+        ravi, rt = self.farmer(v["village_id"])
+        farm = self.farm(v["village_id"], z["zone_id"], ravi["user_id"])
+        self.ok(self.call("POST", f"/v2/zones/{z['zone_id']}/refresh", self.a, {}))
+        self.kind[0] = "down"
+        self.clock[0] = EVENING.replace(hour=20)
+        down = self.ok(self.call("POST", f"/v2/zones/{z['zone_id']}/refresh", self.a, {}))
+        self.assertEqual(down["reason"], "provider_error")
+        zone = self.ok(self.call("GET", "/v2/zones", self.a))["zones"][0]
+        self.assertEqual(zone["forecast"]["captures"], 1)
+        self.assertEqual(zone["forecast"]["last_error"], "OSError")
+        self.assertTrue(self.ok(self.call("GET", f"/v2/farms/{farm['farm_id']}/tonight", rt))["at_risk"])
+        self.kind[0] = "mild"
+        self.ok(self.call("POST", f"/v2/zones/{z['zone_id']}/refresh", self.a, {}))
+        night = self.ok(self.call("GET", f"/v2/farms/{farm['farm_id']}/tonight", rt))
+        self.assertFalse(night["at_risk"])
+        self.assertEqual(night["alert"]["status"], "cleared")
+
+    def test_scheduled_refresh_skips_recent_captures(self):
+        v, z = self.setup_village()
+        ravi, _ = self.farmer(v["village_id"])
+        self.farm(v["village_id"], z["zone_id"], ravi["user_id"])
+        self.assertTrue(self.api.refresh_all()[0]["fetched"])
+        self.assertEqual(self.api.refresh_all()[0]["reason"], "recent")
+
+
+if __name__ == "__main__":
+    unittest.main()

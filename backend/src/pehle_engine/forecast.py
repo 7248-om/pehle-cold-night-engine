@@ -24,9 +24,9 @@ def night_hours(now: datetime) -> list[datetime]:
     return [start + timedelta(hours=i) for i in range(9)]
 
 
-def forecast_url(base, hours):
+def forecast_url(base, hours, lat=27.32, lon=78.08):
     return base + "?" + urlencode({
-        "latitude": 27.32, "longitude": 78.08, "hourly": ",".join(FIELDS),
+        "latitude": lat, "longitude": lon, "hourly": ",".join(FIELDS),
         "models": ",".join(MODELS), "timezone": IST.key,
         "start_hour": hours[0].isoformat(timespec="minutes")[:16],
         "end_hour": hours[-1].isoformat(timespec="minutes")[:16],

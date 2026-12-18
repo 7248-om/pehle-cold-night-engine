@@ -8,6 +8,6 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: true,
-    proxy: { "/v1": backend, "/local": backend, "/runs": backend },
+    proxy: { "/v1": backend, "/v2": backend, "/local": backend, "/runs": backend },
   },
 });

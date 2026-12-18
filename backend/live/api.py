@@ -1,0 +1,600 @@
+"""Live-mode API under /v2. Real accounts, real farms, real forecasts. No replay clock.
+
+Roles:
+- admin: everything, including users of any role, villages, zones and the audit log.
+- coordinator: farmers, farms and forecasts in their own villages.
+- farmer: their own profile and farms, and tonight's check for those farms.
+"""
+
+import re
+import secrets
+from datetime import datetime, timezone
+from urllib.parse import parse_qs, urlsplit
+
+from .auth import Auth, AuthError, normal_email
+from .night import (POSITIONS, crop_rules, default_costs, fetch_forecast, ist_now, night_key,
+                    refresh_due, tonight)
+from .store import Conflict
+
+ROLES = ("admin", "coordinator", "farmer")
+LANGS = ("hi", "en")
+CONSENT_VERSION = "2026-12-18"
+ID = re.compile(r"[a-z0-9][a-z0-9-]{1,47}")
+
+
+class LiveProblem(Exception):
+    def __init__(self, status, code, message):
+        super().__init__(message)
+        self.status = status
+        self.body = {"error": {"code": code, "message": message, "retryable": status == 503}}
+
+
+def bad(message):
+    raise LiveProblem(400, "INVALID_INPUT", message)
+
+
+def forbid(message="This action is outside your role."):
+    raise LiveProblem(403, "FORBIDDEN", message)
+
+
+def text(body, name, low=1, high=80, required=True):
+    value = body.get(name)
+    if value is None and not required:
+        return None
+    if not isinstance(value, str) or not low <= len(value.strip()) <= high:
+        bad(f"{name} must be {low}–{high} characters.")
+    return value.strip()
+
+
+def number(body, name, low, high, whole=False):
+    value = body.get(name)
+    if type(value) not in ((int,) if whole else (int, float)) or not low <= value <= high:
+        bad(f"{name} must be a {'whole ' if whole else ''}number from {low} to {high}.")
+    return value
+
+
+def only(body, allowed, required=()):
+    if not isinstance(body, dict):
+        bad("Expected a JSON object.")
+    extra = set(body) - set(allowed)
+    if extra:
+        bad("Unknown fields: " + ", ".join(sorted(extra)))
+    missing = [k for k in required if k not in body]
+    if missing:
+        bad("Missing fields: " + ", ".join(missing))
+
+
+def new_id(prefix):
+    return f"{prefix}-{secrets.token_hex(4)}"
+
+
+def utc_now():
+    return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+
+
+class LiveAPI:
+    def __init__(self, store, secret, mailer, now=ist_now, fetcher=None, codes_per_window=3):
+        self.store = store
+        self.auth = Auth(store, secret, mailer, codes_per_window=codes_per_window)
+        self.now = now
+        self.fetcher = fetcher
+
+    # ---------- records ----------
+    def user_by_email(self, email):
+        link = self.store.get("LIVE#EMAIL", email)
+        return link and self.store.get("LIVE#USERS", link["user_id"])
+
+    def rows(self, kind):
+        return self.store.query("LIVE#" + kind)
+
+    def one(self, kind, key):
+        row = self.store.get("LIVE#" + kind, key)
+        if not row:
+            raise LiveProblem(404, "NOT_FOUND", "Unknown record.")
+        return row
+
+    def save(self, kind, key, record, expect):
+        record = {**record, "pk": "LIVE#" + kind, "sk": key, "revision": (expect or 0) + 1,
+                  "updated_at": utc_now()}
+        try:
+            self.store.put(record, expect=expect)
+        except Conflict:
+            raise LiveProblem(409, "STATE_CHANGED", "Someone changed this record. Reload and try again.") from None
+        return record
+
+    def audit(self, actor, action, target, detail=None):
+        at = utc_now()
+        self.store.put({"pk": "LIVE#AUDIT", "sk": f"{at}#{secrets.token_hex(3)}", "at": at,
+                        "actor": actor["user_id"] if actor else "system",
+                        "actor_email": actor["email"] if actor else None,
+                        "action": action, "target": target, "detail": detail or {}})
+
+    @staticmethod
+    def public(row):
+        return {k: v for k, v in row.items() if k not in ("pk", "sk")}
+
+    # ---------- scope ----------
+    def villages_of(self, user):
+        if user["role"] == "admin":
+            return {v["village_id"] for v in self.rows("VILLAGES")}
+        return set(user.get("village_ids", []))
+
+    def can_see_farm(self, user, farm):
+        if user["role"] == "farmer":
+            return farm["owner_id"] == user["user_id"]
+        return farm["village_id"] in self.villages_of(user)
+
+    def farm_for(self, user, farm_id):
+        farm = self.one("FARMS", farm_id)
+        if not self.can_see_farm(user, farm):
+            raise LiveProblem(404, "NOT_FOUND", "Unknown record.")
+        return farm
+
+    def staff(self, user):
+        if user["role"] not in ("admin", "coordinator"):
+            forbid()
+
+    def admin(self, user):
+        if user["role"] != "admin":
+            forbid("Admins only.")
+
+    def consented(self, user):
+        if user.get("consent", {}).get("version") != CONSENT_VERSION:
+            raise LiveProblem(409, "CONSENT_REQUIRED", "Accept the data notice first.")
+
+    # ---------- bootstrap ----------
+    def bootstrap_admin(self, email, name):
+        """One-time command-line setup of the first admin. Refuses once any user exists."""
+        if self.rows("USERS"):
+            raise LiveProblem(409, "ALREADY_SET_UP", "Users already exist. Invite people from the admin panel.")
+        return self._create_user(None, {"email": email, "name": name, "role": "admin", "village_ids": []})
+
+    def _create_user(self, actor, body):
+        email = normal_email(body.get("email"))
+        if self.store.get("LIVE#EMAIL", email):
+            raise LiveProblem(409, "EMAIL_TAKEN", "Someone already uses this email.")
+        role = body.get("role")
+        if role not in ROLES:
+            bad("role must be admin, coordinator or farmer.")
+        villages = body.get("village_ids", [])
+        if not isinstance(villages, list) or any(not isinstance(v, str) for v in villages):
+            bad("village_ids must be a list.")
+        known = {v["village_id"] for v in self.rows("VILLAGES")}
+        if set(villages) - known:
+            bad("Unknown village.")
+        if role != "admin" and not villages:
+            bad("Choose at least one village.")
+        user_id = new_id("u")
+        record = {"user_id": user_id, "email": email, "name": text(body, "name"), "role": role,
+                  "village_ids": sorted(set(villages)), "language": body.get("language", "hi"),
+                  "status": "active", "created_at": utc_now(), "consent": {}}
+        if record["language"] not in LANGS:
+            bad("language must be hi or en.")
+        try:
+            self.store.put({"pk": "LIVE#EMAIL", "sk": email, "user_id": user_id}, expect=0)
+        except Conflict:
+            raise LiveProblem(409, "EMAIL_TAKEN", "Someone already uses this email.") from None
+        saved = self.save("USERS", user_id, record, 0)
+        self.audit(actor, "user.create", user_id, {"role": role, "village_ids": record["village_ids"]})
+        return self.public(saved)
+
+    # ---------- routing ----------
+    def handle(self, method, path, authorization, body):
+        try:
+            return self._route(method, path, authorization, body or {})
+        except AuthError as error:
+            return error.status, {"error": {"code": error.code, "message": str(error), "retryable": False}}
+        except LiveProblem as problem:
+            return problem.status, problem.body
+        except ValueError as error:
+            return 400, {"error": {"code": "INVALID_INPUT", "message": str(error), "retryable": False}}
+
+    def _route(self, method, path, authorization, body):
+        url = urlsplit(path)
+        parts = url.path.strip("/").split("/")[1:]  # drop "v2"
+        query = {k: v[-1] for k, v in parse_qs(url.query).items()}
+        if parts[:1] == ["auth"]:
+            return self._auth(method, parts[1:], authorization, body)
+        session = self.auth.session(authorization)
+        user = session and self.store.get("LIVE#USERS", session["user_id"])
+        if not user or user["status"] != "active":
+            raise LiveProblem(401, "UNAUTHENTICATED", "Sign in again.")
+        name = parts[0] if parts else ""
+        handler = getattr(self, "r_" + name.replace("-", "_"), None)
+        if handler is None:
+            raise LiveProblem(404, "NOT_FOUND", "Unknown route.")
+        return handler(method, parts[1:], user, body, query)
+
+    def _auth(self, method, rest, authorization, body):
+        if method != "POST":
+            raise LiveProblem(405, "METHOD_NOT_ALLOWED", "Use POST.")
+        if rest == ["code"]:
+            only(body, ("email",), ("email",))
+            self.auth.request_code(body["email"], self.user_by_email)
+            return 202, {"sent": True, "message": "If this email is invited, a code is on its way."}
+        if rest == ["verify"]:
+            only(body, ("email", "code"), ("email", "code"))
+            token, user = self.auth.verify(body["email"], body["code"], self.user_by_email)
+            self.audit(user, "auth.sign_in", user["user_id"])
+            return 200, {"token": token, "user": self.public(user)}
+        if rest == ["sign-out"]:
+            self.auth.sign_out(authorization)
+            return 200, {"signed_out": True}
+        raise LiveProblem(404, "NOT_FOUND", "Unknown route.")
+
+    # ---------- /v2/me ----------
+    def r_me(self, method, rest, user, body, query):
+        if rest == [] and method == "GET":
+            return 200, {"user": self.public(user), "consent_version": CONSENT_VERSION}
+        if rest == [] and method == "PUT":
+            only(body, ("revision", "name", "language"), ("revision",))
+            changes = {}
+            if "name" in body:
+                changes["name"] = text(body, "name")
+            if "language" in body:
+                if body["language"] not in LANGS:
+                    bad("language must be hi or en.")
+                changes["language"] = body["language"]
+            saved = self.save("USERS", user["user_id"], {**user, **changes}, body["revision"])
+            return 200, {"user": self.public(saved)}
+        if rest == ["consent"] and method == "PUT":
+            only(body, ("version",), ("version",))
+            if body["version"] != CONSENT_VERSION:
+                bad("Accept the current notice.")
+            consent = {"version": CONSENT_VERSION, "at": utc_now()}
+            saved = self.save("USERS", user["user_id"], {**user, "consent": consent}, user["revision"])
+            self.audit(user, "user.consent", user["user_id"], consent)
+            return 200, {"user": self.public(saved)}
+        raise LiveProblem(405, "METHOD_NOT_ALLOWED", "Unsupported method.")
+
+    # ---------- /v2/users ----------
+    def r_users(self, method, rest, user, body, query):
+        self.staff(user)
+        self.consented(user)
+        mine = self.villages_of(user)
+        if rest == [] and method == "GET":
+            rows = [self.public(u) for u in self.rows("USERS")
+                    if user["role"] == "admin" or (u["role"] == "farmer" and set(u["village_ids"]) & mine)
+                    or u["user_id"] == user["user_id"]]
+            return 200, {"users": rows}
+        if rest == [] and method == "POST":
+            only(body, ("email", "name", "role", "village_ids", "language"), ("email", "name", "role"))
+            if user["role"] == "coordinator" and (body["role"] != "farmer"
+                                                 or not set(body.get("village_ids", [])) <= mine):
+                forbid("Coordinators can invite farmers to their own villages.")
+            return 201, {"user": self._create_user(user, body)}
+        if len(rest) == 1 and method == "PUT":
+            target = self.one("USERS", rest[0])
+            only(body, ("revision", "name", "role", "village_ids", "status", "language"), ("revision",))
+            if user["role"] == "coordinator" and (target["role"] != "farmer"
+                                                 or not set(target["village_ids"]) & mine
+                                                 or "role" in body
+                                                 or not set(body.get("village_ids", target["village_ids"])) <= mine):
+                forbid("Coordinators can edit farmers in their own villages.")
+            changes = {}
+            if "name" in body:
+                changes["name"] = text(body, "name")
+            if "role" in body:
+                if body["role"] not in ROLES:
+                    bad("Unknown role.")
+                changes["role"] = body["role"]
+            if "village_ids" in body:
+                known = {v["village_id"] for v in self.rows("VILLAGES")}
+                if not isinstance(body["village_ids"], list) or set(body["village_ids"]) - known:
+                    bad("Unknown village.")
+                changes["village_ids"] = sorted(set(body["village_ids"]))
+            if "status" in body:
+                if body["status"] not in ("active", "disabled"):
+                    bad("status must be active or disabled.")
+                if target["user_id"] == user["user_id"]:
+                    bad("You cannot disable yourself.")
+                changes["status"] = body["status"]
+            if "language" in body:
+                if body["language"] not in LANGS:
+                    bad("language must be hi or en.")
+                changes["language"] = body["language"]
+            merged = {**target, **changes}
+            if merged["role"] != "admin" and not merged["village_ids"]:
+                bad("Choose at least one village.")
+            if target["role"] == "admin" and (merged["role"] != "admin" or merged["status"] != "active"):
+                admins = [u for u in self.rows("USERS") if u["role"] == "admin" and u["status"] == "active"]
+                if len(admins) <= 1:
+                    bad("Keep at least one active admin.")
+            saved = self.save("USERS", target["user_id"], merged, body["revision"])
+            self.audit(user, "user.update", target["user_id"], changes)
+            return 200, {"user": self.public(saved)}
+        raise LiveProblem(405, "METHOD_NOT_ALLOWED", "Unsupported method.")
+
+    # ---------- /v2/villages ----------
+    def r_villages(self, method, rest, user, body, query):
+        self.consented(user)
+        mine = self.villages_of(user)
+        if rest == [] and method == "GET":
+            if user["role"] == "farmer":
+                farms = [f for f in self.rows("FARMS") if f["owner_id"] == user["user_id"]]
+                mine = {f["village_id"] for f in farms} | set(user["village_ids"])
+            return 200, {"villages": [self.public(v) for v in self.rows("VILLAGES") if v["village_id"] in mine]}
+        self.admin(user)
+        if rest == [] and method == "POST":
+            only(body, ("name", "district", "state"), ("name", "district", "state"))
+            village_id = new_id("v")
+            saved = self.save("VILLAGES", village_id, {
+                "village_id": village_id, "name": text(body, "name"),
+                "district": text(body, "district"), "state": text(body, "state")}, 0)
+            self.audit(user, "village.create", village_id)
+            return 201, {"village": self.public(saved)}
+        if len(rest) == 1 and method == "PUT":
+            row = self.one("VILLAGES", rest[0])
+            only(body, ("revision", "name", "district", "state"), ("revision",))
+            changes = {k: text(body, k) for k in ("name", "district", "state") if k in body}
+            saved = self.save("VILLAGES", row["village_id"], {**row, **changes}, body["revision"])
+            self.audit(user, "village.update", row["village_id"], changes)
+            return 200, {"village": self.public(saved)}
+        raise LiveProblem(405, "METHOD_NOT_ALLOWED", "Unsupported method.")
+
+    # ---------- /v2/zones ----------
+    def _zone_body(self, body, partial=False):
+        out = {}
+        if "name" in body or not partial:
+            out["name"] = text(body, "name")
+        # India's bounding box, with a little margin. A typo should not fetch the wrong country.
+        if "lat" in body or not partial:
+            out["lat"] = round(number(body, "lat", 6.0, 37.5), 4)
+        if "lon" in body or not partial:
+            out["lon"] = round(number(body, "lon", 68.0, 97.5), 4)
+        return out
+
+    def r_zones(self, method, rest, user, body, query):
+        self.consented(user)
+        mine = self.villages_of(user)
+        if rest == [] and method == "GET":
+            if user["role"] == "farmer":
+                zones = {f["zone_id"] for f in self.rows("FARMS") if f["owner_id"] == user["user_id"]}
+                rows = [z for z in self.rows("ZONES") if z["zone_id"] in zones]
+            else:
+                rows = [z for z in self.rows("ZONES") if z["village_id"] in mine]
+            return 200, {"zones": [self.zone_view(z) for z in rows]}
+        if len(rest) == 2 and rest[1] == "refresh" and method == "POST":
+            self.staff(user)
+            zone = self.one("ZONES", rest[0])
+            if zone["village_id"] not in mine:
+                forbid()
+            return 200, self.refresh(zone, actor=user, force=True)
+        self.admin(user)
+        if rest == [] and method == "POST":
+            only(body, ("village_id", "name", "lat", "lon"), ("village_id", "name", "lat", "lon"))
+            self.one("VILLAGES", body["village_id"])
+            zone_id = new_id("z")
+            saved = self.save("ZONES", zone_id, {"zone_id": zone_id, "village_id": body["village_id"],
+                                                 **self._zone_body(body)}, 0)
+            self.audit(user, "zone.create", zone_id)
+            return 201, {"zone": self.zone_view(saved)}
+        if len(rest) == 1 and method == "PUT":
+            row = self.one("ZONES", rest[0])
+            only(body, ("revision", "name", "lat", "lon"), ("revision",))
+            changes = self._zone_body(body, partial=True)
+            saved = self.save("ZONES", row["zone_id"], {**row, **changes}, body["revision"])
+            self.audit(user, "zone.update", row["zone_id"], changes)
+            return 200, {"zone": self.zone_view(saved)}
+        raise LiveProblem(405, "METHOD_NOT_ALLOWED", "Unsupported method.")
+
+    def captures(self, zone_id, night):
+        return [c["snapshot"] for c in self.store.query("LIVE#CAPTURE#" + zone_id, night + "#")]
+
+    def zone_view(self, zone):
+        now = self.now()
+        caps = self.captures(zone["zone_id"], night_key(now))
+        status = self.store.get("LIVE#FETCH", zone["zone_id"]) or {}
+        return {**self.public(zone), "forecast": {
+            "night": night_key(now), "captures": len(caps),
+            "latest_fetched_at": max((c["fetched_at"] for c in caps), default=None),
+            "last_error": status.get("error"), "last_error_at": status.get("error_at")}}
+
+    def refresh(self, zone, actor=None, force=False):
+        """Fetch one zone's forecast, store it, then re-check every farm in the zone."""
+        now = self.now()
+        night = night_key(now)
+        if not force and not refresh_due(self.captures(zone["zone_id"], night), now):
+            return {"zone_id": zone["zone_id"], "fetched": False, "reason": "recent"}
+        try:
+            snapshot = fetch_forecast(zone, now, self.fetcher)
+        except Exception as error:  # provider down, timeout or bad shape: keep the last good capture
+            self.store.put({"pk": "LIVE#FETCH", "sk": zone["zone_id"], "error": type(error).__name__,
+                            "error_at": utc_now()})
+            self.audit(actor, "forecast.failed", zone["zone_id"], {"error": type(error).__name__})
+            return {"zone_id": zone["zone_id"], "fetched": False, "reason": "provider_error",
+                    "message": "The forecast provider did not answer. The last good forecast is kept."}
+        self.store.put({"pk": "LIVE#CAPTURE#" + zone["zone_id"], "sk": f"{night}#{snapshot['fetched_at']}",
+                        "snapshot": snapshot})
+        self.store.put({"pk": "LIVE#FETCH", "sk": zone["zone_id"], "ok_at": snapshot["fetched_at"]})
+        self.audit(actor, "forecast.fetched", zone["zone_id"], {"fetched_at": snapshot["fetched_at"]})
+        checked = [self.check(f)["farm_id"] for f in self.rows("FARMS")
+                   if f["zone_id"] == zone["zone_id"] and f["status"] == "active"]
+        return {"zone_id": zone["zone_id"], "fetched": True, "fetched_at": snapshot["fetched_at"],
+                "farms_checked": len(checked)}
+
+    def refresh_all(self):
+        return [self.refresh(z) for z in self.rows("ZONES")
+                if any(f["zone_id"] == z["zone_id"] and f["status"] == "active" for f in self.rows("FARMS"))]
+
+    # ---------- /v2/crops ----------
+    def r_crops(self, method, rest, user, body, query):
+        if method != "GET" or rest:
+            raise LiveProblem(405, "METHOD_NOT_ALLOWED", "Use GET.")
+        return 200, {"crops": [{"crop": c, "stage": s, "threshold_c": r["damage_threshold_c"],
+                                "source": r.get("source"), "label": r.get("label")}
+                               for (c, s), r in sorted(crop_rules().items())],
+                     "positions": list(POSITIONS)}
+
+    # ---------- /v2/farms ----------
+    def _fields(self, rows):
+        if not isinstance(rows, list) or not 1 <= len(rows) <= 10:
+            bad("Add one to ten fields.")
+        rules = crop_rules()
+        out, seen = [], set()
+        for i, row in enumerate(rows):
+            if not isinstance(row, dict):
+                bad("Each field must be an object.")
+            only(row, ("field_id", "name", "crop", "stage", "position", "area_acres", "value_inr",
+                       "action_costs"), ("name", "crop", "stage", "position", "area_acres", "value_inr"))
+            field_id = row.get("field_id") or chr(ord("A") + i)
+            if not re.fullmatch(r"[A-Za-z0-9]{1,8}", field_id) or field_id in seen:
+                bad("Field ids must be short and unique.")
+            seen.add(field_id)
+            if (row["crop"], row["stage"]) not in rules:
+                bad(f"Unknown crop and stage: {row['crop']} {row['stage']}.")
+            if row["position"] not in POSITIONS:
+                bad("position must be low, middle or high.")
+            area = round(number(row, "area_acres", 0.05, 100), 2)
+            costs = row.get("action_costs") or default_costs(area)
+            if set(costs) != {"irrigate", "cover"}:
+                bad("action_costs needs irrigate and cover.")
+            for action in costs.values():
+                if not isinstance(action, dict) or set(action) != {"cost_inr", "crew_h"}:
+                    bad("Each action needs cost_inr and crew_h.")
+                number(action, "cost_inr", 0, 1_000_000, whole=True)
+                number(action, "crew_h", 1, 24, whole=True)
+            out.append({"field_id": field_id, "name": text(row, "name", high=40), "crop": row["crop"],
+                        "stage": row["stage"], "position": row["position"], "area_acres": area,
+                        "value_inr": number(row, "value_inr", 0, 10_000_000, whole=True),
+                        "action_costs": costs})
+        return out
+
+    def _resources(self, body):
+        value = body.get("resources", {"crew_hours": 6, "pump_hours": 3})
+        if not isinstance(value, dict) or set(value) != {"crew_hours", "pump_hours"}:
+            bad("resources needs crew_hours and pump_hours.")
+        return {k: number(value, k, 0, 24, whole=True) for k in ("crew_hours", "pump_hours")}
+
+    def r_farms(self, method, rest, user, body, query):
+        self.consented(user)
+        if rest == [] and method == "GET":
+            rows = [f for f in self.rows("FARMS") if self.can_see_farm(user, f)
+                    and (f["status"] == "active" or user["role"] != "farmer")]
+            return 200, {"farms": [self.public(f) for f in rows]}
+        if rest == [] and method == "POST":
+            self.staff(user)
+            only(body, ("name", "village_id", "zone_id", "owner_id", "fields", "resources"),
+                 ("name", "village_id", "zone_id", "owner_id", "fields"))
+            if body["village_id"] not in self.villages_of(user):
+                forbid("Choose one of your villages.")
+            zone = self.one("ZONES", body["zone_id"])
+            if zone["village_id"] != body["village_id"]:
+                bad("The zone is in another village.")
+            owner = self.one("USERS", body["owner_id"])
+            if owner["role"] != "farmer" or body["village_id"] not in owner["village_ids"]:
+                bad("The owner must be a farmer in this village.")
+            farm_id = new_id("farm")
+            saved = self.save("FARMS", farm_id, {
+                "farm_id": farm_id, "name": text(body, "name"), "village_id": body["village_id"],
+                "zone_id": body["zone_id"], "owner_id": owner["user_id"], "status": "active",
+                "fields": self._fields(body["fields"]), "resources": self._resources(body)}, 0)
+            self.audit(user, "farm.create", farm_id)
+            return 201, {"farm": self.public(saved)}
+        if not rest:
+            raise LiveProblem(405, "METHOD_NOT_ALLOWED", "Unsupported method.")
+        farm = self.farm_for(user, rest[0])
+        if len(rest) == 1 and method == "GET":
+            return 200, {"farm": self.public(farm)}
+        if len(rest) == 1 and method == "PUT":
+            staff_fields = ("name", "zone_id", "owner_id", "status")
+            only(body, ("revision", "fields", "resources") + staff_fields, ("revision",))
+            if user["role"] == "farmer" and set(body) & set(staff_fields):
+                forbid("Ask your coordinator to change the farm's name, place, owner or status.")
+            changes = {}
+            if "name" in body:
+                changes["name"] = text(body, "name")
+            if "zone_id" in body:
+                if self.one("ZONES", body["zone_id"])["village_id"] != farm["village_id"]:
+                    bad("The zone is in another village.")
+                changes["zone_id"] = body["zone_id"]
+            if "owner_id" in body:
+                owner = self.one("USERS", body["owner_id"])
+                if owner["role"] != "farmer" or farm["village_id"] not in owner["village_ids"]:
+                    bad("The owner must be a farmer in this village.")
+                changes["owner_id"] = owner["user_id"]
+            if "status" in body:
+                if body["status"] not in ("active", "archived"):
+                    bad("status must be active or archived.")
+                changes["status"] = body["status"]
+            if "fields" in body:
+                changes["fields"] = self._fields(body["fields"])
+            if "resources" in body:
+                changes["resources"] = self._resources(body)
+            saved = self.save("FARMS", farm["farm_id"], {**farm, **changes}, body["revision"])
+            self.audit(user, "farm.update", farm["farm_id"], {"changed": sorted(changes)})
+            return 200, {"farm": self.public(saved)}
+        if len(rest) == 2 and rest[1] == "tonight" and method == "GET":
+            return 200, self.check(farm)
+        if rest[1:] == ["alert", "opened"] and method == "PUT":
+            if user["user_id"] != farm["owner_id"]:
+                forbid("Only the farmer can mark their alert as read.")
+            night = night_key(self.now())
+            row = self.store.get("LIVE#NIGHT#" + night, farm["farm_id"])
+            if not row or not row.get("alert"):
+                raise LiveProblem(409, "NO_ALERT", "There is no alert tonight.")
+            if not row["alert"].get("opened_at"):
+                row["alert"]["opened_at"] = utc_now()
+                self.store.put(row)
+                self.audit(user, "alert.opened", farm["farm_id"], {"night": night})
+            return 200, {"alert": row["alert"]}
+        raise LiveProblem(405, "METHOD_NOT_ALLOWED", "Unsupported method.")
+
+    def check(self, farm):
+        """Run tonight's check and keep one alert per farm and night (created once, then updated)."""
+        now = self.now()
+        night = night_key(now)
+        result = tonight(farm, self.captures(farm["zone_id"], night), now)
+        row = self.store.get("LIVE#NIGHT#" + night, farm["farm_id"]) or {
+            "pk": "LIVE#NIGHT#" + night, "sk": farm["farm_id"], "farm_id": farm["farm_id"],
+            "village_id": farm["village_id"], "night": night, "alert": None}
+        alert = row.get("alert")
+        if result.get("at_risk"):
+            first = min(w["from"] for f in result["fields"] for w in f["frost_windows"])
+            risky = [f["name"] for f in result["fields"] if f["at_risk"]]
+            if not alert:
+                alert = {"created_at": utc_now(), "opened_at": None, "channel": "in_app"}
+                self.audit(None, "alert.created", farm["farm_id"], {"night": night})
+            alert.update(status="active", first_frost=first, fields=risky,
+                         updated_at=utc_now(), forecast_fetched_at=result["forecast_fetched_at"])
+        elif alert and alert.get("status") == "active" and result["status"] == "ok":
+            alert.update(status="cleared", updated_at=utc_now())
+        row.update(alert=alert, result=result, checked_at=utc_now(), village_id=farm["village_id"])
+        self.store.put(row)
+        return {**result, "alert": alert}
+
+    # ---------- /v2/board ----------
+    def r_board(self, method, rest, user, body, query):
+        self.staff(user)
+        self.consented(user)
+        if method != "GET" or rest:
+            raise LiveProblem(405, "METHOD_NOT_ALLOWED", "Use GET.")
+        mine = self.villages_of(user)
+        night = night_key(self.now())
+        nights = {r["farm_id"]: r for r in self.store.query("LIVE#NIGHT#" + night)}
+        users = {u["user_id"]: u for u in self.rows("USERS")}
+        farms = []
+        for farm in self.rows("FARMS"):
+            if farm["village_id"] not in mine or farm["status"] != "active":
+                continue
+            row = nights.get(farm["farm_id"], {})
+            result, alert = row.get("result") or {}, row.get("alert")
+            farms.append({"farm_id": farm["farm_id"], "name": farm["name"], "village_id": farm["village_id"],
+                          "zone_id": farm["zone_id"], "owner": users.get(farm["owner_id"], {}).get("name"),
+                          "checked_at": row.get("checked_at"), "status": result.get("status", "not_checked"),
+                          "at_risk": bool(result.get("at_risk")), "stale": bool(result.get("stale")),
+                          "forecast_fetched_at": result.get("forecast_fetched_at"),
+                          "alert": alert})
+        counts = {"farms": len(farms), "at_risk": sum(f["at_risk"] for f in farms),
+                  "alerts": sum(bool(f["alert"]) and f["alert"]["status"] == "active" for f in farms),
+                  "opened": sum(bool(f["alert"] and f["alert"].get("opened_at")) for f in farms),
+                  "not_checked": sum(f["status"] == "not_checked" for f in farms)}
+        return 200, {"night": night, "as_of": self.now().isoformat(), "counts": counts, "farms": farms}
+
+    # ---------- /v2/audit ----------
+    def r_audit(self, method, rest, user, body, query):
+        self.admin(user)
+        if method != "GET" or rest:
+            raise LiveProblem(405, "METHOD_NOT_ALLOWED", "Use GET.")
+        rows = self.store.query("LIVE#AUDIT")[-200:]
+        return 200, {"events": [self.public(r) for r in reversed(rows)]}

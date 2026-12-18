@@ -1,0 +1,70 @@
+// Live-mode client for /v2. The bearer token lives in sessionStorage, so closing the tab signs out.
+const BASE_URL = (import.meta.env?.VITE_API_BASE_URL || "").replace(/\/$/, "");
+const KEY = "pehle.live.token";
+
+export class LiveError extends Error {
+  constructor(status, body) {
+    super(body?.error?.message || `Request failed (${status})`);
+    this.status = status;
+    this.code = body?.error?.code || "ERROR";
+  }
+}
+
+export const token = {
+  get() { try { return sessionStorage.getItem(KEY); } catch { return null; } },
+  set(value) { try { sessionStorage.setItem(KEY, value); } catch { /* private mode: this tab only */ } },
+  clear() { try { sessionStorage.removeItem(KEY); } catch { /* ignore */ } },
+};
+
+export async function live(path, { method = "GET", body } = {}) {
+  const headers = { Accept: "application/json" };
+  const bearer = token.get();
+  if (bearer) headers.Authorization = `Bearer ${bearer}`;
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  let response;
+  try {
+    response = await fetch(`${BASE_URL}/v2${path}`, {
+      method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  } catch {
+    throw new LiveError(0, { error: { code: "OFFLINE", message: "Cannot reach the server. Check the connection and try again." } });
+  }
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new LiveError(response.status, data);
+  return data;
+}
+
+export const ACTIONS = { cover: ["Cover the crop", "फसल ढकें"], irrigate: ["Run the pump", "पंप चलाएँ"] };
+export const POSITIONS = { low: ["Low ground", "नीची ज़मीन"], middle: ["Middle", "बीच"], high: ["High ground", "ऊँची ज़मीन"] };
+
+export function time12(iso) {
+  if (!iso) return "—";
+  return new Date(iso).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
+}
+
+export function when(iso) {
+  if (!iso) return "—";
+  return new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric",
+    minute: "2-digit", timeZone: "Asia/Kolkata" });
+}
+
+export const rupees = n => `₹${Number(n || 0).toLocaleString("en-IN")}`;
+
+// A blank field row for the farm editor. Costs are left to the server's per-acre placeholder defaults.
+export function blankField(index) {
+  return { name: `Field ${String.fromCharCode(65 + index)}`, crop: "potato", stage: "green_foliage",
+    position: "middle", area_acres: 1, value_inr: 50000 };
+}
+
+// Only the editable keys go back to the server.
+export function fieldPayload(rows) {
+  return rows.map(({ field_id, name, crop, stage, position, area_acres, value_inr }) => ({
+    ...(field_id ? { field_id } : {}), name, crop, stage, position,
+    area_acres: Number(area_acres), value_inr: Math.round(Number(value_inr)) }));
+}
+
+export function navFor(role) {
+  if (role === "farmer") return [["tonight", "Tonight", "आज रात"], ["farm", "My farm", "मेरा खेत"]];
+  const staff = [["board", "Tonight board", "आज रात"], ["farms", "Farms", "खेत"], ["people", "People", "लोग"],
+    ["places", "Villages & zones", "गाँव और क्षेत्र"]];
+  return role === "admin" ? [...staff, ["audit", "Audit log", "रिकॉर्ड"]] : staff;
+}

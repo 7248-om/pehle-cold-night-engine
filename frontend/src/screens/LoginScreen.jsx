@@ -23,6 +23,7 @@ export default function LoginScreen({ onSignIn }) {
         </div>
         <Button variant="primary" className="btn-lg" onClick={onSignIn}>{t("loginButton")}</Button>
         <p className="tag">{t("loginDemoNote")}</p>
+        <a className="login-live" href="/?app=live">{t("loginLive")}</a>
       </main>
     </div>
   );

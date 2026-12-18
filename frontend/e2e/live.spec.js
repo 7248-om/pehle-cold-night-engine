@@ -1,0 +1,196 @@
+// Live mode in the browser: real sign-in codes, admin setup, a forecast check and the farmer's alert.
+// The test server uses a throwaway store and a synthetic cold forecast (see playwright.config.js).
+import { test, expect } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+import fs from "node:fs";
+import path from "node:path";
+import { LIVE_DIR } from "../playwright.config.js";
+
+const OUTBOX = path.join(LIVE_DIR, "outbox.log");
+const ADMIN = "e2e-admin@example.org";
+const unique = name => `${name}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}@example.org`;
+
+function lastCode(email) {
+  if (!fs.existsSync(OUTBOX)) return null;
+  const line = fs.readFileSync(OUTBOX, "utf8").trim().split("\n").reverse().find(l => l.startsWith(email + " "));
+  return line ? line.split(" ")[1] : null;
+}
+
+async function codeFor(request, email) {
+  const before = lastCode(email);
+  await request.post("/v2/auth/code", { data: { email } });
+  let code = null;
+  await expect.poll(() => { code = lastCode(email); return code && code !== before ? code : null; },
+    { timeout: 5000 }).not.toBeNull();
+  return code;
+}
+
+async function apiToken(request, email) {
+  const code = await codeFor(request, email);
+  const r = await request.post("/v2/auth/verify", { data: { email, code } });
+  const token = (await r.json()).token;
+  await request.put("/v2/me/consent", { headers: { Authorization: `Bearer ${token}` },
+    data: { version: (await (await request.get("/v2/me", { headers: { Authorization: `Bearer ${token}` } })).json()).consent_version } });
+  return token;
+}
+
+async function call(request, token, method, url, data) {
+  const r = await request.fetch(url, { method, data, headers: { Authorization: `Bearer ${token}` } });
+  expect(r.ok(), await r.text()).toBeTruthy();
+  return r.json();
+}
+
+async function signIn(page, request, email) {
+  await page.goto("/?app=live");
+  await page.getByLabel("Email").fill(email);
+  const before = lastCode(email);
+  await page.getByRole("button", { name: "Send sign-in code" }).click();
+  await expect(page.getByRole("status")).toContainText("6-digit code");
+  await expect.poll(() => { const c = lastCode(email); return c && c !== before ? c : null; }).not.toBeNull();
+  await page.getByLabel("Code").fill(lastCode(email));
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+}
+
+// The data notice shows once per person, in their language.
+async function acceptNotice(page) {
+  const accept = page.getByRole("button", { name: /I understand, continue|मैं समझ गया/ });
+  const signedIn = page.getByRole("navigation");
+  await expect(accept.or(signedIn)).toBeVisible();
+  if (await accept.isVisible()) await accept.click();
+  await expect(signedIn).toBeVisible();
+}
+
+async function seriousViolations(page) {
+  const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
+  return results.violations.filter(v => ["serious", "critical"].includes(v.impact))
+    .map(v => `${v.id}: ${v.nodes.length} × ${v.nodes[0]?.target.join(" ")}`);
+}
+
+// A village, zone, farmer and farm created through the API, for the screen-only tests.
+async function seed(request) {
+  const admin = await apiToken(request, ADMIN);
+  const village = (await call(request, admin, "POST", "/v2/villages", { name: "Test village", district: "Agra", state: "Uttar Pradesh" })).village;
+  const zone = (await call(request, admin, "POST", "/v2/zones", { village_id: village.village_id, name: "Test zone", lat: 27.32, lon: 78.08 })).zone;
+  const email = unique("farmer");
+  const farmer = (await call(request, admin, "POST", "/v2/users", { email, name: "Test Farmer", role: "farmer",
+    village_ids: [village.village_id], language: "en" })).user;
+  const farm = (await call(request, admin, "POST", "/v2/farms", { name: "Test farm", village_id: village.village_id,
+    zone_id: zone.zone_id, owner_id: farmer.user_id, fields: [
+      { name: "Low potato", crop: "potato", stage: "green_foliage", position: "low", area_acres: 1, value_inr: 60000 },
+      { name: "High wheat", crop: "wheat", stage: "flowering", position: "high", area_acres: 0.5, value_inr: 30000 }] })).farm;
+  await call(request, admin, "POST", `/v2/zones/${zone.zone_id}/refresh`, {});
+  return { admin, email, farm };
+}
+
+test.beforeAll(async ({ request }) => {
+  const status = await request.post("/v2/auth/code", { data: { email: ADMIN } });
+  test.skip(status.status() !== 202 || !fs.existsSync(OUTBOX),
+    "The running server is not the live test server. Stop it and run the tests again.");
+});
+
+test("live: admin sets up a farm, a cold forecast alerts the farmer, the board shows it was read", async ({ page, request }) => {
+  const farmerEmail = unique("ravi");
+  await signIn(page, request, ADMIN);
+  await acceptNotice(page);
+  // In Hindi first; switch to English for the rest of the test.
+  await page.getByRole("button", { name: "English" }).click();
+  await expect(page.getByRole("button", { name: "Villages & zones" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Villages & zones" }).click();
+  const village = `Village ${Date.now().toString(36)}`;
+  const newVillage = page.locator("#new-village");
+  await newVillage.getByLabel("Village").fill(village);
+  await newVillage.getByLabel("District").fill("Agra");
+  await newVillage.getByLabel("State").fill("Uttar Pradesh");
+  await newVillage.getByRole("button", { name: "Add village" }).click();
+  await expect(page.locator("#places")).toContainText(village);
+  const newZone = page.locator("#new-zone");
+  await newZone.getByLabel("Village").selectOption({ label: village });
+  await newZone.getByLabel("Zone name").fill("North fields");
+  await newZone.getByLabel("Latitude").fill("27.32");
+  await newZone.getByLabel("Longitude").fill("78.08");
+  await newZone.getByRole("button", { name: "Add zone" }).click();
+  await expect(page.locator("#places")).toContainText("North fields (27.32, 78.08)");
+
+  await page.getByRole("button", { name: "People" }).click();
+  const invite = page.locator("#invite");
+  await invite.getByLabel("Name").fill("Ravi E2E");
+  await invite.getByLabel("Email").fill(farmerEmail);
+  await invite.getByLabel("Language").selectOption("en");
+  await invite.getByLabel(village).check();
+  await invite.getByRole("button", { name: "Invite" }).click();
+  await expect(page.locator("#people")).toContainText(farmerEmail);
+
+  await page.getByRole("button", { name: "Farms" }).click();
+  const form = page.locator("#new-farm");
+  await form.getByLabel("Farm name").fill("Ravi's farm");
+  await form.getByLabel("Village").selectOption({ label: village });
+  await form.getByLabel("Farmer").selectOption({ label: `Ravi E2E · ${farmerEmail}` });
+  await form.getByLabel("Position").selectOption("low");
+  await form.getByRole("button", { name: "Create farm" }).click();
+  await expect(page.locator("#farms")).toContainText("Ravi's farm");
+
+  await page.getByRole("button", { name: "Tonight board" }).click();
+  await page.locator("#zones li", { hasText: "North fields" }).last()
+    .getByRole("button", { name: /Fetch forecast/ }).click();
+  await expect(page.locator("#zones")).toContainText("forecast fetched");
+  const row = page.locator("#board tr", { hasText: "Ravi's farm" }).last();
+  await expect(row).toContainText("Frost risk");
+  await expect(row).toContainText("not read");
+  expect(await seriousViolations(page)).toEqual([]);
+  await page.getByRole("button", { name: "Sign out" }).click();
+
+  await signIn(page, request, farmerEmail);
+  await acceptNotice(page);
+  const alert = page.getByTestId("live-alert");
+  await expect(alert).toContainText("Frost risk tonight");
+  await expect(page.getByText("Test forecast (Synthetic test forecast). Not real weather.")).toBeVisible();
+  await expect(page.locator(".live-tasks")).toContainText("Field A");
+  expect(await seriousViolations(page)).toEqual([]);
+  await alert.getByRole("button", { name: "I have read this" }).click();
+  await expect(alert).toContainText("Read at");
+  await page.getByRole("button", { name: "Sign out" }).click();
+
+  await signIn(page, request, ADMIN);
+  await page.getByRole("button", { name: "English" }).click();
+  await expect(page.locator("#board tr", { hasText: "Ravi's farm" }).last()).toContainText(/Active · read \d/);
+  await page.getByRole("button", { name: "Audit log" }).click();
+  await expect(page.locator("#audit")).toContainText("alert.opened");
+});
+
+test("live: a farmer edits their fields on a 360px phone @phone", async ({ page, request }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  const { email } = await seed(request);
+  await signIn(page, request, email);
+  await acceptNotice(page);
+  await expect(page.getByTestId("live-alert")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  await page.getByRole("button", { name: "My farm" }).click();
+  await page.getByRole("button", { name: "Add a field" }).click();
+  await page.getByRole("group", { name: "Field C" }).getByLabel("Area (acres)").fill("0.5");
+  await page.getByRole("button", { name: "Save farm" }).click();
+  await expect(page.getByRole("status")).toContainText("Saved");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  expect(await seriousViolations(page)).toEqual([]);
+});
+
+test("live: wrong codes are refused and farmers cannot open admin data", async ({ page, request }) => {
+  const { email, farm } = await seed(request);
+  await page.goto("/?app=live");
+  await page.getByLabel("Email").fill(email);
+  await page.getByRole("button", { name: "Send sign-in code" }).click();
+  const right = await expect.poll(() => lastCode(email)).not.toBeNull().then(() => lastCode(email));
+  await page.getByLabel("Code").fill(right === "000000" ? "111111" : "000000");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("wrong or has expired");
+  const stranger = await request.post("/v2/auth/code", { data: { email: unique("stranger") } });
+  expect(stranger.status()).toBe(202);
+  const token = await apiToken(request, email);
+  for (const url of ["/v2/users", "/v2/board", "/v2/audit"]) {
+    const r = await request.get(url, { headers: { Authorization: `Bearer ${token}` } });
+    expect(r.status(), url).toBe(403);
+  }
+  const mine = await request.get(`/v2/farms/${farm.farm_id}`, { headers: { Authorization: `Bearer ${token}` } });
+  expect(mine.status()).toBe(200);
+  expect((await request.get("/v2/me")).status()).toBe(401);
+});
