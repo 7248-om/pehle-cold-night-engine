@@ -158,6 +158,12 @@ class RunStore:
             self._refresh_alerts(run, run_as_of)
         return copy.deepcopy(meta), True
 
+    def get_captures(self, run_id, as_of):
+        from .field_plan import captures
+        from .timing import timestamp
+        self.get_run_meta(run_id)
+        return [c for c in captures() if timestamp(c["fetched_at"]) <= timestamp(as_of)]
+
     def get_run_meta(self, run_id: str) -> dict[str, Any]:
         run = Run(run_id)
         meta = self.items.get((run.pk, "META"))

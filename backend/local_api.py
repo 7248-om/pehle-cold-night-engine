@@ -225,6 +225,27 @@ class LocalAPI:
         if meta["state"] != "READY":
             raise Problem(409, "RUN_CLOSED", "Select a ready replay.")
         action = route[2]
+        if action == "field-plan":
+            from pehle_engine.field_plan import read_plan
+            if method != "GET":
+                raise Problem(405, "METHOD_NOT_ALLOWED", "GET only")
+            args = parse_qs(url.query, keep_blank_values=True, strict_parsing=True)
+            if any(len(values) != 1 for values in args.values()):
+                invalid("Duplicate parameter")
+
+            def get_captures(at):
+                try:
+                    return [self.demo.snapshot(run, at)]
+                except KeyError:
+                    raise
+                except LookupError:
+                    return []
+
+            try:
+                return 200, read_plan({k: v[0] for k, v in args.items()}, role.lower(),
+                                      actor, meta["as_of"], get_captures)
+            except PermissionError as exc:
+                raise Problem(403, "FORBIDDEN", str(exc)) from exc
         if action == "decisions" and method == "GET":
             require(coordinator)
             args = parse_qs(url.query, keep_blank_values=True, strict_parsing=True)

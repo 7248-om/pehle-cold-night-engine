@@ -91,3 +91,27 @@ def build_field_plan(fixture, captures, as_of, conservative=False, overrides=Non
                 assumptions=["Field cooling, costs, fuel and effectiveness use demo placeholders.",
                              "Hourly gaps use linear interpolation. Model agreement is not a probability.",
                              "Conservative margin uses half the hourly spread with a 0.5 °C floor."])
+
+
+def read_plan(query, role, actor, clock, get_captures):
+    allowed = {"as_of", "conservative", "crew_hours", "pump_hours"}
+    if set(query) - allowed:
+        raise ValueError("Unknown field plan parameter")
+    data = load_field_fixture()
+    if role != "coordinator" and (role != "farmer" or actor != data["farm"]["farmer_id"]
+                                  or set(query) - {"as_of", "conservative"}):
+        raise PermissionError("This field plan requires access to Sita’s farm")
+    mode = query.get("conservative", "false")
+    if mode not in ("true", "false"):
+        raise ValueError("Expected true or false")
+    overrides = {}
+    for key in ("crew_hours", "pump_hours"):
+        if key in query:
+            value = str(query[key])
+            if not value.isascii() or not value.isdigit() or len(value) > 2:
+                raise ValueError("Expected whole hours from 0 to 24")
+            integer(int(value), 0, 24)
+            overrides[key] = int(value)
+    at = query.get("as_of", clock)
+    timestamp(at)
+    return build_field_plan(data, get_captures(at), at, mode == "true", overrides)
