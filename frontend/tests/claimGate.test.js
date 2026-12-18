@@ -25,3 +25,12 @@ test("returns an honest lock message when claims are disabled", () => {
   assert.equal(claimLockMessage({ timing_state: "OPEN" }, false), null);
   assert.equal(claimLockMessage({ timing_state: "WAITING" }, true), null);
 });
+
+test("a held pickup plan locks claims, even in practice, until approved", () => {
+  const open = { timing_state: "OPEN" };
+  assert.equal(canClaim(open, false, "awaiting_approval"), false);
+  assert.equal(canClaim(null, true, "awaiting_approval"), false);
+  assert.equal(canClaim(open, false, "approved"), true);
+  assert.equal(canClaim(open, false, null), true);
+  assert.equal(claimLockMessage(open, false, "awaiting_approval"), "Waiting for the coordinator to approve the pickup plan.");
+});

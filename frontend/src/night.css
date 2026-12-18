@@ -257,3 +257,9 @@ main button { min-width: 44px; }
 .coord-lang button { padding: .35rem .9rem; border-radius: 999px; border: 1px solid #0f766e; background: #fff; color: #0f766e; font-weight: 700; cursor: pointer; }
 .coord-lang button[aria-pressed=true] { background: #0f766e; color: #fff; }
 .coord-lang small { color: #9a3412; font-weight: 600; }
+
+/* Optional approval gate (T6.5) */
+.fulfill .approval-gate { padding: .6rem .8rem; margin-bottom: .75rem; border-radius: 8px; background: #f8fafc; border: 1px dashed #cbd5e1; }
+.fulfill .approval-gate[data-state=awaiting_approval] { background: #fff7ed; border: 1px solid #f59e0b; }
+.fulfill .approval-gate p { margin: 0 0 .4rem; }
+.fulfill .approval-gate button { min-height: 44px; }

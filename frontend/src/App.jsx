@@ -133,8 +133,8 @@ export default function App() {
   const zoneName = id => dispatchData?.zones?.find(z => z.zone_id === id)?.name ?? id;
   const volunteerDecision = decisionsData?.decisions?.find(d => d.audience === "volunteer") ?? null;
   const firstWindowAudience = decisionsData?.decisions?.find(d => d.action_window)?.audience ?? null;
-  const claimsAllowed = canClaim(volunteerDecision, practice);
-  const claimNotice = claimLockMessage(volunteerDecision, practice);
+  const claimsAllowed = canClaim(volunteerDecision, practice, dispatchData?.approval);
+  const claimNotice = claimLockMessage(volunteerDecision, practice, dispatchData?.approval);
 
   const selectFarmer = id => {
     setFarmerId(id);
@@ -316,8 +316,9 @@ export default function App() {
     try {
       const next = await updateDispatch(runMeta.run_id, volunteerId, body);
       setDispatchData(next);
-      const labels = { donate: "Donation recorded", reassign: "Reassigned", pickup: "Picked up", deliver: "Delivered", verify: "Shelter receipt recorded" };
-      setActionNote(labels[body.action] + " · " + body.bundle_id);
+      const labels = { donate: "Donation recorded", reassign: "Reassigned", pickup: "Picked up", deliver: "Delivered", verify: "Shelter receipt recorded",
+        hold: "Claims held until you approve the pickup plan", approve: "Pickup plan approved; volunteers can reserve bundles" };
+      setActionNote(labels[body.action] + (body.bundle_id ? " · " + body.bundle_id : ""));
       setTraceVersion(v => v + 1);
     } catch (err) {
       if (err.status === 409) await loadRunState(runMeta.run_id, currentTick.iso, farmerId);
