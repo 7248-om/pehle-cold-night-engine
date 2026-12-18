@@ -14,8 +14,9 @@ from pehle_engine.storage import Run, request_key, token
 from pehle_engine.forecast_alerts import (FORECAST, PRACTICE, alert_events, dashboard_counts,
                                           not_alerted_farmers, scope)
 from pehle_engine.hindi import demo_alert
+from pehle_engine.night_flow import night_view, state_at
 from pehle_engine.timing import timestamp
-from pehle_engine.transactions import confirm, transact_items
+from pehle_engine.transactions import confirm, open_alert, transact_items
 from replay import advance, native
 
 
@@ -142,8 +143,55 @@ class LocalAPI:
                 "not_alerted": not_alerted_farmers(farmers.values(), alerts, evaluations, zones),
                 "simulated": True}
 
+    def night(self, run, meta, farm, as_of=None):
+        row = self.get(run.key("NIGHT", farm_id=farm["farm_id"], night=meta["night"]))
+        cursor = timestamp(meta["as_of"])
+        now = timestamp(as_of) if as_of else cursor
+        if now > cursor:
+            invalid("Move the replay clock forward first.")
+        try:
+            capture = self.demo.snapshot(run, now.isoformat())
+        except KeyError:
+            raise
+        except LookupError as exc:
+            raise Problem(503, "NO_FORECAST", "No forecast is stored for this time yet.") from exc
+        night = native(row)
+        alert = (night["alert"] and self.get(run.key("ALERT", alert_id=night["alert"]["alert_id"]))) or {}
+        return night_view(night, alert, now, cursor, capture)
+
+    def farm_request(self, method, run, role, actor, meta, farm_id, action, query, body):
+        farm = self.get(run.key("FARM", farm_id=farm_id))
+        if not farm:
+            missing()
+        require(role == "FARMER" and farm["farmer_id"] == actor)
+        if method == "GET" and action == "night":
+            args = parse_qs(query, keep_blank_values=True, strict_parsing=True) if query else {}
+            if set(args) - {"as_of"} or any(len(v) != 1 for v in args.values()):
+                invalid("Only as_of is accepted.")
+            return 200, self.night(run, meta, farm, args.get("as_of", [None])[0])
+        if method == "PUT" and action == "alert/opened" and not query:
+            validate(body)
+            key = run.key("NIGHT", farm_id=farm_id, night=meta["night"])
+
+            def opened():
+                row = self.get(key)
+                return row if "alert_opened" in row["times"] else None
+
+            row = self.get(key)
+            state = state_at(row, timestamp(meta["as_of"]))
+            if state not in ("alert_sent", "alert_opened"):
+                raise Problem(409, "WRONG_STATE", "There is no alert to open tonight.", state=state)
+            record = {k: v for k, v in row.items() if k not in ("pk", "sk")}
+            self.commit(opened, open_alert(run, record, actor, meta["as_of"]))
+            return 200, self.night(run, meta, farm)
+        missing()
+
     def write_once(self, key, plan):
-        existing = self.get(key)
+        return self.commit(lambda: self.get(key), plan)
+
+    def commit(self, saved, plan):
+        """Run a conditional write. `saved` returns the earlier result when this one already happened."""
+        existing = saved()
         if existing:
             return existing
         try:
@@ -152,14 +200,14 @@ class LocalAPI:
         except ClientError as exc:
             if exc.response["Error"]["Code"] != "TransactionCanceledException":
                 raise
-            existing = self.get(key)
+            existing = saved()
             if existing:
                 return existing
             if any(r["Code"] == "ConditionalCheckFailed"
                    for r in exc.response.get("CancellationReasons", [])):
                 raise Problem(409, "STATE_CHANGED", "Refresh before trying again.") from exc
             raise
-        return self.get(key)
+        return saved()
 
     def request(self, method, path, authorization, body=None):
         found = self.lookup(authorization)
@@ -179,6 +227,9 @@ class LocalAPI:
         if meta["state"] != "READY":
             raise Problem(409, "RUN_CLOSED", "Select a ready replay.")
         action = route[2]
+        farm = re.fullmatch(r"farms/([A-Za-z0-9_-]+)/(.+)", action)
+        if farm:
+            return self.farm_request(method, run, role, actor, meta, farm[1], farm[2], url.query, body)
         if action == "field-plan":
             from pehle_engine.field_plan import read_plan
             if method != "GET":
