@@ -27,7 +27,7 @@ export function dawnReport({ forecast, dashboard, dispatch }) {
     actions,
     singleRule: forecast.single_rule?.first_trigger ?? null,
     alerts: {
-      sent: dashboard.total,
+      sent: dashboard.sent_total ?? dashboard.total,
       confirmed: dashboard.confirmed,
       flagged: queue.filter(r => r.status === "FLAGGED").map(r => r.name ?? r.farmer_id),
       awaiting: queue.length,

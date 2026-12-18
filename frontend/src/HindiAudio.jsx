@@ -1,6 +1,10 @@
 import React, { useEffect, useRef, useState } from "react";
 
+const packs = import.meta.glob("./pehle-voice.json", { eager: true, import: "default" });
+const clips = packs["./pehle-voice.json"] ?? {};
+
 export default function HindiAudio({ text, url, fallback }) {
+  url = url || clips[text];
   const synth = window.speechSynthesis;
   const active = useRef(null);
   const [voice, setVoice] = useState(null);

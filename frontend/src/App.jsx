@@ -5,7 +5,7 @@ import WhatIfCutoffs from "./WhatIfCutoffs.jsx";
 import CropCompare from "./CropCompare.jsx";
 import WarmNight from "./WarmNight.jsx";
 import ZoneMap from "./ZoneMap.jsx";
-import { enqueueTap, replayQueue, syncSummary } from "./offlineQueue.js";
+import { enqueueTap, replayQueue, syncSummary, restoreQueue, pendingAfterSync } from "./offlineQueue.js";
 import { LABELS, readLang, writeLang } from "./coordLabels.js";
 import { DEPLOYMENT } from "./deployment.js";
 import DawnReport from "./DawnReport.jsx";
@@ -219,13 +219,15 @@ export default function App() {
       setLoading(true);
       setError(null);
       setActionNote("");
-      setTapQueue([]);
-      setOffline(false);
+
       try {
         const scenario = reqId.startsWith("practice-") ? "community.demo" : "community.forecast";
         const meta = await startRun(reqId, scenario);
+        setOffline(false);
         let selected = "F07";
+        let savedQueue = [];
         try {
+          savedQueue = restoreQueue(sessionStorage, meta.run_id);
           if (sessionStorage.getItem(replayKey) === reqId) {
             const saved = sessionStorage.getItem("pehle.demo.farmer");
             if (FARMER_PROFILES.some(profile => profile.farmerId === saved)) selected = saved;
@@ -237,6 +239,7 @@ export default function App() {
         }
         const cursor = REPLAY_TICKS.findIndex(t => Date.parse(t.iso) >= Date.parse(meta.as_of));
         setTickIndex(linked.tickIndex ?? (cursor < 0 ? REPLAY_TICKS.length - 1 : Math.max(2, cursor)));
+        setTapQueue(savedQueue);
         setFarmerId(selected);
         setVolunteerId("V1");
         setRunMeta({ ...meta, scenario });
@@ -264,6 +267,15 @@ export default function App() {
     loadRunState(runMeta.run_id, currentTick.iso, farmerId);
   }, [runMeta?.run_id, currentTick.iso, farmerId, loadRunState]);
 
+  useEffect(() => {
+    if (!runMeta?.run_id) return;
+    try {
+      sessionStorage.setItem("pehle.pending", JSON.stringify({ runId: runMeta.run_id, taps: tapQueue }));
+    } catch {
+      if (tapQueue.length) setActionNote("Browser storage unavailable. Sync before refreshing.");
+    }
+  }, [tapQueue, runMeta?.run_id]);
+
   const handleConfirmDone = async () => {
     if (offline && runMeta?.run_id && alertData && alertData.status !== "CONFIRMED") {
       setTapQueue(q => enqueueTap(q, { alertId: alertData.alert_id, farmerId: alertData.farmer_id, tappedAt: currentTick.iso }));
@@ -276,6 +288,7 @@ export default function App() {
     setActionNote("");
     try {
       const conf = await confirmAlert(runMeta.run_id, alertData.alert_id, alertData.farmer_id);
+      setTapQueue(q => q.filter(t => t.alertId !== alertData.alert_id));
       setActionNote(`Confirmed ${conf.alert_id} at ${formatIst(conf.confirmed_at)}.`);
       await loadRunState(runMeta.run_id, currentTick.iso, farmerId);
     } catch (err) {
@@ -294,12 +307,13 @@ export default function App() {
     try {
       const results = await replayQueue(tapQueue, t => confirmAlert(runMeta.run_id, t.alertId, t.farmerId));
       const s = syncSummary(results);
-      setTapQueue([]);
+      const pending = pendingAfterSync(results);
+      setTapQueue(pending);
       setActionNote(`Synced ${s.sent} of ${s.taps} queued ${s.taps === 1 ? "tap" : "taps"}: ` +
         `${s.confirmations} ${s.confirmations === 1 ? "confirmation" : "confirmations"} recorded` +
         (s.confirmedAt ? ` at ${formatIst(s.confirmedAt)}` : "") +
-        (s.taps > s.confirmations && s.deduplicated ? ". Repeat taps returned the same record, so nothing was counted twice." : ".") +
-        (s.failed ? ` ${s.failed} failed; tap Done again.` : ""));
+        (s.sent > s.confirmations && s.deduplicated ? ". Repeat taps returned the same record, so nothing was counted twice." : ".") +
+        (pending.length ? ` ${pending.length} still queued. Retry Sync.` : ""));
       await loadRunState(runMeta.run_id, currentTick.iso, farmerId);
     } finally {
       confirming.current = false;
@@ -645,6 +659,10 @@ export default function App() {
           </>
         )}
 
+        {activeTab === "farmer" && tapQueue.length > 0 && !decisionsData?.read_only &&
+          !tapQueue.some(t => t.alertId === alertData?.alert_id && alertData.status !== "CLEARED") && (
+          <button disabled={actionBusy || loading} onClick={handleSync}>Sync queued confirmations ({tapQueue.length})</button>
+        )}
         {activeTab === "farmer" && (
           <div>
             {alertData?.status === "CLEARED" ? (

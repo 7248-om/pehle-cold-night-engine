@@ -35,3 +35,18 @@ export function syncSummary(results) {
     confirmedAt: ok[0]?.confirmation.confirmed_at ?? null,
   };
 }
+
+// Scope pending taps to one replay and one browser tab. Never carry them into Reset.
+export function restoreQueue(storage, runId) {
+  try {
+    const saved = JSON.parse(storage.getItem("pehle.pending"));
+    return saved?.runId === runId && Array.isArray(saved.taps) ? saved.taps : [];
+  } catch {
+    return [];
+  }
+}
+
+export function pendingAfterSync(results) {
+  const recorded = new Set(results.filter(r => r.ok).map(r => r.tap.alertId));
+  return results.filter(r => !r.ok && !recorded.has(r.tap.alertId)).map(r => r.tap);
+}

@@ -48,7 +48,7 @@ export default function SimpleCard({ alert, busy, confirmed, expired, onDone, on
   const deadline = deadlineWords(alert.action_by);
   return (
     <div className="simple-card">
-      <HindiAudio text={alert.text} url={alert.audio_url} fallback={
+      <HindiAudio key={alert.text} text={alert.text} url={alert.audio_url} fallback={
         <p role="status" className="simple-text">हिंदी आवाज़ उपलब्ध नहीं है। संदेश: {alert.text}</p>
       } />
       <ol className="simple-steps">

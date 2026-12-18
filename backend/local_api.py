@@ -8,7 +8,8 @@ from uuid import uuid4
 
 from botocore.exceptions import ClientError
 
-from pehle_engine.fulfillment import awaiting_approval, conditional_put, history, transition, StaleDispatch
+from pehle_engine.fulfillment import (awaiting_approval, claim_open, conditional_put, history,
+                                     transition, StaleDispatch)
 from pehle_engine.presentation import decision_view
 from pehle_engine.storage import Run, request_key, token
 from pehle_engine.forecast_alerts import (FORECAST, PRACTICE, alert_events, dashboard_counts,
@@ -127,6 +128,7 @@ class LocalAPI:
                 latest_at[key] = fetched_at
                 evaluations[key] = native(row["result"])
         return {"as_of": meta["as_of"], **dashboard_counts(meta, len(farmers), len(confirmed), follow_up),
+                "sent_total": sum(a["audience"] == "farmer" for a in alerts),
                 "confirmed": len(confirmed),
                 "follow_up": follow_up, "history": history[::-1],
                 "alert_events": alert_events(alerts, list(self.demo.rows(run, "CONFIRM")), farmers, zones),
@@ -175,11 +177,18 @@ class LocalAPI:
             raise Problem(409, "STATE_CHANGED", "Bundle already assigned or delivered.")
         if not self.get(run.key("CLAIM", bundle_id=bundle_id)) and awaiting_approval(self.get(run.key("APPROVAL"))):
             raise Problem(409, "AWAITING_APPROVAL", "The coordinator has not approved the pickup plan yet.")
-        row = self.write_once(run.key("CLAIM", bundle_id=bundle_id), claim(run, bundle, actor, now))
+        meta = self.demo.metadata(run)
+        if bundle["status"] == "available" and not claim_open(meta, bundle):
+            raise Problem(409, "WINDOW_CLOSED", "The destination pickup window is not open.")
+        plan = claim(run, bundle, actor, meta["as_of"])
+        guard = plan[0]["ConditionCheck"]
+        guard["ConditionExpression"] += " AND as_of = :clock"
+        guard["ExpressionAttributeValues"][":clock"] = meta["as_of"]
+        row = self.write_once(run.key("CLAIM", bundle_id=bundle_id), plan)
         if row["volunteer_id"] != actor:
             alternative = None
             for other in self.demo.rows(run, "BUNDLE"):
-                if other["status"] == "available":
+                if other["status"] == "available" and claim_open(meta, other):
                     stock = self.get(run.key("STOCK", **other))
                     if stock and stock["quantity"] >= other["quantity"]:
                         alternative = other["bundle_id"]
