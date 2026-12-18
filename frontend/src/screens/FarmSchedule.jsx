@@ -146,6 +146,17 @@ export default function FarmSchedule({ night, runId, onSaved, locked }) {
         {night.observed_at && <p role="status">✓ {say("Observations recorded", "अवलोकन दर्ज हुए")} · {formatTime12(night.observed_at)}</p>}
       </fieldset>
     </form>}
+    <details>
+      <summary>{say("Why these crop thresholds?", "फसल की सीमा कैसे चुनी गई?")}</summary>
+      <p>{say("The model counts show agreement, not measured odds. Local calibration is pending.", "मॉडलों की सहमति दिखाई गई है। स्थानीय जाँच बाकी है।")}</p>
+      {night.fields.map(f => <article key={f.field_id}>
+        <b>{CROP_META[f.crop]?.[lang]} · {f.threshold_c} °C · {f.exposure} h</b>
+        <p>{f.models_met}/{f.model_count} {say("models crossed the screen", "मॉडल सीमा तक पहुँचे")}</p>
+        <p>{f.threshold_is_placeholder ? say("Demo cutoff only. The paper gives crop context.", "सीमा केवल उदाहरण है। शोध में फसल का संदर्भ है।")
+          : say("Reference adapted for this simulation.", "संदर्भ को इस अभ्यास के लिए अपनाया गया।")}</p>
+        <a href={f.source} target="_blank" rel="noreferrer">{say("Read source", "स्रोत देखें")} · {new URL(f.source).hostname}</a>
+      </article>)}
+    </details>
     <p className="small">{t("alertAdvisory")} {t("fieldForecastEnds")}</p>
   </section>;
 }

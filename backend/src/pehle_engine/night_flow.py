@@ -5,6 +5,7 @@ Pure functions. The replay clock supplies the time and stores what these return.
 from datetime import timedelta
 from fractions import Fraction
 
+from .fields import load_field_fixture
 from .frost_window import agreement, field_temperature, frost_windows, interpolate_hourly
 from .hindi import farm_alert_en, farm_alert_hi
 from .models import Field, HourlyForecast
@@ -92,6 +93,8 @@ def night_view(night, status_row, now, cursor, capture):
                  "risk_passed": not any(f["at_risk"] for f in check["fields"])}
     else:
         alert = None
+    fixture = load_field_fixture()
+    rules = {f.field_id: fixture["rules"][f.crop, f.stage] for f in fixture["fields"]}
     work = next((w for w in reversed(night.get("work", [])) if seen(w["at"])), {})
     if "plan_id" in work:
         work = {**work, "outdated": timestamp(work["forecast_fetched_at"]) != fetched}
@@ -100,7 +103,10 @@ def night_view(night, status_row, now, cursor, capture):
             "revision": night["revision"], "now": now.isoformat(), "read_only": now < cursor, "simulated": True,
             "forecast": {"fetched_at": fetched.isoformat(), "age_minutes": age,
                          "stale": age > STALE_MINUTES, "source": capture["source"]},
-            "fields": [{k: f[k] for k in ("field_id", "crop", "at_risk", "models_met", "model_count")}
+            "fields": [{**{k: f[k] for k in ("field_id", "crop", "at_risk", "models_met", "model_count",
+                                             "threshold_c", "threshold_is_placeholder")},
+                        "source": rules[f["field_id"]]["source"],
+                        "exposure": rules[f["field_id"]].get("minimum_exposure_hours", 1)}
                        for f in check["fields"]],
             "alert": alert}
 
