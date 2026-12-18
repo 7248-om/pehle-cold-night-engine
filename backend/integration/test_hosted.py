@@ -2,6 +2,9 @@
 
 import base64
 import json
+import os
+import subprocess
+import tempfile
 import sys
 import time
 import unittest
@@ -99,6 +102,15 @@ class HostedTests(unittest.TestCase):
     def test_lobby_seeding_is_idempotent(self):
         build_server(self.demo.table, self.demo.s3, self.demo.client, BUCKET, None)
         self.assertEqual(len(list(self.demo.rows(LOBBY, "FARMER"))), 10)
+
+
+    def test_lambda_package_imports_without_moto(self):
+        with tempfile.TemporaryDirectory() as dest:
+            subprocess.run(["make", "build-HostedFunction", f"ARTIFACTS_DIR={dest}"],
+                           cwd=ROOT, capture_output=True, check=True)
+            subprocess.run([sys.executable, "-c", "import sys; sys.modules['moto'] = None\n"
+                            "from lambdas import hosted; assert hosted.handler"],
+                           cwd=dest, env={**os.environ, "PYTHONPATH": ""}, check=True)
 
 
 if __name__ == "__main__":
