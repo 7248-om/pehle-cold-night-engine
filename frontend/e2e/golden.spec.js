@@ -6,7 +6,6 @@ const PRIMARY_TABS = ["Today", "My field", "Message", "More"];
 const OFFICIAL_CARDS = [
   { name: "Weather & danger levels", heading: /Weather & danger levels/ },
   { name: "Village list", heading: /Village list/ },
-  { name: "Send help", heading: /Send help/ },
   { name: "Morning report", heading: /Morning report/ },
 ];
 
@@ -51,15 +50,13 @@ async function at(page, chip, expected) {
   await expect(page.locator("main")).not.toHaveAttribute("aria-busy", "true", { timeout: 30_000 });
 }
 
-test("golden path: danger banner, Hindi message Done, midnight help plan, race, morning report", async ({ page }) => {
+test("golden path: danger banner, Hindi message Done, midnight follow-up, morning report", async ({ page }) => {
   await freshRun(page);
 
-  // 9:15 PM · danger banner visible, farmer open, shelter & helpers waiting
+  // 9:15 PM · danger banner visible, farmer open
   await expect(page.locator(".danger-banner")).toContainText(/Be ready|ध्यान रखें/);
   const decision = name => page.getByRole("article", { name: `${name} decision` });
   await expect(decision("farmer")).toContainText("Open now");
-  await expect(decision("shelter")).toContainText("Waiting");
-  await expect(decision("volunteer")).toContainText("Waiting");
 
   // Done on the farmer phone moves Village list from 0/8 to 1/8
   await openOfficial(page, "Village list");
@@ -70,38 +67,23 @@ test("golden path: danger banner, Hindi message Done, midnight help plan, race, 
   await openOfficial(page, "Village list");
   await expect(page.locator(".community-summary")).toContainText("1 / 8");
 
-  // 12:00 AM · seven flagged, 12 blankets still needed, claims locked
+  // 12:00 AM · seven flagged for a call
   await at(page, "00:00", "12:00 AM");
   await expect(page.locator(".community-summary")).toContainText("7 flagged");
-  await openOfficial(page, "Send help");
-  await expect(page.getByText(/15 of 27 covered.*12 still needed/)).toBeVisible();
-  await expect(page.getByRole("button", { name: /Race Isha and Kabir/ })).toBeDisabled();
-
-  // 3:00 AM · one volunteer wins B1, the other is offered B2
-  await at(page, "03:00", "3:00 AM");
-  await page.getByRole("button", { name: /Race Isha and Kabir/ }).click();
-  const race = page.getByRole("status").filter({ hasText: /reserved B1/ });
-  await expect(race).toContainText(/B2 is the next open bundle, going to North fields \(priority 2\)/, { timeout: 15_000 });
-  await expect(page.locator('.racer[data-result="won"]')).toContainText("Reserved B1");
-  await expect(page.locator('.racer[data-result="lost"]')).toContainText(/Refused.*B2 is the next open bundle/s);
 
   // 5:00 AM · morning report
   await at(page, "05:00", "5:00 AM");
   await openOfficial(page, "Morning report");
   await expect(page.getByText("The night so far")).toBeVisible();
   await expect(page.getByText("1 of 8 confirmed")).toBeVisible();
-  await expect(page.getByText("15 of 27 covered · 12 still needed")).toBeVisible();
-  await expect(page.getByText("1 of 3 reserved by a volunteer")).toBeVisible();
 });
 
-test("weather & danger levels ladder shows three distinct crossings", async ({ page }) => {
+test("weather & danger levels ladder shows when the farmer alert started", async ({ page }) => {
   await freshRun(page);
   await at(page, "03:00", "3:00 AM");
   await openOfficial(page, "Weather & danger levels");
   const ladder = page.locator(".ladder");
   await expect(ladder.locator('.ladder-row[data-audience="farmer"]')).toContainText("from the 21:00 IST capture");
-  await expect(ladder.locator('.ladder-row[data-audience="shelter"]')).toContainText("from the 00:00 IST capture");
-  await expect(ladder.locator('.ladder-row[data-audience="volunteer"]')).toContainText("from the 03:00 IST capture");
 });
 
 test("story mode moves through beats with the keyboard and never writes", async ({ page }) => {
@@ -109,12 +91,12 @@ test("story mode moves through beats with the keyboard and never writes", async 
   await openDemoDrawer(page);
   await page.getByRole("button", { name: "Story mode" }).click();
   const rail = page.getByRole("region", { name: "Story mode" });
-  await expect(rail).toContainText("1. Who acts first?");
+  await expect(rail).toContainText("1. Is there frost risk tonight?");
   await page.locator("body").press("ArrowRight");
   await expect(rail).toContainText("2. Sita’s Hindi advisory");
   await expect(page.getByRole("navigation", { name: "Screens" }).getByRole("button", { name: /Message/ })).toHaveAttribute("aria-current", "page");
   await expect(page.locator(".farmer-phone").getByRole("button", { name: /Done/i })).toBeEnabled();
-  await rail.getByRole("button", { name: "8. Dawn" }).click();
+  await rail.getByRole("button", { name: "6. Dawn" }).click();
   await expect(clock(page)).toContainText("5:00 AM", { timeout: 30_000 });
   await rail.getByRole("button", { name: "Exit story" }).click();
   await expect(rail).toHaveCount(0);

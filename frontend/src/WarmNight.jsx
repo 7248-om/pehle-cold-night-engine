@@ -16,7 +16,7 @@ export default function WarmNight() {
         every crop boundary used here (−1.1°C to 1°C).
       </p>
       <p>
-        Run through the same engine, <strong>none</strong> of the farmer, shelter or volunteer cutoffs is crossed and no farmer alert is written.
+        Run through the same engine, the farmer cutoff is <strong>not</strong> crossed and no alert is written.
         Check it yourself: <code>backend/.venv/bin/python backend/showcase.py</code> prints
         a line starting “December forecast” that ends “zero triggers”. Saved output: <code>docs/evidence/showcase.txt</code>.
       </p>

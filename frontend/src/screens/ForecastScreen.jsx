@@ -26,7 +26,7 @@ function DecisionDetail({ d, glossary }) {
       <p className="score-row">
         <span>Score <strong>{percent(d.p_event)}</strong></span>
         <span>Danger level <strong>{percent(d.threshold)}</strong> ({d.cost_weight}/{d.loss_weight})</span>
-        <span>Basis {d.basis === "zone_air" ? "zone air" : d.basis}</span>
+        <span>Basis {d.basis}</span>
       </p>
       <p><strong>Decision time:</strong> {d.first_crossing ? formatTime12(d.first_crossing) : "No crossing yet"}</p>
       {d.action_window && (
@@ -68,11 +68,11 @@ export default function ForecastScreen({ runId, forecast, previous, farmerId, on
         <>
           <div className="plain-box">
             <strong>In plain words:</strong> Weather reports do not always agree.
-            Because frost ruins crops, farmers act early (20%). Shelters (35%) and helpers (50%) act when more weather reports agree.
+            The alert goes out when the share of reports showing frost passes the danger level for that crop.
           </div>
 
-          <Section id="ladder" title="Danger level ladder" eyebrow="One weather report · three danger levels"
-            description="Each bar is 0–100%. The black line is the danger level. Dots show how weather reports changed tonight.">
+          <Section id="ladder" title="Danger level ladder" eyebrow="One danger level for this crop"
+            description="The bar is 0–100%. The black line is the danger level. Dots show how weather reports changed tonight.">
             <div data-story-focus="ladder"><CutoffLadder captures={captures} /></div>
           </Section>
 

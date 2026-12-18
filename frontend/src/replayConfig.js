@@ -6,7 +6,6 @@ export const TABS = [
   { id: "fields", label: "Field plan", short: "खेत / Field", icon: "fields" },
   { id: "farmer", label: "Farmer phone", short: "संदेश / Alert", icon: "farmer" },
   { id: "community", label: "Community", short: "Village", icon: "community" },
-  { id: "dispatch", label: "Dispatch", short: "Help", icon: "dispatch" },
   { id: "report", label: "Dawn report", short: "Report", icon: "report" },
 ];
 
@@ -18,7 +17,7 @@ export const NAV_TABS = [
   { id: "more", hi: "और", en: "More", icon: "more" },
 ];
 
-export const OFFICIAL_TAB_IDS = new Set(["forecast", "community", "dispatch", "report"]);
+export const OFFICIAL_TAB_IDS = new Set(["forecast", "community", "report"]);
 
 // Older links used these ids; they still open the matching screen.
 const TAB_ALIASES = { "cost-loss": "forecast", dashboard: "community" };
@@ -39,9 +38,8 @@ export const FARMER_PROFILES = [
   { farmerId: "F09", label: "Geeta (F09) · Wheat · Market" },
 ];
 
-export const ROLES = ["V1", "V2", "C1"];
 
-// Read a shared view from the address, e.g. ?at=03:00&tab=dispatch. Unknown values are ignored.
+// Read a shared view from the address, e.g. ?at=03:00&tab=community. Unknown values are ignored.
 // Links only choose what to show; they never write to the replay.
 export function linkedView(search) {
   const params = new URLSearchParams(search);

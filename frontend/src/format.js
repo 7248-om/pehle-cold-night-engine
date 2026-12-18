@@ -10,4 +10,3 @@ export function formatIst(iso) {
 const clockFmt = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit" });
 export const clockIst = iso => (iso ? clockFmt.format(new Date(String(iso).replace(/(\.\d{3})\d+/, "$1"))) : "—");
 export const percent = value => (value * 100).toFixed(1) + "%";
-export const VOLUNTEERS = { V1: "Isha", V2: "Kabir", C1: "Coordinator" };

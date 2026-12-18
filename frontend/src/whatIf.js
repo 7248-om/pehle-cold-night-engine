@@ -1,7 +1,7 @@
 // "What if the cutoff were different?" Re-applies the engine's rule (act when score > cutoff)
 // to the scores already recorded at each forecast capture. Read-only; changes nothing.
 export const WHAT_IF_CUTOFFS = [0.1, 0.2, 0.3, 0.35, 0.4, 0.5, 0.6];
-export const AUDIENCES = ["farmer", "shelter", "volunteer"];
+export const AUDIENCES = ["farmer"];
 
 // captures: [{ at: iso, decisions: [{ audience, p_event, threshold }] }] in any order.
 export function captureScores(captures) {

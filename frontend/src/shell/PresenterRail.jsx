@@ -2,7 +2,7 @@ import React, { useEffect } from "react";
 import { STORY, storyKeyStep } from "../story.js";
 import { Icon } from "../ui/index.jsx";
 
-// Story mode: seven beats. Each beat only moves the clock and screen; the presenter still presses every button.
+// Story mode. Each beat only moves the clock and screen; the presenter still presses every button.
 export default function PresenterRail({ index, onGo, onClose, disabled }) {
   const beat = STORY[index];
 

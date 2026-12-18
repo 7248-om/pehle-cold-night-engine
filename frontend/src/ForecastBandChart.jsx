@@ -6,8 +6,6 @@ const styleFor = name => MODEL_STYLES[name] ?? { color: "#334155", dash: "" };
 
 const AUDIENCE_COLORS = {
   farmer: "#15803d",
-  shelter: "#b45309",
-  volunteer: "#b91c1c",
 };
 
 function formatHourShort(iso) {

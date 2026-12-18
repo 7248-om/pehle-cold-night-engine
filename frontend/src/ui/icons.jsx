@@ -7,11 +7,8 @@ const PATHS = {
   fields: "M3 6l9-3 9 3v13l-9 2-9-2zM3 12l18-4M9 20l8-11M3 18l6-7",
   farmer: "M7 3h10a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 18h2",
   community: "M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM16 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 20c0-3 3-5 6-5s6 2 6 5M14 15c3 0 8 1 8 5",
-  dispatch: "M3 7h11v9H3zM14 10h4l3 3v3h-7zM7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM17 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z",
   report: "M3 18h18M7 18a5 5 0 0 1 10 0M12 4v3M4.5 9.5l2 2M19.5 9.5l-2 2",
   sprout: "M12 21v-9M12 12c0-4 3-7 8-7 0 5-3 7-8 7zM12 14c0-3-2-6-7-6 0 4 2 6 7 6z",
-  shelter: "M3 11l9-7 9 7M5 10v10h14V10M10 20v-6h4v6",
-  volunteer: "M4 8h16v12H4zM4 8l3-4h10l3 4M10 12h4",
   check: "M5 12l5 5L20 7",
   alert: "M12 3l10 18H2zM12 10v5M12 18h.01",
   clock: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2",
@@ -38,4 +35,4 @@ export default function Icon({ name, size = 20, title, className }) {
   );
 }
 
-export const AUDIENCE_ICON = { farmer: "sprout", shelter: "shelter", volunteer: "volunteer" };
+export const AUDIENCE_ICON = { farmer: "sprout" };
