@@ -22,6 +22,24 @@ Each row is one story step. Press **Next →**, or the → key, to move on. The 
 | 2:05–2:30 | **6. Dawn**. Scroll through the timeline and night report, then open **How it runs** | "By dawn the timeline shows the whole night, and the report lists who replied, who still needs a visit and the blanket shortfall. All simulated. How it runs shows what is emulated locally and what the SAM template defines for AWS. Nothing is deployed." |
 | 2:30–2:45 | Stay on the night report's pilot questions | "Next we'd test the advisory and the icons with Hindi-speaking growers, and the cutoffs with shelter coordinators." |
 
+## Recording day (H5)
+
+1. Pull the latest `main` and run `./scripts/demo.sh` on the recording machine.
+2. Check the Hindi voice: open the Farmer Phone tab and press **हिंदी में सुनें**. If it is silent, plan to use the no-audio line below.
+3. Turn on Do Not Disturb, close other apps and browser tabs, and hide bookmarks.
+4. Open a **new private window** at `http://localhost:5173/?story=1`, so the run starts at 21:15 with nothing confirmed. Zoom 125%.
+5. Rehearse twice with a stopwatch. Note the real time for each row above. Press **Reset demo** between takes.
+6. Record the main take, then a backup take. Watch both to the end: audio clear, nothing cut off, under 3:00.
+7. Save both files where the whole team can reach them.
+
+## Submitting (H6)
+
+- Video: under three minutes, plays in a signed-out browser window.
+- Repository: public, opens while signed out, README quick start works.
+- Write-up: paste from [submission.md](submission.md); check every claim matches what the video shows.
+- Every team member's check-in and AWS Builder Center student verification is confirmed.
+- Submit before 22:00 IST Sunday 20 Dec and save the receipt (screenshot or email).
+
 ## If something goes wrong
 
 - **No Hindi audio:** the simple view shows the full Hindi text instead. Say: "This device has no Hindi voice, so the message is shown as text."
