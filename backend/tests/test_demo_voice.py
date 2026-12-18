@@ -20,9 +20,10 @@ class VoicePackTest(unittest.TestCase):
             with patch.object(voice, "render", side_effect=fake) as render:
                 voice.generate("polly", root)
                 voice.generate("polly", root)
-                self.assertEqual(render.call_count, 6)
+                self.assertEqual(render.call_count, 7)
             index = json.loads((root / "src/pehle-voice.json").read_text())
-            self.assertEqual(len(set(index.values())), 6)
+            self.assertEqual(len(set(index.values())), 7)
+            self.assertIn(voice.farm_message(), index)
             self.assertNotIn(voice.demo_alert("potato", "green_foliage",
                                               "2026-01-15T02:00:00+05:30"), index)
 

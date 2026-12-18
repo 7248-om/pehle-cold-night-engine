@@ -9,14 +9,25 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
+from pehle_engine.field_plan import captures
+from pehle_engine.fields import load_field_fixture
 from pehle_engine.hindi import STAGES, demo_alert
+from pehle_engine.night_flow import build_alert, check_fields
+from pehle_engine.timing import timestamp
 
 FRONTEND = Path(__file__).resolve().parents[1] / "frontend"
 
 
+def farm_message():
+    """Sita's farm alert, exactly as the 21:00 check writes it."""
+    farm, capture = load_field_fixture(), captures()[0]
+    rows = check_fields(farm["fields"], farm["rules"], farm["pooling"], capture["models"])
+    return build_alert(rows, timestamp(capture["fetched_at"]), "A07")["text_hi"]
+
+
 def messages():
     return [demo_alert(crop, stage, f"2026-01-15T{hour:02}:00:00+05:30")
-            for crop, stage in STAGES for hour in (1, 3)]
+            for crop, stage in STAGES for hour in (1, 3)] + [farm_message()]
 
 
 def render(provider, text, path):
