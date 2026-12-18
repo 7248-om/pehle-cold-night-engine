@@ -6,6 +6,7 @@ import CropCompare from "./CropCompare.jsx";
 import WarmNight from "./WarmNight.jsx";
 import ZoneMap from "./ZoneMap.jsx";
 import { enqueueTap, replayQueue, syncSummary } from "./offlineQueue.js";
+import { LABELS, readLang, writeLang } from "./coordLabels.js";
 import DawnReport from "./DawnReport.jsx";
 import HowItRuns from "./HowItRuns.jsx";
 import NextActions from "./NextActions.jsx";
@@ -116,6 +117,8 @@ export default function App() {
   // Simulated network switch for the farmer phone (N09). Off queues Done taps until Sync.
   const [offline, setOffline] = useState(false);
   const [tapQueue, setTapQueue] = useState([]);
+  const [coordLang, setCoordLangState] = useState(readLang);
+  const setCoordLang = lang => { setCoordLangState(lang); writeLang(lang); };
   const [actionNote, setActionNote] = useState("");
   const [storyOn, setStoryOn] = useState(storyRequested);
   const [storyIndex, setStoryIndex] = useState(0);
@@ -669,9 +672,14 @@ export default function App() {
             <h2>Community Coordinator Dashboard</h2>
             {dashboardData ? (
               <>
-                {!practice && <NextActions dashboard={dashboardData} dispatch={dispatchData} forecast={decisionsData} />}
-                {!practice && <CallList dashboard={dashboardData} dispatch={dispatchData} asOf={formatIst(decisionsData?.as_of || currentTick.iso)} />}
-                <CommunityDashboard data={dashboardData} />
+                <div className="coord-lang">
+                  <button type="button" aria-pressed={coordLang === "hi"} onClick={() => setCoordLang(coordLang === "hi" ? "en" : "hi")}
+                    lang={coordLang === "hi" ? "en" : "hi"}>{LABELS[coordLang].toggle}</button>
+                  {coordLang === "hi" && <small lang="hi">{LABELS.hi.draftNote}</small>}
+                </div>
+                {!practice && <NextActions dashboard={dashboardData} dispatch={dispatchData} forecast={decisionsData} lang={coordLang} />}
+                {!practice && <CallList dashboard={dashboardData} dispatch={dispatchData} asOf={formatIst(decisionsData?.as_of || currentTick.iso)} lang={coordLang} />}
+                <CommunityDashboard data={dashboardData} lang={coordLang} />
               </>
             ) : (
               <p>{loading ? "Loading…" : "Unavailable for this replay time."}</p>

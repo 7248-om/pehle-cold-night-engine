@@ -251,3 +251,9 @@ main button { min-width: 44px; }
 /* Shelter receipt (T6.4) */
 .fulfill .receipt { padding: .5rem 0; border-top: 1px solid #e2e8f0; }
 .fulfill .receipt button { min-height: 44px; }
+
+/* Coordinator language switch (N08, draft Hindi) */
+.coord-lang { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; margin-bottom: .75rem; }
+.coord-lang button { padding: .35rem .9rem; border-radius: 999px; border: 1px solid #0f766e; background: #fff; color: #0f766e; font-weight: 700; cursor: pointer; }
+.coord-lang button[aria-pressed=true] { background: #0f766e; color: #fff; }
+.coord-lang small { color: #9a3412; font-weight: 600; }
