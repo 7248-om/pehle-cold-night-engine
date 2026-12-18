@@ -1,6 +1,7 @@
 """Versioned farmer inputs and actions for the synthetic night."""
 from datetime import timedelta
-from .fields import integer
+from .fields import integer, load_field_fixture
+from .field_plan import build_field_plan
 from .timing import timestamp
 
 
@@ -41,6 +42,29 @@ def resources(body, night):
 
 def change(action, body, row, at, capture):
     previous = row.get("work", [{}])[-1]
+    if previous.get("completed"):
+        raise ValueError("Keep the schedule after work has been recorded.")
     if action == "resources":
         return dict(state="resources_entered", resources=resources(body, row["night"]))
-    raise ValueError("Unknown farm step.")
+    if action != "plan" or "resources" not in previous or set(body) != {"revision", "conservative"}:
+        raise ValueError("Save resources before making a plan.")
+    if type(body["conservative"]) is not bool:
+        raise ValueError("Choose a margin.")
+    limits = previous["resources"]
+    data = build_field_plan(load_field_fixture(), [capture], at, body["conservative"],
+                            {"crew_hours": limits["crew_minutes"] // 60,
+                             "pump_hours": limits["pump_minutes"] // 60}, limits)
+    plan = data["plan"]
+    fields = {f["field_id"]: f for f in data["fields"]}
+    tasks = []
+    for option in plan["chosen"]:
+        field = fields[option["field_id"]]
+        run = field["run"] if option["action"] == "irrigate" else None
+        tasks.append(dict(field_id=field["field_id"], crop=field["crop"], action=option["action"],
+                          by=run["start"] if run else field["cover_by"], stop=run["stop"] if run else None,
+                          crew_minutes=option["crew_h"] * 60, pump_minutes=option["pump_h"] * 60))
+    return dict(state="schedule_generated", resources=limits, conservative=body["conservative"],
+                plan_id=f"P{row['revision']+1}", forecast_fetched_at=data["forecast_fetched_at"],
+                tasks=sorted(tasks, key=lambda t: t["by"]), skipped=plan["skipped"],
+                benefit=plan["total_benefit_inr"], greedy=plan["greedy"]["total_benefit_inr"],
+                completed={})

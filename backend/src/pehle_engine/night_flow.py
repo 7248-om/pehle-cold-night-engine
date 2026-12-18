@@ -93,6 +93,8 @@ def night_view(night, status_row, now, cursor, capture):
     else:
         alert = None
     work = next((w for w in reversed(night.get("work", [])) if seen(w["at"])), {})
+    if "plan_id" in work:
+        work = {**work, "outdated": timestamp(work["forecast_fetched_at"]) != fetched}
     return {"farm_id": night["farm_id"], "night": night["night"], "state": state_at(night, now),
             **work,
             "revision": night["revision"], "now": now.isoformat(), "read_only": now < cursor, "simulated": True,

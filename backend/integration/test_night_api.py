@@ -172,3 +172,16 @@ class NightApiTests(unittest.TestCase):
         self.assertEqual(self.get()["resources"]["pump_minutes"], 360)
         self.assertEqual(self.refused(lambda: self.step("resources", body))[0], 409)
         self.assertNotIn("resources", self.get("?as_of=2026-01-14T21:00:00%2B05:30"))
+
+    def make_schedule(self):
+        saved = self.step("resources", self.inputs(self.open()["revision"]))
+        return self.step("plan", dict(revision=saved["revision"], conservative=False))
+
+    def test_schedule_survives_and_marks_forecast_change(self):
+        plan = self.make_schedule()
+        self.assertTrue(plan["tasks"])
+        self.assertFalse(plan["outdated"])
+        self.assertEqual(plan["tasks"], self.get()["tasks"])
+        advance(self.demo, self.run_, "2026-01-15T00:00:00+05:30")
+        self.assertTrue(self.get()["outdated"])
+        self.assertFalse(self.get("?as_of=2026-01-14T21:15:00%2B05:30")["outdated"])
