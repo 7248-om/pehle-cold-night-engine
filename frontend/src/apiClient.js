@@ -138,3 +138,9 @@ export function fetchFieldPlan(runId, { asOf, conservative, crewHours, pumpHours
   if (pumpHours != null) query.set("pump_hours", pumpHours);
   return request("/v1/runs/" + encodeURIComponent(runId) + "/field-plan?" + query);
 }
+
+export function writeFarmStep(runId, { farmId, farmerId }, step, body) {
+  return request(`${farmPath(runId, farmId)}/${step}`, {
+    method: step === "plan" ? "POST" : "PUT", actorId: farmerId, body,
+  });
+}

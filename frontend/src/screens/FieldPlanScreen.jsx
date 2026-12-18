@@ -1,3 +1,4 @@
+import FarmSchedule from "./FarmSchedule.jsx";
 import React, { useEffect, useState } from "react";
 import { errorNotice, STALE_MINUTES } from "../serviceNotice.js";
 import { fetchFieldPlan } from "../apiClient.js";
@@ -112,7 +113,7 @@ function Numbers({ data }) {
   );
 }
 
-export default function FieldPlanScreen({ runId, asOf, onReset }) {
+export default function FieldPlanScreen({ runId, asOf, onReset, night, onSaved, loading }) {
   const { lang, t } = useLang();
   const [options, setOptions] = useState({});
   const [result, setResult] = useState({});
@@ -183,5 +184,11 @@ export default function FieldPlanScreen({ runId, asOf, onReset }) {
       </>
     );
   }
-  return <div className="stack" data-story-focus="fields">{body}</div>;
+  const opened = night?.alert?.opened_at;
+  return <div className="stack" data-story-focus="fields">
+    {opened && <FarmSchedule key={night.now + "/" + night.revision} night={night} runId={runId}
+      onSaved={onSaved} locked={loading || night.read_only || Date.parse(asOf) !== Date.parse(night.now)} />}
+    {opened ? <details className="card"><summary>{lang === "en" ? "Explore a separate what-if scenario" : "अलग स्थिति आज़माएँ"}</summary>
+      {body}</details> : body}
+  </div>;
 }
