@@ -37,3 +37,17 @@ def solve_exact(fields, options, resources):
 
     visit(0, 0, 0, 0, ())
     return TriagePlan(best[1], (), -best[0][0], checked)
+
+
+def solve_greedy(fields, options, resources):
+    # Rank by benefit per crew hour. Pump hours remain a hard constraint.
+    choices = [o for f in fields for o in options.get(f.field_id, ())
+               if o.action in f.allowed_actions and o.benefit_inr > 0]
+    selected = {}
+    crew, pump = resources.crew_hours, resources.pump_hours
+    for o in sorted(choices, key=lambda x: (-Fraction(x.benefit_inr, x.crew_h), x.field_id, x.action)):
+        if o.field_id not in selected and o.crew_h <= crew and o.pump_h <= pump:
+            selected[o.field_id] = o
+            crew -= o.crew_h
+            pump -= o.pump_h
+    return dict(chosen=list(selected.values()), total_benefit_inr=sum(o.benefit_inr for o in selected.values()))
