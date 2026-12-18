@@ -38,7 +38,7 @@ class TemplateTests(unittest.TestCase):
         self.assertTrue(auth["EnableIamAuthorizer"])
         self.assertEqual(auth["DefaultAuthorizer"], "AWS_IAM")
         self.assertIn("CorsConfiguration", api_props)
-        routes = set()
+        routes, public = set(), set()
         makefile = (ROOT / "backend/Makefile").read_text()
         for name, resource in RESOURCES.items():
             if resource["Type"] != "AWS::Serverless::Function":
@@ -48,7 +48,11 @@ class TemplateTests(unittest.TestCase):
             props = resource["Properties"]
             self.assertIn("Role", props)
             for event in props.get("Events", {}).values():
-                routes.add((name, event["Properties"]["Method"], event["Properties"]["Path"]))
+                route = (name, event["Properties"]["Method"], event["Properties"]["Path"])
+                if event["Properties"]["ApiId"] == {"Ref": "PehleApi"}:
+                    routes.add(route)
+                else:
+                    public.add((event["Properties"]["ApiId"]["Ref"], resource.get("Condition"), *route))
         expected = {
             ("PreviewFunction", "GET", "/v1/preview"),
             ("ApiFunction", "POST", "/v1/runs"),
@@ -61,6 +65,10 @@ class TemplateTests(unittest.TestCase):
             ("ApiFunction", "PUT", "/v1/runs/{run_id}/bundles/{bundle_id}/claim"),
         }
         self.assertEqual(routes, expected)
+        # The only route outside IAM is the optional hosted demo, off unless HostWebsite=true.
+        self.assertEqual(public, {("HostedApi", "Hosted", "HostedFunction", "ANY", "/{proxy+}")})
+        self.assertEqual(RESOURCES["HostedApi"]["Condition"], "Hosted")
+        self.assertEqual(TEMPLATE["Parameters"]["HostWebsite"]["Default"], "false")
 
     def test_storage_and_monitoring(self):
         bucket = RESOURCES["PehleArtifactsBucket"]["Properties"]
