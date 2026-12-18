@@ -128,7 +128,7 @@ Priority: **Must** = needed to submit · **Should** = clear improvement, do befo
 | N02 | Presenter keyboard shortcuts | Done | 1 h | | |
 | N03 | Glossary pop-ups for hard terms | Done | 1.5 h | | |
 | T6.3 | Schematic zone map | Done | 4 h | | |
-| T9.2 | `sam build` evidence (no deploy) | Could | 1 h | SAM CLI installed | |
+| T9.2 | `sam build` evidence (no deploy) | Done | 1 h | SAM CLI installed | SAM CLI 1.175.0; build and lint output in `docs/evidence/sam-build.txt` |
 | T8.1 | Automated browser test with Playwright | Could | 3 h | Needs OK (download) | |
 | N04 | Coordinator call list, printable | Done | 1.5 h | | |
 | N05 | "Adapt Pehle to your village" guide | Done | 2 h | | |

@@ -29,7 +29,7 @@ Other views:
 
 ## Where AWS runs
 
-The default replay uses the [AWS SDK for Python](https://github.com/boto/boto3) to read and write forecast snapshots and transact inventory changes. [Moto](https://github.com/getmoto/moto) emulates S3 and DynamoDB locally. The [AWS SAM template](infra/template.yaml) can be built locally. No AWS account is required for this path.
+The default replay uses the [AWS SDK for Python](https://github.com/boto/boto3) to read and write forecast snapshots and transact inventory changes. [Moto](https://github.com/getmoto/moto) emulates S3 and DynamoDB locally. The [AWS SAM template](infra/template.yaml) builds locally and passes `sam validate --lint` ([saved output](docs/evidence/sam-build.txt): built locally, not deployed). No AWS account is required for this path.
 
 The people, alert history, January weather and delivery are simulated. The phone uses an installed Hindi voice when available. The separate Polly function, Step Functions workflow and hosted deployment have no live verification. The default **Forecast-driven** mode starts with empty alert and confirmation records. The engine screens ten farmers and sends eight in-app alerts. Select Geeta’s wheat profile to see why she has no alert. **Scripted practice** starts a separate run with ten seeded alerts and six confirmations. No messages are sent to real people.
 

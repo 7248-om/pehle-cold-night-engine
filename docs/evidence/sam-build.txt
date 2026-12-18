@@ -1,0 +1,53 @@
+# sam build, run locally on 18 Dec 2026 (SAM CLI 1.175.0). Builds only: nothing was deployed and no AWS account was used.
+$ sam build
+/opt/homebrew/Cellar/aws-sam-cli/1.175.0/libexec/lib/python3.15/site-packages/OpenSSL/crypto.py:77: CryptographyDeprecationWarning: DSA is deprecated and support will be removed in a future release. Use a more modern signature algorithm.
+  dsa.DSAPrivateKey,
+/opt/homebrew/Cellar/aws-sam-cli/1.175.0/libexec/lib/python3.15/site-packages/OpenSSL/crypto.py:84: CryptographyDeprecationWarning: DSA is deprecated and support will be removed in a future release. Use a more modern signature algorithm.
+  dsa.DSAPublicKey,
+Building codeuri: <repo>/backend runtime: python3.12 architecture: x86_64 functions: ApiFunction
+ApiFunction: Running CustomMakeBuilder:CopySource
+ApiFunction: Running CustomMakeBuilder:MakeBuild
+ApiFunction: Current Artifacts Directory : <repo>/infra/.aws-sam/build/ApiFunction
+Building codeuri: <repo>/backend runtime: python3.12 architecture: x86_64 functions: PreviewFunction
+PreviewFunction: Running CustomMakeBuilder:CopySource
+PreviewFunction: Running CustomMakeBuilder:MakeBuild
+PreviewFunction: Current Artifacts Directory : <repo>/infra/.aws-sam/build/PreviewFunction
+Building codeuri: <repo>/backend runtime: python3.12 architecture: x86_64 functions: IngestForecastFunction
+IngestForecastFunction: Running CustomMakeBuilder:CopySource
+IngestForecastFunction: Running CustomMakeBuilder:MakeBuild
+IngestForecastFunction: Current Artifacts Directory : <repo>/infra/.aws-sam/build/IngestForecastFunction
+Building codeuri: <repo>/backend runtime: python3.12 architecture: x86_64 functions: EvaluateNightFunction
+EvaluateNightFunction: Running CustomMakeBuilder:CopySource
+EvaluateNightFunction: Running CustomMakeBuilder:MakeBuild
+EvaluateNightFunction: Current Artifacts Directory : <repo>/infra/.aws-sam/build/EvaluateNightFunction
+Building codeuri: <repo>/backend runtime: python3.12 architecture: x86_64 functions: ConfirmAlertFunction
+ConfirmAlertFunction: Running CustomMakeBuilder:CopySource
+ConfirmAlertFunction: Running CustomMakeBuilder:MakeBuild
+ConfirmAlertFunction: Current Artifacts Directory : <repo>/infra/.aws-sam/build/ConfirmAlertFunction
+Building codeuri: <repo>/backend runtime: python3.12 architecture: x86_64 functions: ClaimBundleFunction
+ClaimBundleFunction: Running CustomMakeBuilder:CopySource
+ClaimBundleFunction: Running CustomMakeBuilder:MakeBuild
+ClaimBundleFunction: Current Artifacts Directory : <repo>/infra/.aws-sam/build/ClaimBundleFunction
+Building codeuri: <repo>/backend runtime: python3.12 architecture: x86_64 functions: VoiceFunction
+VoiceFunction: Running CustomMakeBuilder:CopySource
+VoiceFunction: Running CustomMakeBuilder:MakeBuild
+VoiceFunction: Current Artifacts Directory : <repo>/infra/.aws-sam/build/VoiceFunction
+
+Build Succeeded
+
+Built Artifacts  : .aws-sam/build
+Built Template   : .aws-sam/build/template.yaml
+
+Commands you can use next
+=========================
+[*] Validate SAM template: sam validate
+[*] Invoke Function: sam local invoke
+[*] Test Function in the Cloud: sam sync --stack-name {{stack-name}} --watch
+[*] Deploy: sam deploy --guided
+
+$ sam validate --lint
+/opt/homebrew/Cellar/aws-sam-cli/1.175.0/libexec/lib/python3.15/site-packages/OpenSSL/crypto.py:77: CryptographyDeprecationWarning: DSA is deprecated and support will be removed in a future release. Use a more modern signature algorithm.
+  dsa.DSAPrivateKey,
+/opt/homebrew/Cellar/aws-sam-cli/1.175.0/libexec/lib/python3.15/site-packages/OpenSSL/crypto.py:84: CryptographyDeprecationWarning: DSA is deprecated and support will be removed in a future release. Use a more modern signature algorithm.
+  dsa.DSAPublicKey,
+<repo>/infra/template.yaml is a valid SAM Template
