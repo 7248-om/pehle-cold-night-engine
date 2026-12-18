@@ -8,7 +8,7 @@ from uuid import uuid4
 
 from botocore.exceptions import ClientError
 
-from pehle_engine.fulfillment import conditional_put, history, transition, StaleDispatch
+from pehle_engine.fulfillment import awaiting_approval, conditional_put, history, transition, StaleDispatch
 from pehle_engine.presentation import decision_view
 from pehle_engine.storage import Run, request_key, token
 from pehle_engine.forecast_alerts import (FORECAST, PRACTICE, alert_events, dashboard_counts,
@@ -141,8 +141,10 @@ class LocalAPI:
             "zones": ("ZONE", "zone_id", "name", "lat", "lon", "people_needing_shelter", "vulnerability_score"),
             "shelters": ("SHELTER", "shelter_id", "zone_id", "beds_total", "beds_occupied", "blankets_available"),
         }
+        approval = self.get(run.key("APPROVAL"))
         return {"as_of": meta["as_of"], "state": "SCRIPTED", "simulated": True,
                 "events": history(self.demo.rows(run, "AUDIT")),
+                "approval": approval["status"] if approval else None,
                 **{k: [pick(row, *cols) for row in self.demo.rows(run, kind)]
                    for k, (kind, *cols) in fields.items()}}
 
@@ -171,6 +173,8 @@ class LocalAPI:
             missing()
         if bundle.get("reassigned") or bundle["status"] not in ("available", "claimed"):
             raise Problem(409, "STATE_CHANGED", "Bundle already assigned or delivered.")
+        if not self.get(run.key("CLAIM", bundle_id=bundle_id)) and awaiting_approval(self.get(run.key("APPROVAL"))):
+            raise Problem(409, "AWAITING_APPROVAL", "The coordinator has not approved the pickup plan yet.")
         row = self.write_once(run.key("CLAIM", bundle_id=bundle_id), claim(run, bundle, actor, now))
         if row["volunteer_id"] != actor:
             alternative = None

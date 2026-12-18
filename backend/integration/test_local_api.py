@@ -182,6 +182,27 @@ class LocalApiTests(unittest.TestCase):
         last, = [e for e in verified["events"] if e["event"] == "verified"]
         self.assertEqual((last["event"], last["actor"], last["shelter_id"]), ("verified", "C1", "S2"))
 
+    def test_optional_approval_gate(self):
+        def dispatch(actor, expected, action):
+            return self.send("PUT", "/v1/runs/R1/dispatch", expected, actor, {"action": action})
+
+        def claim(actor, bundle, expected):
+            return self.send("PUT", f"/v1/runs/R1/bundles/{bundle}/claim", expected, actor, {"volunteer_id": actor})
+
+        self.assertIsNone(self.example("dispatch", "C1")["approval"])
+        first = claim("V1", "B1", 200)
+        dispatch("V1", 403, "hold")
+        self.assertEqual(dispatch("C1", 200, "hold")["approval"], "awaiting_approval")
+        dispatch("C1", 409, "hold")
+        self.assertEqual(claim("V2", "B2", 409)["error"]["code"], "AWAITING_APPROVAL")
+        self.assertEqual(claim("V1", "B1", 200), first)
+        approved = dispatch("C1", 200, "approve")
+        self.assertEqual(approved["approval"], "approved")
+        gate = sorted(e["event"] for e in approved["events"] if e["entity_id"] == "plan")
+        self.assertEqual(gate, ["approval_required", "plan_approved"])
+        dispatch("C1", 409, "approve")
+        claim("V2", "B2", 200)
+
     def test_claim_retry_and_reroute(self):
         before = self.example("dispatch", "V1")
         self.assertEqual(before["zones"][0]["vulnerability_score"], 0.85)

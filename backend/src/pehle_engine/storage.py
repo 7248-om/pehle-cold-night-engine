@@ -23,6 +23,7 @@ ENTITIES = {
     "FORECAST": ("zone_id", "fetched_at"),
     "DECISION": ("zone_id", "crop", "stage", "fetched_at"),
     "PLAN": ("fetched_at",),
+    "APPROVAL": (),
     "AUDIT": ("timestamp", "event_id"),
 }
 
