@@ -2,7 +2,7 @@
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
-const SCREENS = ["Overview", "Forecast & cutoffs", "Farmer phone", "Community", "Dispatch", "Dawn report"];
+const SCREENS = ["Overview", "Forecast & cutoffs", "Field plan", "Farmer phone", "Community", "Dispatch", "Dawn report"];
 const tab = (page, name) => page.getByRole("navigation", { name: "Screens" })
   .getByRole("button", { name: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`) }).click();
 const time = (page, chip) => page.getByRole("group", { name: "Jump to replay time" }).getByRole("button", { name: chip, exact: true }).click();
@@ -141,4 +141,28 @@ test("hosted farmer alert decodes the recorded Hindi clip", async ({ page }) => 
   await expect.poll(() => audio.evaluate(el => el.duration)).toBeGreaterThan(5);
   await audio.evaluate(el => el.play());
   await expect.poll(() => audio.evaluate(el => el.currentTime)).toBeGreaterThan(0.2);
+});
+
+test("field plan follows the replay and limits @phone", async ({page}, testInfo) => {
+  if (testInfo.project.name === "phone") await page.setViewportSize({width:360,height:800});
+  await freshRun(page);
+  await tab(page,"Field plan");
+  const panel = page.locator('[data-story-focus="fields"]');
+  await expect(panel).toContainText("3 of 3 models");
+  await time(page,"00:00");
+  await expect(panel).toContainText("4 of 4 models");
+  await expect(panel).toContainText("6 h");
+  await panel.getByText("+1 crew h").click();
+  await expect(panel).toContainText("4 of 7 crew hours");
+  await panel.getByLabel("Conservative margin").check();
+  await expect(panel).toContainText("7 h");
+  await panel.getByText("Show as table").click();
+  await expect(panel.getByRole("table")).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize().width);
+  await time(page,"03:00");
+  await expect(panel).toContainText("Start time has passed");
+  await time(page,"21:00");
+  await expect(clock(page)).toContainText("21:00 IST");
+  await page.getByRole("button", {name:"Earlier replay time"}).click();
+  await expect(panel).toContainText("No forecast yet");
 });
