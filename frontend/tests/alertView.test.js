@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ageText, alertPhase, captureText, cropNames } from "../src/alertView.js";
+import { ageText, alertPhase, captureText, cropNames, messageNote } from "../src/alertView.js";
 
 test("the screen follows the stored night, not the tab or the clock", () => {
   assert.equal(alertPhase(null), "waiting");
@@ -24,4 +24,12 @@ test("forecast age and capture date are always spelled out", () => {
   assert.equal(ageText(195, "hi"), "3 घंटे 15 मिनट");
   assert.match(captureText("2026-01-14T21:00:00+05:30", "en"), /14 Jan 2026, 9:00 PM/);
   assert.match(captureText("2026-01-14T21:00:00+05:30", "hi"), /2026, 9:00 PM/);
+});
+
+test("the WhatsApp note never claims more than the server knows", () => {
+  assert.equal(messageNote(undefined), null);
+  assert.equal(messageNote({ status: "sending" }).key, "waSending");
+  assert.equal(messageNote({ status: "accepted" }).key, "waAccepted");
+  assert.deepEqual(messageNote({ status: "failed", reason: "not_allowed" }), { tone: "warn", key: "waNotAllowed" });
+  assert.equal(messageNote({ status: "failed", reason: "other" }).key, "waFailed");
 });

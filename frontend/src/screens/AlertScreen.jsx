@@ -1,7 +1,7 @@
 import React from "react";
 import HindiAudio from "../HindiAudio.jsx";
 import { Button, EmptyState, Icon, Section, Skeleton, StatusChip } from "../ui/index.jsx";
-import { ageText, alertPhase, captureText, cropNames } from "../alertView.js";
+import { ageText, alertPhase, captureText, cropNames, messageNote } from "../alertView.js";
 import { CROP_META, formatTime12 } from "../copy.js";
 import { useLang } from "../langContext.jsx";
 
@@ -42,6 +42,12 @@ function FieldList({ night }) {
   );
 }
 
+function MessageStatus({ message }) {
+  const { t } = useLang();
+  const note = messageNote(message);
+  return note && <p className="notice" data-tone={note.tone} role="status">{t(note.key)}</p>;
+}
+
 export default function AlertScreen({ night, loading, busy, beforeForecast, onFirstForecast, onOpen, onNext }) {
   const { lang, t } = useLang();
   const phase = alertPhase(night);
@@ -74,6 +80,7 @@ export default function AlertScreen({ night, loading, busy, beforeForecast, onFi
         <p className="alert-lead">{t("alertPreview", { crops: cropNames(alert.fields_at_risk, lang) })}</p>
         <Button variant="primary" className="btn-lg alert-main" busy={busy} disabled={loading || night.read_only}
           onClick={onOpen}>{t("openMessage")}</Button>
+        <MessageStatus message={night.message} />
         <p className="tag">{t("simulatedData")}</p>
       </section>
     );
@@ -86,6 +93,7 @@ export default function AlertScreen({ night, loading, busy, beforeForecast, onFi
       {alert.risk_passed && <p className="notice" data-tone="info" role="status">{t("alertRiskPassed")}</p>}
       <p className="alert-text" lang={lang}>{lang === "en" ? alert.text_en : alert.text_hi}</p>
       <HindiAudio text={lang === "en" ? alert.text_en : alert.text_hi} rawHindi={alert.text_hi} url={alert.audio_url} />
+      <MessageStatus message={night.message} />
       {alert.action_by && (
         <p className="alert-deadline"><strong>{t("alertDecideBy", { time: formatTime12(alert.action_by) })}</strong>
           <span className="small muted">{t("alertDeadlineRule")}</span></p>
