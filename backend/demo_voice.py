@@ -21,7 +21,7 @@ def messages():
 
 def render(provider, text, path):
     if provider == "polly":
-        subprocess.run(["aws", "--profile", "pehle", "--region", "ap-south-1",
+        subprocess.run(["aws", "--profile", "pehle",
                         "polly", "synthesize-speech", "--engine", "neural",
                         "--voice-id", "Kajal", "--language-code", "hi-IN",
                         "--output-format", "mp3", "--text", text, str(path)], check=True)

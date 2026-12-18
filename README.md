@@ -117,6 +117,6 @@ See [docs/verification-checklist.md](docs/verification-checklist.md) before conf
 
 ### Optional offline Hindi narration
 
-Before starting Vite or building, run `python3 backend/demo_voice.py mac` on a Mac with Lekha installed. For Amazon Polly, use `python3 backend/demo_voice.py polly` with the AWS CLI profile `pehle` and access to speech synthesis in Mumbai. This may consume credits for up to six requests per uncached run. Playback uses local files and needs no AWS credentials.
+Before starting Vite or building, run `python3 backend/demo_voice.py mac` on a Mac with Lekha installed. For Amazon Polly, use `python3 backend/demo_voice.py polly` with the AWS CLI profile `pehle` and access to speech synthesis in the configured project region. This may consume credits for up to six requests per uncached run. Playback uses local files and needs no AWS credentials.
 
 The pack covers three crops at 1 and 3 AM. Only an exact text match selects a recording. Other messages retain device speech and readable text. Generated files stay on the build machine and are included in the frontend build. Teammates running from source can generate their own pack or skip this step.
