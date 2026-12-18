@@ -1,8 +1,5 @@
-// The night as six steps, each with a state at the current replay time.
+// The night as four steps, each with a state at the current replay time.
 // Built only from data the app already loaded. States: done · active · attention · waiting.
-import { blanketPlan } from "./blanketPlan.js";
-
-const RESERVED = new Set(["claimed", "picked_up", "delivered", "verified"]);
 const clock = iso => (iso ? String(iso).slice(11, 16) : null);
 const decision = (forecast, audience) => forecast?.decisions?.find(d => d.audience === audience) ?? null;
 
@@ -12,25 +9,15 @@ function windowState(d) {
   return "done";
 }
 
-export function overviewKpis({ forecast, dashboard, dispatch }) {
+export function overviewKpis({ dashboard }) {
   const sent = dashboard ? (dashboard.sent_total ?? dashboard.total ?? 0) : null;
   const flagged = dashboard?.follow_up?.filter(r => r.status === "FLAGGED").length ?? null;
-  let blankets = null;
-  if (forecast?.decisions && dispatch?.bundles) {
-    const plan = blanketPlan(dispatch, forecast);
-    if (plan.needed !== undefined) blankets = { covered: plan.covered, needed: plan.needed, unmet: plan.unmet };
-  }
-  const bundles = dispatch?.bundles
-    ? { reserved: dispatch.bundles.filter(b => RESERVED.has(b.status)).length, total: dispatch.bundles.length }
-    : null;
-  return { sent, confirmed: dashboard?.confirmed ?? null, flagged, blankets, bundles };
+  return { sent, confirmed: dashboard?.confirmed ?? null, flagged };
 }
 
-export function journeySteps({ forecast, dashboard, dispatch, atEnd = false }) {
+export function journeySteps({ forecast, dashboard, atEnd = false }) {
   const farmer = decision(forecast, "farmer");
-  const shelter = decision(forecast, "shelter");
-  const volunteer = decision(forecast, "volunteer");
-  const k = overviewKpis({ forecast, dashboard, dispatch });
+  const k = overviewKpis({ dashboard });
   const alertsOut = Boolean(farmer?.first_crossing) && (k.sent ?? 0) > 0;
 
   let confirmState = "waiting";
@@ -48,14 +35,6 @@ export function journeySteps({ forecast, dashboard, dispatch, atEnd = false }) {
     { id: "alert", label: "Farmer alerts", state: alertsOut ? "done" : windowState(farmer),
       detail: alertsOut ? `${k.sent} sent from ${clock(farmer.first_crossing)} IST` : "Cutoff not crossed yet" },
     { id: "confirm", label: "Confirmations", state: confirmState, detail: confirmDetail },
-    { id: "shelter", label: "Shelter prep", state: windowState(shelter),
-      detail: shelter?.first_crossing
-        ? (k.blankets ? `${k.blankets.covered} of ${k.blankets.needed} blankets covered` : `From ${clock(shelter.first_crossing)} IST`)
-        : "Cutoff not crossed yet" },
-    { id: "volunteer", label: "Volunteer delivery", state: windowState(volunteer),
-      detail: volunteer?.first_crossing
-        ? (k.bundles ? `${k.bundles.reserved} of ${k.bundles.total} bundles reserved` : `From ${clock(volunteer.first_crossing)} IST`)
-        : "Cutoff not crossed yet" },
     { id: "report", label: "Dawn report", state: atEnd ? "done" : "waiting",
       detail: atEnd ? "Ready" : "At 05:00 IST" },
   ];

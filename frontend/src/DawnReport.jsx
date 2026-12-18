@@ -10,18 +10,17 @@ const PILOT = [
   "Whether fields that were covered had less frost damage than fields that were not, using field thermometers and crop checks",
   "How many alerts were false alarms or missed cold nights across a whole season",
   "Whether farmers act on the advice, not only tap Done, and how quickly",
-  "Real costs of each action for farmers, shelters and volunteers, to replace the demo cutoffs",
-  "Blankets actually delivered and people actually sheltered, counted on site",
+  "Real costs of each action for farmers, to replace the demo cutoff",
 ];
 
 // End-of-night summary of the local replay. Records what the demo did, not real outcomes.
-export default function DawnReport({ forecast, dashboard, dispatch }) {
-  const report = dawnReport({ forecast, dashboard, dispatch });
+export default function DawnReport({ forecast, dashboard }) {
+  const report = dawnReport({ forecast, dashboard });
   if (!report) return null;
-  const { alerts, blankets, bundles } = report;
+  const { alerts } = report;
 
   function downloadLog() {
-    const log = nightLog({ forecast, dashboard, dispatch });
+    const log = nightLog({ forecast, dashboard });
     if (!log) return;
     const blob = new Blob([JSON.stringify(log, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
@@ -45,7 +44,7 @@ export default function DawnReport({ forecast, dashboard, dispatch }) {
             <ul>
               {report.actions.map(a => <li key={a.audience}>{a.label}: <strong>{at(a.firstCrossing)}</strong></li>)}
             </ul>
-            {report.singleRule && <span>A single cold alarm would have alerted all of them at {at(report.singleRule)}.</span>}
+            {report.singleRule && <span>A single cold alarm that ignores the crop would have rung at {at(report.singleRule)}.</span>}
           </dd>
         </div>
         <div>
@@ -55,19 +54,6 @@ export default function DawnReport({ forecast, dashboard, dispatch }) {
             {alerts.screened !== null && <> · {alerts.screened} farmers screened</>}
             {alerts.replyMinutes.length > 0 && <><br />Replies came {minutes(alerts.replyMinutes)} after sending</>}
             {alerts.flagged.length > 0 && <><br />Follow up in person: {alerts.flagged.join(", ")}</>}
-          </dd>
-        </div>
-        {blankets && (
-          <div>
-            <dt>Blankets</dt>
-            <dd><strong>{blankets.covered} of {blankets.needed}</strong> covered · {blankets.unmet} still needed</dd>
-          </div>
-        )}
-        <div>
-          <dt>Bundles</dt>
-          <dd>
-            <strong>{bundles.claimed} of {bundles.total}</strong> reserved by a volunteer
-            {bundles.reassigned > 0 && <> · {bundles.reassigned} reassigned</>}
           </dd>
         </div>
       </dl>

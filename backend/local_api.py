@@ -9,15 +9,14 @@ from uuid import uuid4
 
 from botocore.exceptions import ClientError
 
-from pehle_engine.fulfillment import (awaiting_approval, claim_open, conditional_put, history,
-                                     transition, StaleDispatch)
 from pehle_engine.presentation import decision_view
 from pehle_engine.storage import Run, request_key, token
 from pehle_engine.forecast_alerts import (FORECAST, PRACTICE, alert_events, dashboard_counts,
                                           not_alerted_farmers, scope)
 from pehle_engine.hindi import demo_alert
+from pehle_engine.night_flow import night_view, state_at
 from pehle_engine.timing import timestamp
-from pehle_engine.transactions import claim, confirm, transact_items
+from pehle_engine.transactions import confirm, open_alert, transact_items
 from replay import advance, native
 
 
@@ -65,7 +64,7 @@ class LocalAPI:
         meta = self.demo.metadata(run)
         if meta["state"] != "READY":
             raise Problem(409, "RUN_CLOSED", "Select a ready replay.")
-        for role in ("COORDINATOR", "FARMER", "VOLUNTEER"):
+        for role in ("COORDINATOR", "FARMER"):
             key = run.key(role, **{role.lower() + "_id": actor})
             if self.get(key):
                 credential = token_urlsafe(32)
@@ -144,23 +143,55 @@ class LocalAPI:
                 "not_alerted": not_alerted_farmers(farmers.values(), alerts, evaluations, zones),
                 "simulated": True}
 
-    def dispatch(self, run, meta):
-        fields = {
-            "bundles": ("BUNDLE", "bundle_id", "point_id", "destination_zone_id", "quantity", "status", "item_type", "volunteer_id", "revision"),
-            "stock": ("STOCK", "point_id", "item_type", "size", "quantity"),
-            "points": ("POINT", "point_id", "name", "zone_id"),
-            "zones": ("ZONE", "zone_id", "name", "lat", "lon", "people_needing_shelter", "vulnerability_score"),
-            "shelters": ("SHELTER", "shelter_id", "zone_id", "beds_total", "beds_occupied", "blankets_available"),
-        }
-        approval = self.get(run.key("APPROVAL"))
-        return {"as_of": meta["as_of"], "state": "SCRIPTED", "simulated": True,
-                "events": history(self.demo.rows(run, "AUDIT")),
-                "approval": approval["status"] if approval else None,
-                **{k: [pick(row, *cols) for row in self.demo.rows(run, kind)]
-                   for k, (kind, *cols) in fields.items()}}
+    def night(self, run, meta, farm, as_of=None):
+        row = self.get(run.key("NIGHT", farm_id=farm["farm_id"], night=meta["night"]))
+        cursor = timestamp(meta["as_of"])
+        now = timestamp(as_of) if as_of else cursor
+        if now > cursor:
+            invalid("Move the replay clock forward first.")
+        try:
+            capture = self.demo.snapshot(run, now.isoformat())
+        except KeyError:
+            raise
+        except LookupError as exc:
+            raise Problem(503, "NO_FORECAST", "No forecast is stored for this time yet.") from exc
+        night = native(row)
+        alert = (night["alert"] and self.get(run.key("ALERT", alert_id=night["alert"]["alert_id"]))) or {}
+        return night_view(night, alert, now, cursor, capture)
+
+    def farm_request(self, method, run, role, actor, meta, farm_id, action, query, body):
+        farm = self.get(run.key("FARM", farm_id=farm_id))
+        if not farm:
+            missing()
+        require(role == "FARMER" and farm["farmer_id"] == actor)
+        if method == "GET" and action == "night":
+            args = parse_qs(query, keep_blank_values=True, strict_parsing=True) if query else {}
+            if set(args) - {"as_of"} or any(len(v) != 1 for v in args.values()):
+                invalid("Only as_of is accepted.")
+            return 200, self.night(run, meta, farm, args.get("as_of", [None])[0])
+        if method == "PUT" and action == "alert/opened" and not query:
+            validate(body)
+            key = run.key("NIGHT", farm_id=farm_id, night=meta["night"])
+
+            def opened():
+                row = self.get(key)
+                return row if "alert_opened" in row["times"] else None
+
+            row = self.get(key)
+            state = state_at(row, timestamp(meta["as_of"]))
+            if state not in ("alert_sent", "alert_opened"):
+                raise Problem(409, "WRONG_STATE", "There is no alert to open tonight.", state=state)
+            record = {k: v for k, v in row.items() if k not in ("pk", "sk")}
+            self.commit(opened, open_alert(run, record, actor, meta["as_of"]))
+            return 200, self.night(run, meta, farm)
+        missing()
 
     def write_once(self, key, plan):
-        existing = self.get(key)
+        return self.commit(lambda: self.get(key), plan)
+
+    def commit(self, saved, plan):
+        """Run a conditional write. `saved` returns the earlier result when this one already happened."""
+        existing = saved()
         if existing:
             return existing
         try:
@@ -169,43 +200,14 @@ class LocalAPI:
         except ClientError as exc:
             if exc.response["Error"]["Code"] != "TransactionCanceledException":
                 raise
-            existing = self.get(key)
+            existing = saved()
             if existing:
                 return existing
             if any(r["Code"] == "ConditionalCheckFailed"
                    for r in exc.response.get("CancellationReasons", [])):
                 raise Problem(409, "STATE_CHANGED", "Refresh before trying again.") from exc
             raise
-        return self.get(key)
-
-    def claim_bundle(self, run, actor, bundle_id, now):
-        bundle = self.get(run.key("BUNDLE", bundle_id=bundle_id))
-        if not bundle:
-            missing()
-        if bundle.get("reassigned") or bundle["status"] not in ("available", "claimed"):
-            raise Problem(409, "STATE_CHANGED", "Bundle already assigned or delivered.")
-        if not self.get(run.key("CLAIM", bundle_id=bundle_id)) and awaiting_approval(self.get(run.key("APPROVAL"))):
-            raise Problem(409, "AWAITING_APPROVAL", "The coordinator has not approved the pickup plan yet.")
-        meta = self.demo.metadata(run)
-        if bundle["status"] == "available" and not claim_open(meta, bundle):
-            raise Problem(409, "WINDOW_CLOSED", "The destination pickup window is not open.")
-        plan = claim(run, bundle, actor, meta["as_of"])
-        guard = plan[0]["ConditionCheck"]
-        guard["ConditionExpression"] += " AND as_of = :clock"
-        guard["ExpressionAttributeValues"][":clock"] = meta["as_of"]
-        row = self.write_once(run.key("CLAIM", bundle_id=bundle_id), plan)
-        if row["volunteer_id"] != actor:
-            alternative = None
-            for other in self.demo.rows(run, "BUNDLE"):
-                if other["status"] == "available" and claim_open(meta, other):
-                    stock = self.get(run.key("STOCK", **other))
-                    if stock and stock["quantity"] >= other["quantity"]:
-                        alternative = other["bundle_id"]
-                        break
-            raise Problem(409, "ALREADY_CLAIMED", "Choose another bundle.",
-                          alternative_bundle_id=alternative)
-        return {**pick(row, "bundle_id", "volunteer_id", "status"),
-                "claimed_at": timestamp(row["claimed_at"]).isoformat()}
+        return saved()
 
     def request(self, method, path, authorization, body=None):
         found = self.lookup(authorization)
@@ -225,6 +227,9 @@ class LocalAPI:
         if meta["state"] != "READY":
             raise Problem(409, "RUN_CLOSED", "Select a ready replay.")
         action = route[2]
+        farm = re.fullmatch(r"farms/([A-Za-z0-9_-]+)/(.+)", action)
+        if farm:
+            return self.farm_request(method, run, role, actor, meta, farm[1], farm[2], url.query, body)
         if action == "field-plan":
             from pehle_engine.field_plan import read_plan
             if method != "GET":
@@ -264,27 +269,6 @@ class LocalAPI:
         if action == "dashboard" and method == "GET":
             require(coordinator)
             return 200, self.dashboard(run, meta)
-        if action == "dispatch" and method == "PUT":
-            try:
-                changes = transition(run, self.get, self.demo.rows(run, "SHELTER"),
-                                     role.lower(), actor, body or {}, meta["as_of"])
-                plan = [{"ConditionCheck": {"Key": run.meta, "ConditionExpression": "#s = :ready",
-                         "ExpressionAttributeNames": {"#s": "state"},
-                         "ExpressionAttributeValues": {":ready": "READY"}}}]
-                plan.extend(conditional_put(*change) for change in changes)
-                self.demo.client.transact_write_items(TransactItems=transact_items(self.demo.table.name, plan))
-            except PermissionError as exc:
-                raise Problem(403, "FORBIDDEN", str(exc)) from exc
-            except StaleDispatch as exc:
-                raise Problem(409, "STATE_CHANGED", str(exc)) from exc
-            except ClientError as exc:
-                if exc.response["Error"]["Code"] != "TransactionCanceledException":
-                    raise
-                raise Problem(409, "STATE_CHANGED", "Refresh dispatch.") from exc
-            return 200, native(self.dispatch(run, meta))
-        if action == "dispatch" and method == "GET":
-            require(coordinator or role == "VOLUNTEER")
-            return 200, native(self.dispatch(run, meta))
         alert = re.fullmatch(r"alerts/([A-Za-z0-9_-]+)(/confirmation)?", action)
         if alert:
             require(role == "FARMER")
@@ -309,10 +293,4 @@ class LocalAPI:
                                         confirm(run, alert[1], actor, meta["as_of"]))
                 return 200, {"alert_id": alert[1], "farmer_id": actor, "status": "CONFIRMED",
                              "confirmed_at": timestamp(saved["confirmed_at"]).isoformat()}
-        match = re.fullmatch(r"bundles/([A-Za-z0-9_-]+)/claim", action)
-        if method == "PUT" and match:
-            require(role == "VOLUNTEER")
-            validate(body, "volunteer_id")
-            require(actor == body["volunteer_id"])
-            return 200, self.claim_bundle(run, actor, match[1], meta["as_of"])
         missing()

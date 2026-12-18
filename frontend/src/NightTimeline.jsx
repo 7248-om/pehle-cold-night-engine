@@ -6,10 +6,10 @@ const at = iso => clock.format(new Date(String(iso).replace(/(\.\d{3})\d+/, "$1"
 // Axis labels stay inside the track at either end.
 const shift = pct => (pct === 0 ? "0" : pct === 100 ? "-100%" : "-50%");
 
-export default function NightTimeline({ forecast, dashboard, dispatch }) {
+export default function NightTimeline({ forecast, dashboard }) {
   const ref = useRef(null);
   const [trackPx, setTrackPx] = useState(600);
-  const { lanes, ticks, now } = buildTimeline({ forecast, dashboard, dispatch }, { trackPx });
+  const { lanes, ticks, now } = buildTimeline({ forecast, dashboard }, { trackPx });
   const shown = lanes.length > 0;
   // Re-attach when the section first appears; it renders nothing until a lane exists.
   useLayoutEffect(() => {

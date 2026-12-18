@@ -1,10 +1,6 @@
 {
   "_notice": "Illustrative relative weights for replay only. Each C and L pair uses the same scale.",
   "default_zone_id": "agra-khandauli-01",
-  "defaults": {
-    "shelter": {"cost_weight": 0.35, "loss_weight": 1.0},
-    "volunteer": {"cost_weight": 0.45, "loss_weight": 0.9}
-  },
   "zones": {
     "agra-khandauli-01": {},
     "agra-khandauli-02": {
@@ -12,11 +8,8 @@
         "mustard": {
           "pod_filling": {"cost_weight": 0.30, "loss_weight": 0.85}
         }
-      },
-      "shelter": {"cost_weight": 0.30, "loss_weight": 1.0}
+      }
     },
-    "agra-khandauli-03": {
-      "volunteer": {"cost_weight": 0.54, "loss_weight": 0.9}
-    }
+    "agra-khandauli-03": {}
   }
 }

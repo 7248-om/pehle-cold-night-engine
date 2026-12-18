@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 RiskLevel = Literal["LOW", "WATCH", "HIGH"]
-AudienceType = Literal["farmer", "shelter", "volunteer"]
+AudienceType = Literal["farmer"]
 
 
 @dataclass(frozen=True)

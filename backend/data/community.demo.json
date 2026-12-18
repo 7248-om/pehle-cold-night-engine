@@ -10,27 +10,21 @@
       "name": "Market",
       "lat": 27.32,
       "lon": 78.08,
-      "population": 480,
-      "vulnerability_score": 0.85,
-      "people_needing_shelter": 22
+      "population": 480
     },
     {
       "zone_id": "agra-khandauli-02",
       "name": "North fields",
       "lat": 27.34,
       "lon": 78.09,
-      "population": 350,
-      "vulnerability_score": 0.65,
-      "people_needing_shelter": 14
+      "population": 350
     },
     {
       "zone_id": "agra-khandauli-03",
       "name": "Canal road",
       "lat": 27.31,
       "lon": 78.06,
-      "population": 260,
-      "vulnerability_score": 0.4,
-      "people_needing_shelter": 6
+      "population": 260
     }
   ],
   "farmers": [
@@ -115,95 +109,6 @@
       "stage": "green_foliage"
     }
   ],
-  "shelters": [
-    {
-      "shelter_id": "S1",
-      "zone_id": "agra-khandauli-01",
-      "beds_total": 20,
-      "beds_occupied": 12,
-      "blankets_available": 5
-    },
-    {
-      "shelter_id": "S2",
-      "zone_id": "agra-khandauli-02",
-      "beds_total": 18,
-      "beds_occupied": 10,
-      "blankets_available": 4
-    },
-    {
-      "shelter_id": "S3",
-      "zone_id": "agra-khandauli-03",
-      "beds_total": 12,
-      "beds_occupied": 3,
-      "blankets_available": 7
-    }
-  ],
-  "collection_points": [
-    {
-      "point_id": "P1",
-      "name": "Market hall",
-      "zone_id": "agra-khandauli-01"
-    },
-    {
-      "point_id": "P2",
-      "name": "Canal depot",
-      "zone_id": "agra-khandauli-03"
-    }
-  ],
-  "stock": [
-    {
-      "point_id": "P1",
-      "item_type": "blanket",
-      "size": "adult",
-      "quantity": 10
-    },
-    {
-      "point_id": "P2",
-      "item_type": "blanket",
-      "size": "adult",
-      "quantity": 5
-    }
-  ],
-  "bundles": [
-    {
-      "bundle_id": "B1",
-      "point_id": "P1",
-      "destination_zone_id": "agra-khandauli-01",
-      "item_type": "blanket",
-      "size": "adult",
-      "quantity": 5,
-      "status": "available"
-    },
-    {
-      "bundle_id": "B2",
-      "point_id": "P2",
-      "destination_zone_id": "agra-khandauli-02",
-      "item_type": "blanket",
-      "size": "adult",
-      "quantity": 5,
-      "status": "available"
-    },
-    {
-      "bundle_id": "B3",
-      "point_id": "P1",
-      "destination_zone_id": "agra-khandauli-01",
-      "item_type": "blanket",
-      "size": "adult",
-      "quantity": 5,
-      "status": "available"
-    }
-  ],
-  "volunteers": [
-    {
-      "volunteer_id": "V1",
-      "name": "Isha"
-    },
-    {
-      "volunteer_id": "V2",
-      "name": "Kabir"
-    }
-  ],
-  "claims": [],
   "alerts": [
     {
       "alert_id": "A01",
@@ -337,17 +242,6 @@
       "alert_id": "A07",
       "farmer_id": "F07"
     },
-    "leave_unanswered": "A08",
-    "competing_claims": [
-      {
-        "bundle_id": "B1",
-        "volunteer_id": "V1"
-      },
-      {
-        "bundle_id": "B1",
-        "volunteer_id": "V2"
-      }
-    ],
-    "reroute_bundle_id": "B2"
+    "leave_unanswered": "A08"
   }
 }

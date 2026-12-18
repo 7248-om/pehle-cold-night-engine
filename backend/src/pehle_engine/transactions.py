@@ -56,28 +56,27 @@ def confirm(run: Run, alert_id, farmer_id, at):
     ]
 
 
-def claim(run: Run, bundle, volunteer_id, at):
-    """Use the persisted bundle, never a client-supplied quantity or stock key."""
-    bundle_id = bundle["bundle_id"]
-    qty = bundle["quantity"]
-    if qty <= 0 or int(qty) != qty:
-        raise ValueError("Bundle quantity must be a positive integer")
-    record = {"bundle_id": bundle_id, "volunteer_id": volunteer_id,
-              "status": "claimed", "claimed_at": utc(at)}
+
+def save_night(run: Run, night, before=None):
+    """Store a farm's night. `before` is the revision this write replaces, or None for the first."""
+    item = run.item("NIGHT", night)
+    if before is None:
+        return _put(item)
+    return {"Put": {"Item": item, "ConditionExpression": "revision = :before",
+                    "ExpressionAttributeValues": {":before": before}}}
+
+
+def open_alert(run: Run, night, farmer_id, at):
+    """Record the first time the farmer opens tonight's alert."""
+    alert_id = night["alert"]["alert_id"]
+    opened = {**night, "times": {**night["times"], "alert_opened": at}, "revision": night["revision"] + 1}
     return [
         _ready(run),
-        _update(run.key("BUNDLE", bundle_id=bundle_id),
-                "SET #field = :claimed, volunteer_id = :actor",
-                "#field = :available AND #qty = :qty AND point_id = :point "
-                "AND item_type = :item AND #size = :size AND destination_zone_id = :zone",
-                {":claimed": "claimed", ":actor": volunteer_id, ":available": "available",
-                 ":qty": qty, ":point": bundle["point_id"], ":item": bundle["item_type"],
-                 ":size": bundle["size"], ":zone": bundle["destination_zone_id"]},
-                {"#field": "status", "#size": "size", "#qty": "quantity"}),
-        _update(run.key("STOCK", **bundle), "SET #field = #field - :qty",
-                "#field >= :qty", {":qty": qty}, {"#field": "quantity"}),
-        _put(run.item("CLAIM", record)),
-        _audit(run, at, "claimed", bundle_id, volunteer_id),
+        save_night(run, opened, night["revision"]),
+        _update(run.key("ALERT", alert_id=alert_id), "SET opened_at = :at",
+                "#field = :actor AND attribute_not_exists(opened_at)",
+                {":actor": farmer_id, ":at": at}, {"#field": "farmer_id"}),
+        _audit(run, at, "opened", alert_id, farmer_id),
     ]
 
 

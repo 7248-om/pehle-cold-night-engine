@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  UI_TEXT, dangerBannerState, englishAlertText, fieldOutcomeSummary, formatTime12, readUiLang, uiText, writeUiLang,
+  UI_TEXT, dangerBannerState, englishAlertText, formatTime12, readUiLang, uiText, writeUiLang,
 } from "../src/copy.js";
 import { NAV_TABS, OFFICIAL_TAB_IDS } from "../src/replayConfig.js";
 
@@ -20,22 +20,11 @@ test("dangerBannerState maps safe, ready, frost, and pending levels", () => {
   assert.equal(dangerBannerState({ risk_level: "HIGH", p_event: 0.75, decisions: [] }).level, "danger");
 });
 
-test("fieldOutcomeSummary formats plain Hindi and English outcomes", () => {
-  const out = fieldOutcomeSummary({
-    crop: "potato",
-    run: { start: "2026-01-14T23:00:00+05:30", stop: "2026-01-15T02:00:00+05:30", hours: 3 },
-    windows: [{ from: "2026-01-15T00:00:00+05:30", to: "2026-01-15T05:00:00+05:30" }],
-  });
-  assert.equal(out.icon, "🥔");
-  assert.match(out.en, /Cover potato tonight\. Run pump 3 hours\./);
-  assert.equal(out.windowText, "11:00 PM – 2:00 AM");
-});
-
 test("bottom navigation stays at 4 farmer-facing tabs", () => {
-  assert.deepEqual(NAV_TABS.map(t => t.id), ["overview", "fields", "farmer", "more"]);
+  assert.deepEqual(NAV_TABS.map(t => t.id), ["alert", "fields", "overview", "more"]);
   assert.ok(OFFICIAL_TAB_IDS.has("forecast"));
   assert.ok(OFFICIAL_TAB_IDS.has("community"));
-  assert.ok(OFFICIAL_TAB_IDS.has("dispatch"));
+  assert.ok(!OFFICIAL_TAB_IDS.has("dispatch"));
   assert.ok(OFFICIAL_TAB_IDS.has("report"));
 });
 

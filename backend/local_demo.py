@@ -26,10 +26,8 @@ from aws_trace import SdkTrace, parse_since
 
 REGION = "ap-south-1"
 BUCKET = "pehle-local-demo"
-KINDS = {"zones": "ZONE", "farmers": "FARMER", "shelters": "SHELTER",
-         "collection_points": "POINT", "stock": "STOCK", "bundles": "BUNDLE",
-         "volunteers": "VOLUNTEER", "alerts": "ALERT", "confirmations": "CONFIRM",
-         "alert_history": "HISTORY", "claims": "CLAIM"}
+KINDS = {"zones": "ZONE", "farmers": "FARMER", "alerts": "ALERT",
+         "confirmations": "CONFIRM", "alert_history": "HISTORY"}
 
 
 def fixture(name):
@@ -101,6 +99,9 @@ class Demo:
         self.table.put_item(Item=meta, ConditionExpression="attribute_not_exists(pk)")
         items = [run.item(kind, row) for name, kind in KINDS.items() for row in seed[name]]
         items.append(run.item("COORDINATOR", {"coordinator_id": "C1", "name": "Demo coordinator"}))
+        farm = fixture("fields.demo.json")
+        items.append(run.item("FARM", {**farm["farm"], "pooling": farm["pooling"], "placeholder": True}))
+        items.extend(run.item("FIELD", row) for row in farm["fields"])
         items.extend(run.item("CROP", row) for row in fixture("crops.json")["crops"])
         zones = {f["farmer_id"]: f["zone_id"] for f in seed["farmers"]}
         for alert in seed["alerts"]:
@@ -150,7 +151,7 @@ class Demo:
                 "simulated": True, "as_of": meta["as_of"],
                 "forecast_at": self.snapshot(run, meta["as_of"])["fetched_at"],
                 "counts": {kind: len(list(self.rows(run, kind))) for kind in
-                           ("FARMER", "ALERT", "CONFIRM", "BUNDLE", "CLAIM", "FORECAST")}}
+                           ("FARMER", "ALERT", "CONFIRM", "FORECAST")}}
 
 
 ORIGINS = {"http://localhost:5173", "http://127.0.0.1:5173"}

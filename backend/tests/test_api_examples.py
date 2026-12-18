@@ -49,15 +49,3 @@ class ApiExamples(unittest.TestCase):
         self.assertCountEqual(pending, [a["alert_id"] for a in dashboard["follow_up"]])
         self.assertEqual(dashboard["total"], len(self.seed["farmers"]))
         self.assertEqual(dashboard["confirmed"], dashboard["total"] - len(pending))
-
-    def test_dispatch_and_conflict(self):
-        bundles = {b["bundle_id"]: b for b in self.seed["bundles"]}
-        for row in self.responses["dispatch"]["bundles"]:
-            self.assertEqual(row, {k: bundles[row["bundle_id"]][k] for k in row})
-        scenario = self.seed["scenario"]
-        for name, request in zip(("claim", "conflict"), scenario["competing_claims"], strict=True):
-            self.assertEqual(self.examples[name]["body"]["volunteer_id"], request["volunteer_id"])
-            self.assertIn("/" + request["bundle_id"] + "/", self.examples[name]["path"])
-        self.assertEqual(self.examples["conflict"]["status"], 409)
-        self.assertEqual(self.responses["conflict"]["error"]["alternative_bundle_id"],
-                         scenario["reroute_bundle_id"])

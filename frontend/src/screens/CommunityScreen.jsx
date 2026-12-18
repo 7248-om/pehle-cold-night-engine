@@ -7,7 +7,7 @@ import { EmptyState, Kpi, Section, Skeleton } from "../ui/index.jsx";
 import { formatTime12 } from "../copy.js";
 import { useLang } from "../langContext.jsx";
 
-export default function CommunityScreen({ dashboard, dispatch, forecast, practice, loading, lang, onLang, asOf }) {
+export default function CommunityScreen({ dashboard, forecast, practice, loading, lang, onLang, asOf }) {
   const { t } = useLang();
   const sent = dashboard ? (dashboard.sent_total ?? dashboard.total ?? 0) : 0;
   const flagged = dashboard?.follow_up?.filter(r => r.status === "FLAGGED").length ?? 0;
@@ -50,8 +50,8 @@ export default function CommunityScreen({ dashboard, dispatch, forecast, practic
           </Section>
           {!practice && (
             <div className="grid-2" data-story-focus="follow-up">
-              <NextActions dashboard={dashboard} dispatch={dispatch} forecast={forecast} lang={lang} />
-              <CallList dashboard={dashboard} dispatch={dispatch} asOf={asOf ?? formatTime12(forecast?.as_of)} lang={lang} />
+              <NextActions dashboard={dashboard} lang={lang} />
+              <CallList dashboard={dashboard} asOf={asOf ?? formatTime12(forecast?.as_of)} lang={lang} />
             </div>
           )}
           <CommunityDashboard data={dashboard} lang={lang} />

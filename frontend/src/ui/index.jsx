@@ -6,17 +6,13 @@ import { uiText } from "../copy.js";
 
 export { default as Icon } from "./icons.jsx";
 
-export const AUDIENCE_NAME = { farmer: "किसान · Farmer", shelter: "रैन बसेरा · Shelter", volunteer: "मदद · Helpers" };
-export const AUDIENCE_ACTION = {
-  farmer: "फसल बचाएँ · Protect crop",
-  shelter: "कंबल व बिस्तर तैयार करें · Ready beds",
-  volunteer: "कंबल पहुँचाएँ · Deliver blankets",
-};
+export const AUDIENCE_NAME = { farmer: "किसान · Farmer" };
+export const AUDIENCE_ACTION = { farmer: "फसल बचाएँ · Protect crop" };
 
-const AUDIENCE_NAME_KEY = { farmer: "audienceFarmer", shelter: "audienceShelter", volunteer: "audienceVolunteer" };
+const AUDIENCE_NAME_KEY = { farmer: "audienceFarmer" };
 export const audienceLabel = (audience, lang = "hi") => uiText(lang, AUDIENCE_NAME_KEY[audience] ?? audience);
 export const audienceActionLabel = (audience, lang = "hi") => {
-  const keys = { farmer: "needCare", shelter: "readyBeds", volunteer: "deliverBlankets" };
+  const keys = { farmer: "needCare" };
   return uiText(lang, keys[audience] ?? audience);
 };
 

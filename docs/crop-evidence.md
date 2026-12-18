@@ -27,7 +27,7 @@ For wheat, three consecutive hourly readings at or below the boundary span two h
 
 The nightly effective minimum is the mean of model minima. The worst hour identifies the lowest adjusted reading across models. The lowest raw air temperature may occur at a different hour. The nightly rating also considers model spread. Hourly explanations and the estimated event score serve different purposes.
 
-Shelter and volunteer decisions use raw 2 m minima against a configurable `zone_threshold_c` (1.5°C demo default). This is a planning assumption without local validation. Neither crop choice nor estimated leaf cooling changes that signal.
+The chart’s air cutoff and the single-alarm comparison use raw 2 m minima against a configurable `zone_threshold_c` (1.5°C demo default). This is a planning assumption without local validation. Neither crop choice nor estimated leaf cooling changes that signal.
 
 ## Forecast uncertainty and alert sensitivity
 

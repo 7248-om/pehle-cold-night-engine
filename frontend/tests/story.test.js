@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { STORY, storyKeyStep } from "../src/story.js";
-import { FARMER_PROFILES, REPLAY_TICKS, ROLES, TABS } from "../src/replayConfig.js";
+import { FARMER_PROFILES, REPLAY_TICKS, TABS } from "../src/replayConfig.js";
 
-test("every story beat points at a real tick, tab, farmer and role", () => {
+test("every story beat points at a real tick, tab and farmer", () => {
   const ticks = new Set(REPLAY_TICKS.map(t => t.iso));
   const tabs = new Set(TABS.map(t => t.id));
   const farmers = new Set(FARMER_PROFILES.map(f => f.farmerId));
@@ -11,7 +11,6 @@ test("every story beat points at a real tick, tab, farmer and role", () => {
     assert.ok(ticks.has(beat.tick), `${beat.id} tick`);
     assert.ok(tabs.has(beat.tab), `${beat.id} tab`);
     assert.ok(farmers.has(beat.farmerId), `${beat.id} farmer`);
-    assert.ok(ROLES.includes(beat.role), `${beat.id} role`);
     assert.ok(beat.title && beat.caption, `${beat.id} text`);
   }
 });
@@ -28,7 +27,7 @@ test("story never starts before the first forecast", () => {
 
 test("view links pick a known time and tab and ignore anything else", async () => {
   const { linkedView } = await import("../src/replayConfig.js");
-  assert.deepEqual(linkedView("?at=03:00&tab=dispatch"), { tickIndex: 5, tab: "dispatch" });
+  assert.deepEqual(linkedView("?at=03:00&tab=community"), { tickIndex: 5, tab: "community" });
   assert.deepEqual(linkedView("?at=05:00"), { tickIndex: 6, tab: null });
   assert.deepEqual(linkedView("?at=04:00&tab=admin"), { tickIndex: null, tab: null });
   assert.deepEqual(linkedView(""), { tickIndex: null, tab: null });

@@ -1,5 +1,5 @@
-// One axis, three cutoffs, the scores from each forecast capture.
-// Shows why the farmer acts first and volunteers last. Scores are model agreement, not frost probability.
+// One axis, the crop cutoff, and the scores from each forecast capture.
+// Scores are model agreement, not frost probability.
 import { AUDIENCES, captureScores } from "./whatIf.js";
 
 export function cutoffLadder(captures) {

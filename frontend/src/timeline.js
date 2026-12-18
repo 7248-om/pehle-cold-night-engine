@@ -4,7 +4,7 @@ export const NIGHT_END = "2026-01-15T05:00:00+05:30";
 const LEVELS = 4;
 const CHAR_PX = 6.6, DOT_PX = 22, GAP_PX = 8;
 
-const ACTIONS = { farmer: "Farmer crop advice", shelter: "Shelter supplies", volunteer: "Volunteer blankets" };
+const ACTIONS = { farmer: "Farmer crop advice" };
 const ALERT_STEPS = [
   ["send_time", "sent", "sent"],
   ["reminded_at", "reminded", "reminded"],
@@ -38,7 +38,7 @@ export function placeLabels(marks, trackPx = 600) {
   });
 }
 
-export function buildTimeline({ forecast, dashboard, dispatch }, { trackPx = 600, start = NIGHT_START, end = NIGHT_END } = {}) {
+export function buildTimeline({ forecast, dashboard }, { trackPx = 600, start = NIGHT_START, end = NIGHT_END } = {}) {
   const t0 = parse(start), span = parse(end) - t0;
   const pct = iso => {
     if (!iso) return null;
@@ -81,11 +81,6 @@ export function buildTimeline({ forecast, dashboard, dispatch }, { trackPx = 600
       marks: placeLabels([...counts.values()].map(({ word, ...m }) => ({ ...m, label: `${m.names.length} ${word}` })), trackPx),
     });
   }
-
-  const dispatchMarks = (dispatch?.events ?? [])
-    .map(e => ({ kind: e.event, at: e.timestamp, pct: pct(e.timestamp), label: `${e.entity_id} ${e.event.replace("_", " ")}` }))
-    .filter(m => m.pct !== null);
-  if (dispatchMarks.length) lanes.push({ id: "dispatch", label: "Bundles", window: null, marks: placeLabels(dispatchMarks, trackPx) });
 
   const ticks = [];
   for (let h = 0; h <= 8; h += 2) {

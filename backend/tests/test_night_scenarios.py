@@ -31,13 +31,13 @@ def night(minima, *, clear=False, dew_gap=5, duration=1, crop="potato", stage="g
 
 
 class NightScenarios(unittest.TestCase):
-    def test_above_freezing_air_can_trigger_crop_only(self):
+    def test_above_freezing_air_can_trigger_the_crop_rule(self):
         result = night([1.6, 1.7], clear=True, dew_gap=0)
         assessment = result["assessment"]
         self.assertEqual(assessment["air_min_c"], 1.6)
         self.assertEqual(assessment["effective_min_c"], -0.15)
         self.assertEqual(assessment["risk_level"], "HIGH")
-        self.assertEqual([d["should_alert"] for d in result["decisions"]], [True, False, False])
+        self.assertEqual([d["should_alert"] for d in result["decisions"]], [True])
         self.assertEqual(result["decisions"][0]["action_window"]["end"],
                          "2026-12-18T03:00:00+05:30")
 
@@ -60,14 +60,14 @@ class NightScenarios(unittest.TestCase):
             self.assertIsNone(decision["action_window"])
             self.assertEqual(decision["timing_state"], "WAITING")
 
-    def test_disagreement_and_exact_volunteer_boundary(self):
+    def test_disagreement_still_alerts_the_farmer(self):
         result = night([-3, 2])
         for key in ("assessment", "zone_exposure"):
             self.assertEqual(result[key]["risk_level"], "WATCH")
             self.assertTrue(result[key]["strong_disagreement"])
             self.assertEqual(result[key]["p_event"], 0.5)
         self.assertEqual([d["timing_state"] for d in result["decisions"]],
-                         ["OPEN", "OPEN", "WAITING"])
+                         ["OPEN"])
 
     def test_stage_specific_response_to_short_and_sustained_freeze(self):
         potato = night([-2, -2])
@@ -77,7 +77,6 @@ class NightScenarios(unittest.TestCase):
         self.assertEqual(potato["decisions"][0]["timing_state"], "OPEN")
         self.assertEqual(brief["decisions"][0]["timing_state"], "WAITING")
         self.assertEqual(sustained["decisions"][0]["timing_state"], "OPEN")
-        self.assertEqual(potato["decisions"][1:], brief["decisions"][1:])
 
     def test_repeatable_crossings_and_explanations(self):
         ticks = ["2026-01-14T21:00:00+05:30", "2026-01-15T00:00:00+05:30",
@@ -88,7 +87,7 @@ class NightScenarios(unittest.TestCase):
 
         timeline = run()
         self.assertEqual(timeline, run())
-        for index, audience in enumerate(("farmer", "shelter", "volunteer")):
+        for index, audience in enumerate(("farmer",)):
             with self.subTest(audience=audience):
                 sequence = [r["decisions"][index] for r in timeline]
                 crossing = sequence[index]

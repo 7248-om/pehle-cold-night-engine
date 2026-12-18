@@ -2,7 +2,6 @@
 
 import json
 import unittest
-from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
@@ -30,13 +29,8 @@ class CommunityTests(unittest.TestCase):
         self.assertEqual(load(d["forecast_file"])["zone_id"], d["forecast_zone_id"])
         zones = self.index("zones", "zone_id")
         self.assertIn(d["forecast_zone_id"], zones)
-        for zone in zones.values():
-            self.assertTrue(0 <= zone["vulnerability_score"] <= 1)
-        for table in ("farmers", "shelters", "collection_points"):
-            for row in d[table]:
-                self.assertIn(row["zone_id"], zones)
-        for row in d["shelters"]:
-            self.assertTrue(0 <= row["beds_occupied"] <= row["beds_total"])
+        for row in d["farmers"]:
+            self.assertIn(row["zone_id"], zones)
         self.assertEqual(
             {(f["crop"], f["stage"]) for f in d["farmers"]},
             {(c["crop"], c["stage"]) for c in load("crops.json")["crops"]},
@@ -65,27 +59,3 @@ class CommunityTests(unittest.TestCase):
         for record in self.data["alert_history"]:
             self.assertTrue(record["simulated"])
             self.assertIn(record["farmer_id"], farmers)
-
-    def test_bundle_inventory_and_conflict_inputs(self):
-        points = self.index("collection_points", "point_id")
-        zones = self.index("zones", "zone_id")
-        bundles = self.index("bundles", "bundle_id")
-        def quantities(rows):
-            totals = Counter()
-            for row in rows:
-                self.assertIn(row["point_id"], points)
-                self.assertGreater(row["quantity"], 0)
-                totals[row["point_id"], row["item_type"], row["size"]] += row["quantity"]
-            return totals
-        self.assertEqual(quantities(self.data["stock"]), quantities(bundles.values()))
-        for row in bundles.values():
-            self.assertIn(row["destination_zone_id"], zones)
-            self.assertEqual(row["status"], "available")
-        first, second = self.scenario["competing_claims"]
-        self.assertCountEqual([first["volunteer_id"], second["volunteer_id"]],
-                              self.index("volunteers", "volunteer_id").keys())
-        self.assertEqual(first["bundle_id"], second["bundle_id"])
-        self.assertIn(first["bundle_id"], bundles)
-        fallback = self.scenario["reroute_bundle_id"]
-        self.assertIn(fallback, bundles)
-        self.assertNotEqual(first["bundle_id"], fallback)

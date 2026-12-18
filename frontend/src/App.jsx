@@ -6,34 +6,30 @@ import { enqueueTap, replayQueue, syncSummary, restoreQueue, pendingAfterSync } 
 import { readLang, writeLang } from "./coordLabels.js";
 import { DEPLOYMENT } from "./deployment.js";
 import { STORY } from "./story.js";
-import { canClaim, claimLockMessage } from "./claimGate.js";
-import { rerouteReason } from "./rerouteReason.js";
-import { raceOutcome } from "./raceView.js";
 import { skyFor } from "./sky.js";
-import { OFFICIAL_TAB_IDS, FARMER_PROFILES, REPLAY_TICKS, linkedView } from "./replayConfig.js";
-import { PLAIN_WORDS, formatTime12, readUiLang, uiText, writeUiLang } from "./copy.js";
+import { FARM, OFFICIAL_TAB_IDS, FARMER_PROFILES, REPLAY_TICKS, linkedView } from "./replayConfig.js";
+import { formatTime12, readUiLang, uiText, writeUiLang } from "./copy.js";
 import { LanguageProvider } from "./langContext.jsx";
-import { VOLUNTEERS } from "./format.js";
 import Masthead from "./shell/Masthead.jsx";
 import PrimaryNav from "./shell/PrimaryNav.jsx";
 import PresenterRail from "./shell/PresenterRail.jsx";
 import DangerBanner from "./ui/DangerBanner.jsx";
 import { Button, Disclosure, ErrorPanel, Icon } from "./ui/index.jsx";
+import LoginScreen from "./screens/LoginScreen.jsx";
+import AlertScreen from "./screens/AlertScreen.jsx";
 import OverviewScreen from "./screens/OverviewScreen.jsx";
 import ForecastScreen from "./screens/ForecastScreen.jsx";
 import FarmerScreen from "./screens/FarmerScreen.jsx";
 import CommunityScreen from "./screens/CommunityScreen.jsx";
-import DispatchScreen from "./screens/DispatchScreen.jsx";
 import ReportScreen from "./screens/ReportScreen.jsx";
 import MoreScreen from "./screens/MoreScreen.jsx";
 import {
-  updateDispatch,
-  claimBundle,
   confirmAlert,
   fetchAlert,
   fetchDashboard,
   fetchDecisions,
-  fetchDispatch,
+  fetchNight,
+  openFarmAlert,
   startRun,
 } from "./apiClient.js";
 
@@ -53,6 +49,7 @@ function storyRequested() {
   }
 }
 
+const LOGIN_KEY = "pehle.demo.login";
 const replayKey = "pehle.alerts.v2";
 
 function resumeRequest() {
@@ -69,23 +66,34 @@ const DEPLOYMENT_LABEL = DEPLOYMENT === "aws" ? "AWS demo · synthetic data" : "
 
 export default function App() {
   const [linked] = useState(viewFromAddress);
-  const [activeTab, setActiveTab] = useState(linked.tab ?? "overview");
+  const [activeTab, setActiveTab] = useState(linked.tab ?? "alert");
   const [tickIndex, setTickIndex] = useState(2); // 21:15 IST default
   const [farmerId, setFarmerId] = useState("F07");
-  const [volunteerId, setVolunteerId] = useState("V1");
 
   const [runMeta, setRunMeta] = useState(null);
   const [decisionsData, setDecisionsData] = useState(null);
   const [prevDecisionsData, setPrevDecisionsData] = useState(null);
   const [alertData, setAlertData] = useState(null);
   const [dashboardData, setDashboardData] = useState(null);
-  const [dispatchData, setDispatchData] = useState(null);
+
+  const [nightData, setNightData] = useState(null);
+  const [signedIn, setSignedIn] = useState(() => {
+    try { return sessionStorage.getItem(LOGIN_KEY) === FARM.farmerId; } catch { return false; }
+  });
+  const signIn = () => {
+    try { sessionStorage.setItem(LOGIN_KEY, FARM.farmerId); } catch { /* the tab still works for now */ }
+    setActiveTab(linked.tab ?? "alert");
+    setSignedIn(true);
+  };
+  const signOut = () => {
+    try { sessionStorage.removeItem(LOGIN_KEY); } catch { /* ignore */ }
+    setStoryOn(false);
+    setSignedIn(false);
+  };
 
   const [loading, setLoading] = useState(false);
   const [actionBusy, setActionBusy] = useState(false);
   const [error, setError] = useState(null);
-  const [reroute, setReroute] = useState(null);
-  const [race, setRace] = useState(null);
   const mainRef = useRef(null);
   // Simulated network switch for the farmer phone (N09). Off queues Done taps until Sync.
   const [offline, setOffline] = useState(false);
@@ -110,9 +118,6 @@ export default function App() {
   const confirming = useRef(false);
   const practice = runMeta?.scenario === "community.demo";
   const currentTick = REPLAY_TICKS[tickIndex];
-  const volunteerDecision = decisionsData?.decisions?.find(d => d.audience === "volunteer") ?? null;
-  const claimsAllowed = canClaim(volunteerDecision, practice, dispatchData?.approval);
-  const claimNotice = claimLockMessage(volunteerDecision, practice, dispatchData?.approval);
 
   const selectFarmer = id => {
     setFarmerId(id);
@@ -131,8 +136,6 @@ export default function App() {
     setTickIndex(REPLAY_TICKS.findIndex(t => t.iso === beat.tick));
     setActiveTab(beat.tab);
     selectFarmer(beat.farmerId);
-    setVolunteerId(beat.role);
-    setReroute(null);
   };
 
   const loadRunState = useCallback(async (runId, asOfIso, selectedFarmer) => {
@@ -143,7 +146,7 @@ export default function App() {
     setPrevDecisionsData(null);
     setAlertData(null);
     setDashboardData(null);
-    setDispatchData(null);
+    setNightData(null);
     try {
       if (asOfIso === REPLAY_TICKS[0].iso) {
         throw { code: "FORECAST_UNAVAILABLE", message: "The first forecast arrives at 21:00 IST." };
@@ -157,14 +160,14 @@ export default function App() {
       const prevReq = prevTickIso
         ? fetchDecisions(runId, { asOf: prevTickIso, farmerId: selectedFarmer }).catch(() => null)
         : Promise.resolve(null);
-      const [prevDecRes, [alertRes, dashRes, dispRes]] = await Promise.all([
+      const [prevDecRes, nightRes, [alertRes, dashRes]] = await Promise.all([
         prevReq,
-        decRes.read_only ? Promise.resolve([null, null, null]) : Promise.all([
+        fetchNight(runId, { ...FARM, asOf: asOfIso }),
+        decRes.read_only ? Promise.resolve([null, null]) : Promise.all([
           // Forecast-driven runs create an alert only inside an open window, so 404 means none was sent.
           quiet ? null : fetchAlert(runId, selectedFarmer.replace(/^F/, "A"), selectedFarmer)
             .catch(err => { if (!practice && err.status === 404) return null; throw err; }),
-          fetchDashboard(runId, asOfIso),
-          fetchDispatch(runId, asOfIso),
+          fetchDashboard(runId),
         ]),
       ]);
       if (generationId !== generation.current) return;
@@ -172,7 +175,7 @@ export default function App() {
       setPrevDecisionsData(prevDecRes);
       setAlertData(alertRes);
       setDashboardData(dashRes);
-      setDispatchData(dispRes);
+      setNightData(nightRes);
     } catch (err) {
       if (generationId !== generation.current) return;
       setError({
@@ -219,7 +222,6 @@ export default function App() {
         setTickIndex(linked.tickIndex ?? (cursor < 0 ? REPLAY_TICKS.length - 1 : Math.max(2, cursor)));
         setTapQueue(savedQueue);
         setFarmerId(selected);
-        setVolunteerId("V1");
         setRunMeta({ ...meta, scenario });
       } catch (err) {
         setError({
@@ -240,8 +242,6 @@ export default function App() {
 
   useEffect(() => {
     if (!runMeta?.run_id) return;
-    setReroute(null);
-    setRace(null);
     setActionNote("");
     loadRunState(runMeta.run_id, currentTick.iso, farmerId);
   }, [runMeta?.run_id, currentTick.iso, farmerId, loadRunState]);
@@ -254,6 +254,23 @@ export default function App() {
       if (tapQueue.length) setActionNote("Browser storage unavailable. Sync before refreshing.");
     }
   }, [tapQueue, runMeta?.run_id]);
+
+  const handleOpenAlert = async () => {
+    if (!runMeta?.run_id || confirming.current) return;
+    confirming.current = true;
+    setActionBusy(true);
+    const startedAt = generation.current;
+    try {
+      const opened = await openFarmAlert(runMeta.run_id, FARM);
+      if (startedAt === generation.current) setNightData(opened);
+    } catch (err) {
+      setError({ status: err.status, code: err.code, message: err.message, retryable: err.retryable });
+    } finally {
+      confirming.current = false;
+      setActionBusy(false);
+      setTraceVersion(v => v + 1);
+    }
+  };
 
   const handleConfirmDone = async () => {
     if (offline && runMeta?.run_id && alertData && alertData.status !== "CONFIRMED") {
@@ -300,65 +317,6 @@ export default function App() {
     }
   };
 
-  const handleDispatch = async body => {
-    if (actionBusy || !runMeta?.run_id) return;
-    setActionBusy(true);
-    setActionNote("");
-    setReroute(null);
-    setError(null);
-    try {
-      const next = await updateDispatch(runMeta.run_id, volunteerId, body);
-      setDispatchData(next);
-      const labels = { donate: "Donation recorded", reassign: "Reassigned", pickup: "Picked up", deliver: "Delivered", verify: "Shelter receipt recorded",
-        hold: "Claims held until you approve the pickup plan", approve: "Pickup plan approved; volunteers can reserve bundles" };
-      setActionNote(labels[body.action] + (body.bundle_id ? " · " + body.bundle_id : ""));
-      setTraceVersion(v => v + 1);
-    } catch (err) {
-      if (err.status === 409) await loadRunState(runMeta.run_id, currentTick.iso, farmerId);
-      setError(err);
-    } finally {
-      setActionBusy(false);
-    }
-  };
-
-  const handleClaimBundle = async (bundleId, race = false) => {
-    if (!runMeta?.run_id || actionBusy || !claimsAllowed) return;
-    setActionBusy(true);
-    setActionNote("");
-    setReroute(null);
-    setRace(null);
-    const actors = race ? ["V1", "V2"] : [volunteerId];
-    try {
-      const results = await Promise.allSettled(
-        actors.map(actor => claimBundle(runMeta.run_id, bundleId, actor))
-      );
-      const notes = [];
-      let failure;
-      for (const [i, result] of results.entries()) {
-        if (result.status === "fulfilled") {
-          const res = result.value;
-          notes.unshift(`${VOLUNTEERS[res.volunteer_id] ?? res.volunteer_id} reserved ${res.bundle_id} at ${formatTime12(res.claimed_at)}.`);
-        } else if (result.reason.code === "ALREADY_CLAIMED") {
-          const next = result.reason.alternativeBundleId;
-          setVolunteerId(actors[i]);
-          setReroute(next);
-          const winner = results.find(r => r.status === "fulfilled")?.value.volunteer_id;
-          notes.push(`${VOLUNTEERS[actors[i]] ?? actors[i]} missed ${bundleId}` +
-            (winner ? ` because ${VOLUNTEERS[winner] ?? winner} reserved it first. ` : " because it was already reserved. ") +
-            (next ? rerouteReason(next, dispatchData, decisionsData?.zone_p_event) : "No stocked bundles remain."));
-        } else {
-          failure = result.reason;
-        }
-      }
-      await loadRunState(runMeta.run_id, currentTick.iso, farmerId);
-      setRace(raceOutcome(bundleId, actors, results));
-      setActionNote(notes.join(" "));
-      if (failure) setError(failure);
-    } finally {
-      setActionBusy(false);
-    }
-  };
-
   const atEnd = tickIndex === REPLAY_TICKS.length - 1;
   const cursorIndex = decisionsData?.read_only
     ? REPLAY_TICKS.findIndex(t => Date.parse(t.iso) >= Date.parse(decisionsData.cursor)) : -1;
@@ -372,8 +330,12 @@ export default function App() {
   };
 
   let screen;
-  if (activeTab === "overview") {
-    screen = <OverviewScreen forecast={decisionsData} dashboard={dashboardData} dispatch={dispatchData} practice={practice}
+  if (activeTab === "alert") {
+    screen = <AlertScreen night={nightData} loading={loading || !runMeta && !error} busy={actionBusy}
+      beforeForecast={tickIndex === 0} onFirstForecast={() => setTickIndex(1)}
+      onOpen={handleOpenAlert} onNext={() => goTo("fields")} />;
+  } else if (activeTab === "overview") {
+    screen = <OverviewScreen forecast={decisionsData} dashboard={dashboardData} practice={practice}
       atEnd={atEnd} busy={actionBusy} onGo={goTo} onFirstForecast={() => setTickIndex(1)} />;
   } else if (activeTab === "forecast") {
     screen = <ForecastScreen runId={runMeta?.run_id} forecast={decisionsData} previous={prevDecisionsData} farmerId={farmerId}
@@ -385,23 +347,22 @@ export default function App() {
       onFarmer={selectFarmer} practice={practice} loading={loading} busy={actionBusy} error={error} onDone={handleConfirmDone}
       offline={offline} setOffline={setOffline} tapQueue={tapQueue} onSync={handleSync} />;
   } else if (activeTab === "community") {
-    screen = <CommunityScreen dashboard={dashboardData} dispatch={dispatchData} forecast={decisionsData} practice={practice}
+    screen = <CommunityScreen dashboard={dashboardData} forecast={decisionsData} practice={practice}
       loading={loading} lang={uiLang} onLang={setUiLang} asOf={formatTime12(decisionsData?.as_of || currentTick.iso)} />;
-  } else if (activeTab === "dispatch") {
-    screen = <DispatchScreen dispatch={dispatchData} forecast={decisionsData} practice={practice} loading={loading} busy={actionBusy}
-      role={volunteerId} onRole={r => { setVolunteerId(r); setReroute(null); }} reroute={reroute} raceOutcome={race}
-      claimsAllowed={claimsAllowed} claimNotice={claimNotice} volunteerDecision={volunteerDecision}
-      onClaim={id => handleClaimBundle(id)} onRace={() => handleClaimBundle("B1", true)} onDispatch={handleDispatch} />;
   } else if (activeTab === "more") {
-    screen = <MoreScreen dashboard={dashboardData} dispatch={dispatchData} onGo={goTo}
+    screen = <MoreScreen dashboard={dashboardData} onGo={goTo} onSignOut={signOut}
       storyOn={storyOn} onToggleStory={() => { if (storyOn) setStoryOn(false); else { setStoryOn(true); goToBeat(0); } }}
       onOpenDemo={() => { setDrawerOpen(true); window.scrollTo?.({ top: 0 }); }} />;
   } else {
-    screen = <ReportScreen forecast={decisionsData} dashboard={dashboardData} dispatch={dispatchData} practice={practice}
+    screen = <ReportScreen forecast={decisionsData} dashboard={dashboardData} practice={practice}
       atEnd={atEnd} busy={actionBusy} onDawn={() => setTickIndex(REPLAY_TICKS.length - 1)} />;
   }
 
-  const isFarmerScreen = activeTab === "overview" || activeTab === "fields" || activeTab === "farmer";
+  if (!signedIn) {
+    return <LanguageProvider value={{ lang: uiLang, setLang: setUiLang }}><LoginScreen onSignIn={signIn} /></LanguageProvider>;
+  }
+
+  const isFarmerScreen = activeTab === "overview";
   const isOfficialScreen = OFFICIAL_TAB_IDS.has(activeTab);
 
   return (

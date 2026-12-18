@@ -6,11 +6,9 @@ export class ApiError extends Error {
     this.status = status;
     this.code = code;
     this.retryable = Boolean(extra.retryable);
-    this.alternativeBundleId = extra.alternative_bundle_id ?? null;
   }
 }
 
-const lite = import.meta.env.VITE_API_MODE === "lite";
 const sessions = new Map();
 
 async function session(runId, actor) {
@@ -26,13 +24,10 @@ async function session(runId, actor) {
   return sessions.get(key);
 }
 
-async function request(path, { method = "GET", role = "coordinator", actorId = "C1",
-                               body, anonymous = false, scope, clock = false } = {}) {
+async function request(path, { method = "GET", actorId = "C1", body,
+                               anonymous = false, scope, clock = false } = {}) {
   const headers = {};
-  if (lite) {
-    headers["x-pehle-role"] = role;
-    headers["x-pehle-actor-id"] = actorId;
-  } else if (!anonymous) {
+  if (!anonymous) {
     const runId = scope || path.match(/^\/v1\/runs\/([^/]+)/)?.[1];
     headers.authorization = "Bearer " + await session(runId, actorId);
     if (clock) headers["x-pehle-local"] = "1";
@@ -74,17 +69,14 @@ async function request(path, { method = "GET", role = "coordinator", actorId = "
   return data;
 }
 
-export const traceAvailable = !lite;
-
 export function fetchTrace(since = 0) {
   return request(`/local/trace?since=${encodeURIComponent(since)}`, { anonymous: true });
 }
 
 export async function startRun(requestId, scenario) {
-  const status = lite ? null : await request("/local/status", { anonymous: true });
+  const status = await request("/local/status", { anonymous: true });
   return request("/v1/runs", {
-    method: "POST", scope: status?.run_id,
-    role: "coordinator",
+    method: "POST", scope: status.run_id,
     actorId: "C1",
     body: { scenario, request_id: requestId },
   });
@@ -96,20 +88,18 @@ export function fetchDecisions(runId, { asOf, farmerId, crop, stage } = {}) {
   if (farmerId) params.set("farmer_id", farmerId);
   if (crop) params.set("crop", crop);
   if (stage) params.set("stage", stage);
-  if (!lite && asOf) {
+  if (asOf) {
     return request(`/runs/${encodeURIComponent(runId)}/clock?${params}`, {
       scope: runId, clock: true, method: "POST",
     });
   }
   return request(`/v1/runs/${encodeURIComponent(runId)}/decisions?${params.toString()}`, {
-    role: "coordinator",
     actorId: "C1",
   });
 }
 
 export function fetchAlert(runId, alertId, farmerId = "F07") {
   return request(`/v1/runs/${encodeURIComponent(runId)}/alerts/${encodeURIComponent(alertId)}`, {
-    role: "farmer",
     actorId: farmerId,
   });
 }
@@ -119,44 +109,26 @@ export function confirmAlert(runId, alertId, farmerId) {
     `/v1/runs/${encodeURIComponent(runId)}/alerts/${encodeURIComponent(alertId)}/confirmation`,
     {
       method: "PUT",
-      role: "farmer",
       actorId: farmerId,
       body: { farmer_id: farmerId },
     }
   );
 }
 
-export function fetchDashboard(runId, asOf) {
-  const suffix = lite && asOf ? `?as_of=${encodeURIComponent(asOf)}` : "";
-  return request(`/v1/runs/${encodeURIComponent(runId)}/dashboard${suffix}`, {
-    role: "coordinator",
+// Stage 1: one farm, one night. The farm's owner reads it and opens its alert.
+const farmPath = (runId, farmId) => `/v1/runs/${encodeURIComponent(runId)}/farms/${encodeURIComponent(farmId)}`;
+
+export function fetchNight(runId, { farmId, farmerId, asOf }) {
+  return request(`${farmPath(runId, farmId)}/night?${new URLSearchParams({ as_of: asOf })}`, { actorId: farmerId });
+}
+
+export function openFarmAlert(runId, { farmId, farmerId }) {
+  return request(`${farmPath(runId, farmId)}/alert/opened`, { method: "PUT", actorId: farmerId, body: {} });
+}
+
+export function fetchDashboard(runId) {
+  return request(`/v1/runs/${encodeURIComponent(runId)}/dashboard`, {
     actorId: "C1",
-  });
-}
-
-export function fetchDispatch(runId, asOf) {
-  const suffix = lite && asOf ? `?as_of=${encodeURIComponent(asOf)}` : "";
-  return request(`/v1/runs/${encodeURIComponent(runId)}/dispatch${suffix}`, {
-    role: "volunteer",
-    actorId: "V1",
-  });
-}
-
-export function claimBundle(runId, bundleId, volunteerId) {
-  return request(
-    `/v1/runs/${encodeURIComponent(runId)}/bundles/${encodeURIComponent(bundleId)}/claim`,
-    {
-      method: "PUT",
-      role: "volunteer",
-      actorId: volunteerId,
-      body: { volunteer_id: volunteerId },
-    }
-  );
-}
-
-export function updateDispatch(runId, actorId, body) {
-  return request(`/v1/runs/${encodeURIComponent(runId)}/dispatch`, {
-    method: "PUT", role: actorId === "C1" ? "coordinator" : "volunteer", actorId, body,
   });
 }
 

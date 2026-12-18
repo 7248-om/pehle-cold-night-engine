@@ -5,7 +5,8 @@ from .timing import timestamp
 
 
 def changes(alert, now):
-    if alert["audience"] != "farmer":
+    # Opening the alert is enough to stop reminders and the call list.
+    if alert["audience"] != "farmer" or alert.get("opened_at"):
         return {}
     sent = timestamp(alert["send_time"])
     status = alert["status"]
@@ -27,7 +28,8 @@ def updates(alert, now, clear=False):
     values = {f":{k}": v for k, v in fields.items()}
     return [{"Update": {
         "Key": {k: alert[k] for k in ("pk", "sk")},
-        "ConditionExpression": "#status = :before",
+        "ConditionExpression": "#status = :before AND attribute_not_exists(opened_at)" if not clear
+                               else "#status = :before",
         "UpdateExpression": "SET " + ", ".join(f"#{k} = :{k}" for k in fields),
         "ExpressionAttributeNames": names,
         "ExpressionAttributeValues": {**values, ":before": alert["status"]},

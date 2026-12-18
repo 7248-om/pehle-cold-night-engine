@@ -2,8 +2,6 @@ import { modelLabel } from "./chartLayout.js";
 
 const LABELS = {
   farmer: "Farmer",
-  shelter: "Shelter",
-  volunteer: "Volunteer",
 };
 
 // Compare two replay decision responses: new models added and per-audience score/cutoff changes.

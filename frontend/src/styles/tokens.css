@@ -24,8 +24,7 @@
 
   /* Audiences: always paired with an icon and a word */
   --farmer: #15803d;   --farmer-bg: #dcfce7;   --farmer-line: #86efac;
-  --shelter: #b45309;  --shelter-bg: #fef3c7;  --shelter-line: #fcd34d;
-  --volunteer: #6d28d9; --volunteer-bg: #ede9fe; --volunteer-line: #c4b5fd;
+  --warn-bg: #fef3c7;
 
   /* Status */
   --open: #15803d;      --open-bg: #dcfce7;

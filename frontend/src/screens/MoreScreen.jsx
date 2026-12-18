@@ -3,13 +3,12 @@ import { Button, Icon, Section, StatusChip } from "../ui/index.jsx";
 import { LangToggle, useLang } from "../langContext.jsx";
 
 export default function MoreScreen({
-  dashboard, dispatch, onGo, storyOn, onToggleStory, onOpenDemo,
+  dashboard, onGo, onSignOut, storyOn, onToggleStory, onOpenDemo,
 }) {
   const { t } = useLang();
   const sent = dashboard ? (dashboard.sent_total ?? dashboard.total ?? 0) : 0;
   const confirmed = dashboard?.confirmed ?? 0;
   const flagged = dashboard?.follow_up?.filter(r => r.status === "FLAGGED").length ?? 0;
-  const openBundles = dispatch?.bundles?.filter(b => b.status === "available").length ?? 0;
 
   return (
     <div className="stack">
@@ -35,13 +34,12 @@ export default function MoreScreen({
             <span>{dashboard ? t("cardVillageCount", { confirmed, total: sent }) : t("cardVillageSub")}</span>
           </button>
 
-          <button type="button" className="more-card" onClick={() => onGo("dispatch")}>
+          <button type="button" className="more-card" onClick={() => onGo("farmer")}>
             <div className="more-card-top">
-              <Icon name="dispatch" size={22} />
-              {dispatch && <StatusChip state={openBundles > 0 ? "open" : "waiting"}>{t("cardOpenCount", { n: openBundles })}</StatusChip>}
+              <Icon name="farmer" size={22} />
             </div>
-            <strong>{t("cardDispatch")}</strong>
-            <span>{t("cardDispatchSub")}</span>
+            <strong>{t("cardPhones")}</strong>
+            <span>{t("cardPhonesSub")}</span>
           </button>
 
           <button type="button" className="more-card" onClick={() => onGo("forecast")}>
@@ -60,6 +58,10 @@ export default function MoreScreen({
             <span>{t("cardReportSub")}</span>
           </button>
         </div>
+      </Section>
+
+      <Section title={t("accountTitle")}>
+        <Button variant="secondary" onClick={onSignOut}>{t("signOut")}</Button>
       </Section>
 
       <Section title={t("demoToolsSection")}>

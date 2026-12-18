@@ -42,26 +42,16 @@ def threshold_ratio(cost_weight: float, loss_weight: float) -> float:
 
 
 def audience_configs(policy, zone_id, crop):
-    """Apply zone overrides only to the selected audience and crop stage."""
+    """Apply zone overrides only to the selected crop stage."""
     if zone_id not in policy["zones"]:
         raise ValueError(f"Unknown cost-loss zone: {zone_id}")
     zone = policy["zones"][zone_id]
     name, stage = crop["crop"], crop["stage"]
     farmer = zone.get("farmer", {}).get(name, {}).get(stage, crop)
-    labels = {
-        "farmer": f"{name} ({stage})",
-        "shelter": "Shelter Pre-Positioning",
-        "volunteer": "Volunteer Stock Move",
-    }
-    configs = []
-    for audience, label in labels.items():
-        weights = farmer if audience == "farmer" else zone.get(audience, policy["defaults"][audience])
-        try:
-            config = AudienceConfig(audience, label, weights["cost_weight"], weights["loss_weight"])
-        except (KeyError, TypeError) as error:
-            raise ValueError(f"Incomplete weights for {zone_id}/{audience}") from error
-        configs.append(config)
-    return configs
+    try:
+        return [AudienceConfig("farmer", f"{name} ({stage})", farmer["cost_weight"], farmer["loss_weight"])]
+    except (KeyError, TypeError) as error:
+        raise ValueError(f"Incomplete weights for {zone_id}/farmer") from error
 
 
 def evaluate_cost_loss(p_event: float, config: AudienceConfig) -> CostLossDecision:

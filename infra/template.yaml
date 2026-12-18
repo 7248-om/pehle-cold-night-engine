@@ -137,28 +137,6 @@ Resources:
                 Action: [s3:GetObject, s3:PutObject]
                 Resource: !Sub '${PehleArtifactsBucket.Arn}/runs/*/forecasts/*'
 
-  RecordRole:
-    Type: AWS::IAM::Role
-    Properties:
-      AssumeRolePolicyDocument:
-        Version: '2012-10-17'
-        Statement:
-          - Effect: Allow
-            Principal: {Service: lambda.amazonaws.com}
-            Action: sts:AssumeRole
-      ManagedPolicyArns: [!Ref FunctionLogPolicy]
-      Policies:
-        - PolicyName: RunTransactions
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:ConditionCheckItem]
-                Resource: !GetAtt PehleStateTable.Arn
-                Condition:
-                  ForAllValues:StringLike:
-                    dynamodb:LeadingKeys: ['RUN#*']
-
   VoiceRole:
     Type: AWS::IAM::Role
     Properties:
@@ -196,50 +174,14 @@ Resources:
       StageName: '$default'
       CorsConfiguration:
         AllowOrigins: !Ref AllowedOrigins
-        AllowMethods: [GET, POST, PUT, OPTIONS]
-        AllowHeaders: [content-type, authorization, x-pehle-role, x-pehle-actor-id]
+        AllowMethods: [GET, OPTIONS]
+        AllowHeaders: [content-type, authorization]
       Auth:
         EnableIamAuthorizer: true
         DefaultAuthorizer: AWS_IAM
       DefaultRouteSettings:
         ThrottlingBurstLimit: 5
         ThrottlingRateLimit: 2
-
-  ApiFunction:
-    Type: AWS::Serverless::Function
-    Metadata: {BuildMethod: makefile}
-    Properties:
-      Handler: lambdas.api.handler
-      Role: !GetAtt ComputeRole.Arn
-      Environment:
-        Variables:
-          FORECAST_SOURCE_MODE: !Ref ForecastMode
-          ALLOWED_ORIGINS: !Join [',', !Ref AllowedOrigins]
-      Events:
-        CreateRun:
-          Type: HttpApi
-          Properties: {ApiId: !Ref PehleApi, Path: '/v1/runs', Method: POST}
-        GetDecisions:
-          Type: HttpApi
-          Properties: {ApiId: !Ref PehleApi, Path: '/v1/runs/{run_id}/decisions', Method: GET}
-        GetAlert:
-          Type: HttpApi
-          Properties: {ApiId: !Ref PehleApi, Path: '/v1/runs/{run_id}/alerts/{alert_id}', Method: GET}
-        ConfirmAlert:
-          Type: HttpApi
-          Properties: {ApiId: !Ref PehleApi, Path: '/v1/runs/{run_id}/alerts/{alert_id}/confirmation', Method: PUT}
-        GetDashboard:
-          Type: HttpApi
-          Properties: {ApiId: !Ref PehleApi, Path: '/v1/runs/{run_id}/dashboard', Method: GET}
-        GetDispatch:
-          Type: HttpApi
-          Properties: {ApiId: !Ref PehleApi, Path: '/v1/runs/{run_id}/dispatch', Method: GET}
-        UpdateDispatch:
-          Type: HttpApi
-          Properties: {ApiId: !Ref PehleApi, Path: '/v1/runs/{run_id}/dispatch', Method: PUT}
-        ClaimBundle:
-          Type: HttpApi
-          Properties: {ApiId: !Ref PehleApi, Path: '/v1/runs/{run_id}/bundles/{bundle_id}/claim', Method: PUT}
 
   PreviewFunction:
     Type: AWS::Serverless::Function
@@ -289,26 +231,6 @@ Resources:
               Condition:
                 ForAllValues:StringLike:
                   dynamodb:LeadingKeys: ['RUN#*']
-
-  ConfirmAlertFunction:
-    Type: AWS::Serverless::Function
-    Metadata: {BuildMethod: makefile}
-    Properties:
-      Handler: lambdas.confirm_alert.handler
-      Role: !GetAtt RecordRole.Arn
-      Environment:
-        Variables:
-          PEHLE_DYNAMODB_TABLE: !Ref PehleStateTable
-
-  ClaimBundleFunction:
-    Type: AWS::Serverless::Function
-    Metadata: {BuildMethod: makefile}
-    Properties:
-      Handler: lambdas.claim_bundle.handler
-      Role: !GetAtt RecordRole.Arn
-      Environment:
-        Variables:
-          PEHLE_DYNAMODB_TABLE: !Ref PehleStateTable
 
   VoiceFunction:
     Type: AWS::Serverless::Function
@@ -417,17 +339,6 @@ Resources:
               Dimensions:
                 - Name: FunctionName
                   Value: !Ref PreviewFunction
-        - Id: apifunction
-          ReturnData: false
-          MetricStat:
-            Period: 300
-            Stat: Sum
-            Metric:
-              Namespace: AWS/Lambda
-              MetricName: Errors
-              Dimensions:
-                - Name: FunctionName
-                  Value: !Ref ApiFunction
         - Id: ingestforecast
           ReturnData: false
           MetricStat:
@@ -461,28 +372,6 @@ Resources:
               Dimensions:
                 - Name: FunctionName
                   Value: !Ref VoiceFunction
-        - Id: confirmalert
-          ReturnData: false
-          MetricStat:
-            Period: 300
-            Stat: Sum
-            Metric:
-              Namespace: AWS/Lambda
-              MetricName: Errors
-              Dimensions:
-                - Name: FunctionName
-                  Value: !Ref ConfirmAlertFunction
-        - Id: claimbundle
-          ReturnData: false
-          MetricStat:
-            Period: 300
-            Stat: Sum
-            Metric:
-              Namespace: AWS/Lambda
-              MetricName: Errors
-              Dimensions:
-                - Name: FunctionName
-                  Value: !Ref ClaimBundleFunction
 
   # ---- Hosted demo website (HostWebsite=true) -------------------------------------------
   HostedRole:

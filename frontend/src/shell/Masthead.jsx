@@ -7,7 +7,7 @@ import { formatTime12 } from "../copy.js";
 import { LangToggle, useLang } from "../langContext.jsx";
 
 const AXIS = ["9 PM", "11 PM", "1 AM", "3 AM", "5 AM"];
-const LANES = ["farmer", "shelter", "volunteer"];
+const LANES = ["farmer"];
 
 function windowSpan(decision) {
   const w = decision?.action_window;

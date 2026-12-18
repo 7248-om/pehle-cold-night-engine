@@ -19,6 +19,29 @@ def demo_alert(crop, stage, deadline=None):
             "काम पूरा होने पर ही हो गया दबाएँ।")
 
 
+
+# Draft Hindi for the farm alert. Not yet checked by a fluent speaker.
+CROPS = {"potato": "आलू", "mustard": "सरसों", "wheat": "गेहूँ"}
+HOURS = ("बारह", "एक", "दो", "तीन", "चार", "पाँच", "छह", "सात", "आठ", "नौ", "दस", "ग्यारह")
+
+
+def farm_alert_hi(crops, deadline):
+    """Whole hours only, written as words so every voice reads them the same way."""
+    names = [CROPS[c] for c in crops]
+    listed = " और ".join(filter(None, [", ".join(names[:-1]), names[-1]]))
+    when = "अभी"
+    if deadline:
+        part = "सुबह" if 4 <= deadline.hour < 12 else "रात"
+        when = f"{part} {HOURS[deadline.hour % 12]} बजे से पहले"
+    return f"यह एक अभ्यास है। आज रात आपके {listed} के खेत में पाला लग सकता है। {when} देखें कि क्या करना है।"
+
+
+def farm_alert_en(crops, deadline):
+    listed = " and ".join(filter(None, [", ".join(crops[:-1]), crops[-1]]))
+    when = f"before {deadline.strftime('%I:%M %p').lstrip('0')}" if deadline else "now"
+    return f"This is a practice alert. Frost may hurt your {listed} tonight. See what to do {when}."
+
+
 SCRIPTS = {crop: demo_alert(crop, stage) for crop, stage in STAGES}
 SCRIPTS["test"] = ("यह एक परीक्षण है। सुबह तीन बजे से पाँच बजे के बीच "
                    "तापमान दो डिग्री सेल्सियस हो सकता है।")

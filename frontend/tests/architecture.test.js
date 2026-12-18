@@ -29,7 +29,7 @@ test("the hosted build marks only parts that run on AWS, using hosted resources"
   const hosted = stepsFor("aws");
   assert.deepEqual(stepsFor("local"), STEPS);
   const onAws = hosted.filter(s => s.status === "aws");
-  assert.equal(onAws.length, 4);
+  assert.equal(onAws.length, 3);
   for (const s of onAws) {
     assert.ok(s.resources.includes("HostedFunction"), s.step);
     for (const name of s.resources) assert.ok(resources.has(name), name);

@@ -25,7 +25,7 @@ export const STEPS = [
     status: "emulated",
   },
   {
-    step: "Decide who acts and when",
+    step: "Decide if and when to alert",
     demo: "Pehle Python engine on this computer",
     aws: "EvaluateNightFunction (Lambda) with the same engine code",
     resources: ["EvaluateNightFunction"],
@@ -34,8 +34,8 @@ export const STEPS = [
   {
     step: "Alerts, Done taps and the dashboard",
     demo: "Boto3 DynamoDB transactions to Moto",
-    aws: "PehleStateTable (DynamoDB) behind PehleApi and ApiFunction",
-    resources: ["PehleStateTable", "PehleApi", "ApiFunction"],
+    aws: "PehleStateTable (DynamoDB) behind HostedApi and HostedFunction",
+    resources: ["PehleStateTable", "HostedApi", "HostedFunction"],
     status: "emulated",
   },
   {
@@ -53,13 +53,6 @@ export const STEPS = [
     status: "defined",
   },
   {
-    step: "Volunteer reserves a bundle",
-    demo: "Conditional DynamoDB transaction to Moto",
-    aws: "ClaimBundleFunction stub; PehleStateTable writes planned",
-    resources: ["ClaimBundleFunction", "PehleStateTable"],
-    status: "emulated",
-  },
-  {
     step: "Messages to real people",
     demo: "In-app only; nothing is sent",
     aws: "No SMS or notification service in the template",
@@ -74,17 +67,13 @@ const HOSTED = {
     demo: "Boto3 S3 calls from HostedFunction (Lambda) to Amazon S3",
     resources: ["PehleArtifactsBucket", "HostedFunction"],
   },
-  "Decide who acts and when": {
+  "Decide if and when to alert": {
     demo: "Same Pehle Python engine, inside HostedFunction (Lambda)",
     resources: ["HostedFunction"],
   },
   "Alerts, Done taps and the dashboard": {
     demo: "Boto3 DynamoDB transactions from HostedFunction, through API Gateway",
     resources: ["PehleStateTable", "HostedApi", "HostedFunction"],
-  },
-  "Volunteer reserves a bundle": {
-    demo: "Conditional DynamoDB transaction from HostedFunction to Amazon DynamoDB",
-    resources: ["HostedFunction", "PehleStateTable"],
   },
 };
 

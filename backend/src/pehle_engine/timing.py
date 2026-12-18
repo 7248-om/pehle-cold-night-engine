@@ -5,11 +5,7 @@ from datetime import datetime, timedelta
 from .forecast import IST
 
 # Illustrative preparation buffers before the earliest forecast hazard.
-ACTIONS = {
-    "farmer": (120, "Review the local crop advisory."),
-    "shelter": (60, "Check available beds and prepare blankets."),
-    "volunteer": (30, "Confirm the pickup point and reserve a bundle."),
-}
+ACTIONS = {"farmer": (120, "Review the local crop advisory.")}
 
 
 def timestamp(value):
@@ -21,13 +17,8 @@ def timestamp(value):
 
 def action_window(result, audience, start):
     rows = [row for series in result["assessment"]["hourly"].values() for row in series]
-    if audience == "farmer":
-        candidates = [r for r in rows if r["meets_rule"]]
-        coldest = min(rows, key=lambda r: r["effective_c"])
-    else:
-        boundary = result["zone_exposure"]["threshold_c"]
-        candidates = [r for r in rows if r["temp_2m_c"] <= boundary]
-        coldest = min(rows, key=lambda r: r["temp_2m_c"])
+    candidates = [r for r in rows if r["meets_rule"]]
+    coldest = min(rows, key=lambda r: r["effective_c"])
     # A single-model near miss can exceed the cost-loss cutoff.
     target = min(timestamp(r["hour"]) for r in candidates or [coldest])
     minutes, action = ACTIONS[audience]
@@ -41,9 +32,9 @@ def action_window(result, audience, start):
 
 
 def single_rule_trigger(history):
-    """Illustrative comparison only: one air cutoff that alerts every audience at once.
+    """Illustrative comparison only: one air cutoff that ignores the crop.
 
-    Uses the same zone boundary and forecasts as Pehle, without per-audience cost-loss cutoffs.
+    Uses the same zone boundary and forecasts as Pehle, without the crop rule or its cost-loss cutoff.
     """
     boundary = None
     for at, result in history:

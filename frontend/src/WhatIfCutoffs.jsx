@@ -3,7 +3,7 @@ import { fetchDecisions } from "./apiClient.js";
 import { AUDIENCES, whatIfStarts } from "./whatIf.js";
 
 const CAPTURES = ["2026-01-14T21:00:00+05:30", "2026-01-15T00:00:00+05:30", "2026-01-15T03:00:00+05:30"];
-const LABELS = { farmer: "Farmer", shelter: "Shelter", volunteer: "Volunteers" };
+const LABELS = { farmer: "Farmer" };
 const clock = iso => iso ? iso.slice(11, 16) : "—";
 
 // Read-only table: when would each action have started with a different cutoff?
@@ -29,7 +29,7 @@ export default function WhatIfCutoffs({ runId, farmerId, current }) {
     <details className="compare what-if" onToggle={e => setOpen(e.currentTarget.open)}>
       <summary><strong>What if the cutoffs were different?</strong></summary>
       <p>
-        Each action starts at the first forecast capture where its score is above its cutoff.
+        The alert starts at the first forecast capture where the score is above the cutoff.
         This table re-applies that rule to the scores recorded in this replay up to {clock(nowIso)} IST.
         The cutoffs are illustrative demo choices, not calibrated settings.
       </p>
@@ -51,7 +51,7 @@ export default function WhatIfCutoffs({ runId, farmerId, current }) {
           </tbody>
         </table>
       )}
-      <small>Farmer uses the selected farmer's crop score; shelter and volunteers use the zone air score. "Not yet" means no capture so far crossed that cutoff.</small>
+      <small>Uses the selected farmer's crop score. "Not yet" means no capture so far crossed that cutoff.</small>
     </details>
   );
 }

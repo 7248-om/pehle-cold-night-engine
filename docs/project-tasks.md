@@ -68,10 +68,10 @@ Run the full suite from `backend/` with `python3 -m unittest discover -s tests -
 
 ## 5. Add shelter and volunteer dispatch
 
-- [x] **24** Document a [zone scoring rule](zone-priorities.md) using exposure, vulnerability and capacity. Display ranked zones, risk colours with text labels and estimated blanket and bed shortfalls.
-- [x] **25** Generate a [pre-positioning plan](zone-priorities.md#blanket-distribution-plan) on threshold crossing. Map collection points, stock, destinations, quantities and unmet demand. Test insufficient stock.
+- [x] **24** Document a zone scoring rule (since removed) using exposure, vulnerability and capacity. Display ranked zones, risk colours with text labels and estimated blanket and bed shortfalls.
+- [x] **25** Generate a pre-positioning plan (since removed) on threshold crossing. Map collection points, stock, destinations, quantities and unmet demand. Test insufficient stock.
 - [x] **26** Implement an atomic DynamoDB claim and inventory update. Race two volunteers for one bundle. Verify one winner, one stock deduction and a useful reroute for the other volunteer.
-- [x] **27** Track [donation, assignment, pickup and delivery](api.md#bundle-handoffs). Allow coordinator reassignment when demand changes, notify the affected volunteer in the demo and preserve the audit trail.
+- [x] **27** Track donation, assignment, pickup and delivery (since removed). Allow coordinator reassignment when demand changes, notify the affected volunteer in the demo and preserve the audit trail.
 
 **Checkpoint** — Both volunteer screens and the coordinator view agree after a conflict, reassignment and delivery.
 
