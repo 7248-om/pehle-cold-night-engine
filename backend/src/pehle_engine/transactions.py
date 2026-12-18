@@ -56,31 +56,6 @@ def confirm(run: Run, alert_id, farmer_id, at):
     ]
 
 
-def claim(run: Run, bundle, volunteer_id, at):
-    """Use the persisted bundle, never a client-supplied quantity or stock key."""
-    bundle_id = bundle["bundle_id"]
-    qty = bundle["quantity"]
-    if qty <= 0 or int(qty) != qty:
-        raise ValueError("Bundle quantity must be a positive integer")
-    record = {"bundle_id": bundle_id, "volunteer_id": volunteer_id,
-              "status": "claimed", "claimed_at": utc(at)}
-    return [
-        _ready(run),
-        _update(run.key("BUNDLE", bundle_id=bundle_id),
-                "SET #field = :claimed, volunteer_id = :actor",
-                "#field = :available AND #qty = :qty AND point_id = :point "
-                "AND item_type = :item AND #size = :size AND destination_zone_id = :zone",
-                {":claimed": "claimed", ":actor": volunteer_id, ":available": "available",
-                 ":qty": qty, ":point": bundle["point_id"], ":item": bundle["item_type"],
-                 ":size": bundle["size"], ":zone": bundle["destination_zone_id"]},
-                {"#field": "status", "#size": "size", "#qty": "quantity"}),
-        _update(run.key("STOCK", **bundle), "SET #field = #field - :qty",
-                "#field >= :qty", {":qty": qty}, {"#field": "quantity"}),
-        _put(run.item("CLAIM", record)),
-        _audit(run, at, "claimed", bundle_id, volunteer_id),
-    ]
-
-
 def transact_items(table_name, plan):
     """Encode for a standalone boto3 DynamoDB client's transact_write_items."""
     from boto3.dynamodb.types import TypeSerializer

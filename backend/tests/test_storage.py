@@ -8,13 +8,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from pehle_engine.storage import Run, request_key
-from pehle_engine.transactions import claim, confirm, new_alert
+from pehle_engine.transactions import confirm, new_alert
 
 SEED = json.loads((ROOT / "data/community.demo.json").read_text())
-KINDS = {"zones": "ZONE", "farmers": "FARMER", "shelters": "SHELTER",
-         "collection_points": "POINT", "stock": "STOCK", "bundles": "BUNDLE",
-         "volunteers": "VOLUNTEER", "alerts": "ALERT", "confirmations": "CONFIRM",
-         "alert_history": "HISTORY", "claims": "CLAIM"}
+KINDS = {"zones": "ZONE", "farmers": "FARMER", "alerts": "ALERT",
+         "confirmations": "CONFIRM", "alert_history": "HISTORY"}
 
 
 class StorageTests(unittest.TestCase):
@@ -53,8 +51,7 @@ class StorageTests(unittest.TestCase):
     def test_transactions_touch_each_key_once(self):
         run = Run("R1")
         alert = SEED["alerts"][6]
-        plans = [claim(run, SEED["bundles"][0], "V1", SEED["as_of"]),
-                 confirm(run, "A07", "F07", SEED["as_of"]),
+        plans = [confirm(run, "A07", "F07", SEED["as_of"]),
                  new_alert(run, alert, "2026-01-14", "agra-khandauli-01", "F07")]
         for plan in plans:
             keys = set()

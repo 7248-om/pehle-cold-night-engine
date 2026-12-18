@@ -12,7 +12,7 @@ from moto import mock_aws
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from pehle_engine.storage import Run
-from pehle_engine.transactions import claim, confirm, new_alert, transact_items
+from pehle_engine.transactions import confirm, new_alert, transact_items
 
 SEED = json.loads((ROOT / "data/community.demo.json").read_text())
 NOW = SEED["as_of"]
@@ -96,45 +96,3 @@ class DynamoTests(unittest.TestCase):
         self.assertEqual([r["status"] for r in self.rows("ALERT")], ["CONFIRMED"])
         self.assertEqual(len(self.rows("CONFIRM")), 1)
         self.assertEqual(len(self.rows("AUDIT")), 2)
-
-    def seed_bundle(self, quantity):
-        bundle = SEED["bundles"][0]
-        self.table.put_item(Item=self.run.item("STOCK", {**SEED["stock"][0], "quantity": quantity}))
-        self.table.put_item(Item=self.run.item("BUNDLE", bundle))
-        return bundle
-
-    def test_repeated_and_competing_claim(self):
-        bundle = self.seed_bundle(10)
-        self.commit(claim(self.run, bundle, "V1", NOW))
-        for actor, at in (("V1", "2026-01-14T21:16+05:30"), ("V2", "2026-01-14T21:17+05:30")):
-            self.rejected(claim(self.run, bundle, actor, at))
-        self.assertEqual([r["volunteer_id"] for r in self.rows("CLAIM")], ["V1"])
-        self.assertEqual(self.rows("STOCK")[0]["quantity"], 5)
-        self.assertEqual(len(self.rows("AUDIT")), 1)
-
-    def test_insufficient_stock_rolls_back(self):
-        bundle = self.seed_bundle(4)
-        self.rejected(claim(self.run, bundle, "V1", NOW))
-        self.assertEqual(self.rows("BUNDLE")[0]["status"], "available")
-        self.assertEqual(self.rows("STOCK")[0]["quantity"], 4)
-        self.assertEqual(self.rows("CLAIM"), [])
-        self.assertEqual(self.rows("AUDIT"), [])
-
-    def test_stale_bundle_and_closed_run_cannot_claim(self):
-        bundle = self.seed_bundle(10)
-        self.rejected(claim(self.run, {**bundle, "quantity": 1}, "V1", NOW))
-        self.table.put_item(Item={**self.run.meta, "state": "CLOSED"})
-        self.rejected(claim(self.run, bundle, "V1", NOW))
-        self.assertEqual(self.rows("STOCK")[0]["quantity"], 10)
-        self.assertEqual(self.rows("BUNDLE")[0]["status"], "available")
-        self.assertEqual(self.rows("CLAIM"), [])
-
-    def test_same_bundle_ids_are_independent_across_runs(self):
-        for run_id, actor in (("R1", "V1"), ("R2", "V2")):
-            self.run = Run(run_id)
-            self.table.put_item(Item={**self.run.meta, "state": "READY"})
-            self.commit(claim(self.run, self.seed_bundle(10), actor, NOW))
-        for run_id, actor in (("R1", "V1"), ("R2", "V2")):
-            self.run = Run(run_id)
-            self.assertEqual(self.rows("CLAIM")[0]["volunteer_id"], actor)
-            self.assertEqual(self.rows("STOCK")[0]["quantity"], 5)

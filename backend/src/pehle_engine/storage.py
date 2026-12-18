@@ -7,15 +7,9 @@ from datetime import datetime, timezone
 # Keys follow the API's opaque IDs. Never interpolate raw composite keys.
 ENTITIES = {
     "FARMER": ("farmer_id",),
-    "VOLUNTEER": ("volunteer_id",),
     "COORDINATOR": ("coordinator_id",),
     "CROP": ("crop", "stage"),
     "ZONE": ("zone_id",),
-    "SHELTER": ("shelter_id",),
-    "POINT": ("point_id",),
-    "STOCK": ("point_id", "item_type", "size"),
-    "BUNDLE": ("bundle_id",),
-    "CLAIM": ("bundle_id",),
     "ALERT": ("alert_id",),
     "CONFIRM": ("alert_id",),
     "HISTORY": ("night", "farmer_id"),
@@ -23,7 +17,6 @@ ENTITIES = {
     "FORECAST": ("zone_id", "fetched_at"),
     "DECISION": ("zone_id", "crop", "stage", "fetched_at"),
     "PLAN": ("fetched_at",),
-    "APPROVAL": (),
     "AUDIT": ("timestamp", "event_id"),
 }
 

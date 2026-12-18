@@ -17,8 +17,7 @@ class LocalReplayTests(unittest.TestCase):
     def test_seed_and_capture_boundary(self):
         status = self.demo.status(self.run)
         self.assertEqual(status["state"], "READY")
-        self.assertEqual(status["counts"], {"FARMER": 10, "ALERT": 10, "CONFIRM": 6,
-                                            "BUNDLE": 3, "FORECAST": 3, "CLAIM": 0})
+        self.assertEqual(status["counts"], {"FARMER": 10, "ALERT": 10, "CONFIRM": 6, "FORECAST": 3})
         self.assertEqual(len(list(self.demo.rows(self.run, "ONCE"))), 10)
         with self.assertRaises(LookupError):
             self.demo.snapshot(self.run, "2026-01-14T20:59+05:30")
@@ -31,15 +30,15 @@ class LocalReplayTests(unittest.TestCase):
         other = Run("R2")
         self.demo.seed(other)
         for run in (other, self.run):
-            self.demo.table.put_item(Item=run.item("CLAIM", {"bundle_id": "B1", "volunteer_id": "V1"}))
+            self.demo.table.put_item(Item=run.item("CONFIRM", {"alert_id": "A99", "farmer_id": "F09"}))
         before = self.demo.status(other)
         fresh = self.demo.reset(self.run)
         self.assertNotEqual(fresh, self.run)
         self.assertEqual(self.demo.reset(self.run), fresh)
         self.assertEqual(self.demo.status(self.run)["state"], "CLOSED")
-        self.assertEqual(self.demo.status(fresh)["counts"]["CLAIM"], 0)
+        self.assertEqual(self.demo.status(fresh)["counts"]["CONFIRM"], 6)
         self.assertEqual(self.demo.status(other), before)
-        self.assertEqual(before["counts"]["CLAIM"], 1)
+        self.assertEqual(before["counts"]["CONFIRM"], 7)
         with self.assertRaises(KeyError):
             self.demo.reset(Run("missing"))
 
