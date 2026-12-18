@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Button, EmptyState, Section } from "../ui/index.jsx";
 import { ACTIONS, POSITIONS, blankField, fieldPayload, live, rupees, time12, when } from "./liveApi.js";
 import { Notice, useAction, useLive, useResource } from "./context.jsx";
+import CropPhotos from "./CropPhotos.jsx";
 
 function cropLabel(crops, crop, stage) {
   const row = crops?.find(c => c.crop === crop && c.stage === stage);
@@ -194,5 +195,6 @@ export function MyFarm() {
     <Section key={f.farm_id} title={f.name} description={say("Edit your fields and the help you have on a cold night.",
       "अपने खेत और ठंडी रात की मदद बदलें।")}>
       <FarmForm farm={f} crops={crops.data.crops} onSaved={farms.reload} />
+      <CropPhotos farm={f} canAdd canDelete />
     </Section>));
 }

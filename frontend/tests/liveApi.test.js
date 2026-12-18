@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { blankField, fieldPayload, navFor, rupees } from "../src/live/liveApi.js";
+import { blankField, fieldPayload, fitWithin, navFor, rupees } from "../src/live/liveApi.js";
 
 test("navigation follows the role", () => {
   assert.deepEqual(navFor("farmer").map(n => n[0]), ["tonight", "farm"]);
@@ -17,4 +17,10 @@ test("field payload keeps only editable keys and numbers", () => {
 
 test("rupees use Indian grouping", () => {
   assert.equal(rupees(150000), "₹1,50,000");
+});
+
+test("photos shrink to fit 1600 px on the long side and never grow", () => {
+  assert.deepEqual(fitWithin(4000, 3000), { width: 1600, height: 1200 });
+  assert.deepEqual(fitWithin(1080, 1920), { width: 900, height: 1600 });
+  assert.deepEqual(fitWithin(800, 600), { width: 800, height: 600 });
 });

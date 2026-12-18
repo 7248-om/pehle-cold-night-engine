@@ -194,9 +194,16 @@ def route(server, method, path, headers, read_body):
             if live is None:
                 raise Problem(404, "NOT_FOUND", "Live mode is not enabled on this server.")
             body = None
-            if method not in ("GET", "POST", "PUT"):
+            if method not in ("GET", "POST", "PUT", "DELETE"):
                 raise Problem(405, "METHOD_NOT_ALLOWED", "Unsupported method.")
-            if method != "GET":
+            photo_upload = method == "POST" and re.fullmatch(r"/v2/farms/[a-z0-9-]{1,64}/photos(\?.*)?", path)
+            if photo_upload:
+                # Raw JPEG bytes, checked and cleaned by live.photos before storage.
+                length = int(headers.get("Content-Length") or "0")
+                if not 0 < length <= 2 * 1024 * 1024 or content_type(headers) != "image/jpeg":
+                    invalid("Send one JPEG photo of at most 2 MB.")
+                body = read_body(length)
+            elif method in ("POST", "PUT"):
                 length = int(headers.get("Content-Length") or "0")
                 if not 0 < length <= 16384 or content_type(headers) != "application/json":
                     invalid("Send a JSON object of at most 16384 bytes.")
@@ -305,7 +312,7 @@ class LocalHandler(BaseHTTPRequestHandler):
         self.send_header("Vary", "Origin")
         if origin in ORIGINS:
             self.send_header("Access-Control-Allow-Origin", origin)
-            self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, OPTIONS")
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
             self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Pehle-Local")
         super().end_headers()
 
@@ -322,12 +329,18 @@ class LocalHandler(BaseHTTPRequestHandler):
                 setattr(server, name, default)
         self.respond(*route(server, self.command, self.path, self.headers, self.rfile.read))
 
-    do_GET = do_POST = do_PUT = route
+    do_GET = do_POST = do_PUT = do_DELETE = route
 
     def respond(self, status, body):
-        data = json.dumps(body, indent=2).encode()
+        from live.api import Binary
+
+        if isinstance(body, Binary):
+            data, kind = body.data, body.content_type
+        else:
+            data, kind = json.dumps(body, indent=2).encode(), "application/json"
         self.send_response(status)
-        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Type", kind)
+        self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
@@ -347,6 +360,7 @@ def live_api():
     """
     from live.api import LiveAPI
     from live.auth import ConsoleMailer, load_secret
+    from live.photos import LocalPhotos
     from live.store import FileStore
 
     fetcher = None
@@ -355,7 +369,8 @@ def live_api():
         fetcher = fake_fetcher(os.environ["PEHLE_LIVE_FAKE_FORECAST"])
     return LiveAPI(FileStore(LIVE_DIR / "store.json"), load_secret(LIVE_DIR),
                    ConsoleMailer(outbox=os.environ.get("PEHLE_LIVE_OUTBOX")), fetcher=fetcher,
-                   codes_per_window=int(os.environ.get("PEHLE_LIVE_CODES_PER_WINDOW", "3")))
+                   codes_per_window=int(os.environ.get("PEHLE_LIVE_CODES_PER_WINDOW", "3")),
+                   photos=LocalPhotos(LIVE_DIR / "photos"))
 
 
 def live_scheduler(api, minutes):

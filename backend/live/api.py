@@ -15,6 +15,7 @@ from urllib.parse import parse_qs, urlsplit
 from .auth import Auth, AuthError, normal_email
 from .night import (POSITIONS, crop_rules, default_costs, fetch_forecast, ist_now, night_key,
                     refresh_due, tonight)
+from .photos import PhotoError, clean_jpeg
 from .store import Conflict
 
 ROLES = ("admin", "coordinator", "farmer")
@@ -24,6 +25,7 @@ SIGNUP_TTL = 60 * 60          # an unverified registration is forgotten after an
 MAX_OPEN_SIGNUPS = 200        # unverified registrations at once, against bulk spam
 MAX_PENDING = 500             # verified registrations waiting for approval
 FARMS_PER_FARMER = 3
+PHOTOS_PER_FARM = 30
 STATUSES = ("active", "pending", "disabled", "rejected")
 ID = re.compile(r"[a-z0-9][a-z0-9-]{1,47}")
 
@@ -70,6 +72,13 @@ def only(body, allowed, required=()):
         bad("Missing fields: " + ", ".join(missing))
 
 
+class Binary:
+    """A non-JSON response body, such as a photo."""
+
+    def __init__(self, data, content_type):
+        self.data, self.content_type = data, content_type
+
+
 def new_id(prefix):
     return f"{prefix}-{secrets.token_hex(4)}"
 
@@ -79,8 +88,9 @@ def utc_now():
 
 
 class LiveAPI:
-    def __init__(self, store, secret, mailer, now=ist_now, fetcher=None, codes_per_window=3):
+    def __init__(self, store, secret, mailer, now=ist_now, fetcher=None, codes_per_window=3, photos=None):
         self.store = store
+        self.photos = photos
         self.auth = Auth(store, secret, mailer, codes_per_window=codes_per_window)
         self.now = now
         self.fetcher = fetcher
@@ -574,6 +584,8 @@ class LiveAPI:
         if not rest:
             raise LiveProblem(405, "METHOD_NOT_ALLOWED", "Unsupported method.")
         farm = self.farm_for(user, rest[0])
+        if len(rest) >= 2 and rest[1] == "photos":
+            return self.photo_route(method, rest[2:], user, farm, body, query)
         if len(rest) == 1 and method == "GET":
             return 200, {"farm": self.public(farm)}
         if len(rest) == 1 and method == "PUT":
@@ -618,6 +630,57 @@ class LiveAPI:
                 self.store.put(row)
                 self.audit(user, "alert.opened", farm["farm_id"], {"night": night})
             return 200, {"alert": row["alert"]}
+        raise LiveProblem(405, "METHOD_NOT_ALLOWED", "Unsupported method.")
+
+    # ---------- crop photos ----------
+    def photo_route(self, method, rest, user, farm, body, query):
+        if self.photos is None:
+            raise LiveProblem(503, "PHOTOS_OFF", "Photo storage is not set up on this server.")
+        pk = "LIVE#PHOTOS#" + farm["farm_id"]
+        if rest == [] and method == "GET":
+            rows = sorted(self.store.query(pk), key=lambda r: r["uploaded_at"], reverse=True)
+            return 200, {"photos": [self.public(r) for r in rows], "limit": PHOTOS_PER_FARM}
+        if rest == [] and method == "POST":
+            if user["user_id"] != farm["owner_id"]:
+                forbid("Only the farmer can add photos of their farm.")
+            if set(query) - {"field_id", "caption"}:
+                bad("Unknown photo option.")
+            field_id = query.get("field_id") or None
+            if field_id and field_id not in {f["field_id"] for f in farm["fields"]}:
+                bad("Unknown field.")
+            caption = query.get("caption", "").strip()
+            if len(caption) > 120:
+                bad("Keep the note under 120 characters.")
+            if len(self.store.query(pk)) >= PHOTOS_PER_FARM:
+                bad(f"A farm can have up to {PHOTOS_PER_FARM} photos. Delete an old one first.")
+            try:
+                data, width, height = clean_jpeg(body if isinstance(body, (bytes, bytearray)) else b"")
+            except PhotoError as error:
+                bad(str(error))
+            photo_id = new_id("p")
+            self.photos.put(farm["farm_id"], photo_id, data)
+            record = {"pk": pk, "sk": photo_id, "photo_id": photo_id, "farm_id": farm["farm_id"],
+                      "field_id": field_id, "caption": caption, "width": width, "height": height,
+                      "bytes": len(data), "uploaded_by": user["user_id"], "uploaded_at": utc_now()}
+            self.store.put(record, expect=0)
+            self.audit(user, "photo.add", farm["farm_id"], {"photo_id": photo_id, "field_id": field_id})
+            return 201, {"photo": self.public(record)}
+        if len(rest) == 1:
+            row = self.store.get(pk, rest[0])
+            if not row:
+                raise LiveProblem(404, "NOT_FOUND", "Unknown photo.")
+            if method == "GET":
+                data = self.photos.get(farm["farm_id"], row["photo_id"])
+                if data is None:
+                    raise LiveProblem(404, "NOT_FOUND", "Unknown photo.")
+                return 200, Binary(data, "image/jpeg")
+            if method == "DELETE":
+                if user["user_id"] != farm["owner_id"] and user["role"] == "farmer":
+                    forbid()
+                self.photos.delete(farm["farm_id"], row["photo_id"])
+                self.store.delete(pk, row["photo_id"])
+                self.audit(user, "photo.delete", farm["farm_id"], {"photo_id": row["photo_id"]})
+                return 200, {"deleted": row["photo_id"]}
         raise LiveProblem(405, "METHOD_NOT_ALLOWED", "Unsupported method.")
 
     def check(self, farm):

@@ -34,6 +34,16 @@ Two ways:
 
 Registration gives the same answer for new and existing emails, never changes an existing account, and stops accepting new requests past 200 unconfirmed or 500 waiting (against bulk spam).
 
+## Crop photos
+
+On **My farm**, a farmer can add photos of their crop (camera or gallery), optionally tied to one field and with a short note. Staff see them when they open the farm under **Farms**.
+
+- The browser shrinks each photo to at most 1600 px on the long side and re-encodes it as JPEG, so uploads stay small on slow networks.
+- The server accepts only JPEG of at most 2 MB and 4096 px a side, checks the file structure, and **removes every metadata block (EXIF, XMP, comments)** before saving. Phone photos often carry the GPS position of a home or field.
+- Up to 30 photos per farm. Only the farm's farmer can add photos; the farmer, admins and the village's coordinators can view them; the farmer and staff can delete them. Adds and deletes are in the audit log.
+- Stored in `backend/.live/photos/<farm>/` on this machine (git-ignored, file mode 600). `S3Photos` (private bucket, encrypted) is written for AWS but not deployed.
+- Photos are records for people. Nothing analyses them automatically.
+
 ## Who can do what
 
 | | Admin | Coordinator | Farmer |
@@ -41,6 +51,7 @@ Registration gives the same answer for new and existing emails, never changes an
 | Villages and weather zones | Create, edit | See their own | See their own |
 | People | Invite anyone, change role, disable, approve or reject registrations | Same for farmers in their villages | Register themselves |
 | Farms and fields | Any farm | Farms in their villages | Add up to 3 own farms; edit their fields and resources |
+| Crop photos | View, delete | View, delete in their villages | Add, view, delete on their own farm |
 | Fetch forecast | Any zone | Zones in their villages | — |
 | Tonight | Board for all farms | Board for their villages | Their own farms; mark the alert as read |
 | Audit log | Yes | — | — |
@@ -53,7 +64,7 @@ Everyone must accept the data notice (versioned, stored with a timestamp) before
 - **Storage** (`backend/live/store.py`): `FileStore` locally, `DynamoStore` for the existing DynamoDB table (keys start with `LIVE#`, so they never touch replay runs). Every edit carries the revision it read; a stale edit gets **409** instead of overwriting someone else's change.
 - **Forecast** (`backend/live/night.py`): Open-Meteo GFS and ICON for the zone's point, 9 PM–5 AM. If the provider fails, the last good forecast is kept and the board shows the failure.
 - **Tonight's check**: the unchanged engine (`build_field_plan`) runs on the stored farm. Each farm gets at most one alert per night; it is updated if the forecast changes and marked *cleared* if the risk goes away. Farmers see it **in the app**.
-- **API**: `/v2/public/villages`, `/v2/auth/{register,code,verify,sign-out}`, `/v2/me`, `/v2/me/consent`, `/v2/users`, `/v2/villages`, `/v2/zones`, `/v2/zones/{id}/refresh`, `/v2/crops`, `/v2/farms`, `/v2/farms/{id}`, `/v2/farms/{id}/tonight`, `/v2/farms/{id}/alert/opened`, `/v2/board`, `/v2/audit`.
+- **API**: `/v2/public/villages`, `/v2/auth/{register,code,verify,sign-out}`, `/v2/me`, `/v2/me/consent`, `/v2/users`, `/v2/villages`, `/v2/zones`, `/v2/zones/{id}/refresh`, `/v2/crops`, `/v2/farms`, `/v2/farms/{id}`, `/v2/farms/{id}/tonight`, `/v2/farms/{id}/photos` (GET list, POST raw JPEG with `?field_id=&caption=`), `/v2/farms/{id}/photos/{photo}` (GET image, DELETE), `/v2/farms/{id}/alert/opened`, `/v2/board`, `/v2/audit`.
 
 ## What is still a placeholder
 
@@ -72,5 +83,5 @@ Crop damage thresholds come from the cited sources in `crops.json`. **Field cool
 
 ## Tests
 
-- `backend/tests/test_live.py`: 19 tests (sign-in limits, sessions, roles, consent, validation, revisions, forecast outage, alerts, self-registration and approval, DynamoDB store with Moto).
-- `frontend/e2e/live.spec.js`: 4 browser tests (admin setup through the UI, farmer alert and read receipt, 360 px phone editing, wrong codes, role checks, self-registration through approval to tonight's alert, axe). The test server uses a throwaway store and a **synthetic** cold forecast, labelled *Test forecast* on screen; it never calls Open-Meteo or sends email.
+- `backend/tests/test_live.py`: 24 tests (sign-in limits, sessions, roles, consent, validation, revisions, forecast outage, alerts, self-registration and approval, photo checks and location removal, DynamoDB store with Moto).
+- `frontend/e2e/live.spec.js`: 5 browser tests (crop photo upload and delete, admin setup through the UI, farmer alert and read receipt, 360 px phone editing, wrong codes, role checks, self-registration through approval to tonight's alert, axe). The test server uses a throwaway store and a **synthetic** cold forecast, labelled *Test forecast* on screen; it never calls Open-Meteo or sends email.

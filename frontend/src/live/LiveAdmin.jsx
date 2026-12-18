@@ -3,6 +3,7 @@ import { Button, EmptyState, Kpi, Section } from "../ui/index.jsx";
 import { blankField, fieldPayload, live, time12, when } from "./liveApi.js";
 import { Notice, useAction, useLive, useResource } from "./context.jsx";
 import { FarmForm, FieldsEditor, ResourcesEditor, TonightCard } from "./LiveFarmer.jsx";
+import CropPhotos from "./CropPhotos.jsx";
 
 const ROLE = { admin: ["Admin", "एडमिन"], coordinator: ["Coordinator", "समन्वयक"], farmer: ["Farmer", "किसान"] };
 
@@ -137,6 +138,7 @@ export function Farms() {
             {open === f.farm_id && <div className="live-open">
               {f.status === "active" && <TonightCard farm={f} crops={crops.data.crops} />}
               <FarmForm farm={f} crops={crops.data.crops} onSaved={farms.reload} />
+              <CropPhotos farm={f} canAdd={false} canDelete />
             </div>}
           </li>))}</ul>}
       <Notice error={act.error} />

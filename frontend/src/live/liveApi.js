@@ -68,3 +68,34 @@ export function navFor(role) {
     ["places", "Villages & zones", "गाँव और क्षेत्र"]];
   return role === "admin" ? [...staff, ["audit", "Audit log", "रिकॉर्ड"]] : staff;
 }
+
+// Raw JPEG upload (the server checks it again and removes location data).
+export async function liveUpload(path, blob) {
+  const headers = { "Content-Type": "image/jpeg", Accept: "application/json" };
+  const bearer = token.get();
+  if (bearer) headers.Authorization = `Bearer ${bearer}`;
+  let response;
+  try {
+    response = await fetch(`${BASE_URL}/v2${path}`, { method: "POST", headers, body: blob });
+  } catch {
+    throw new LiveError(0, { error: { code: "OFFLINE", message: "Cannot reach the server. Check the connection and try again." } });
+  }
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new LiveError(response.status, data);
+  return data;
+}
+
+// Photos need the bearer token, so they load through fetch and show as a local object URL.
+export async function liveImageUrl(path) {
+  const response = await fetch(`${BASE_URL}/v2${path}`, { headers: { Authorization: `Bearer ${token.get()}` } });
+  if (!response.ok) throw new LiveError(response.status, await response.json().catch(() => ({})));
+  return URL.createObjectURL(await response.blob());
+}
+
+// The longest side after shrinking, and the JPEG quality. Keeps uploads small on slow networks.
+export const PHOTO_MAX_SIDE = 1600;
+
+export function fitWithin(width, height, max = PHOTO_MAX_SIDE) {
+  const scale = Math.min(1, max / Math.max(width, height));
+  return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
+}

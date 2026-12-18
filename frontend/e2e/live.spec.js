@@ -246,3 +246,51 @@ test("live: a farmer registers, waits, is approved, adds a farm and sees tonight
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
   }
 });
+
+test("live: a farmer adds a crop photo, location data is removed, staff can see it @phone", async ({ page, request }, testInfo) => {
+  if (testInfo.project.name === "phone") await page.setViewportSize({ width: 360, height: 800 });
+  const { admin, email, farm } = await seed(request);
+  await signIn(page, request, email);
+  await acceptNotice(page);
+  await page.getByRole("button", { name: "My farm" }).click();
+
+  // A real JPEG from the browser's own encoder, 2000 × 1500, so the app has to shrink it.
+  const base64 = await page.evaluate(async () => {
+    const c = document.createElement("canvas");
+    c.width = 2000; c.height = 1500;
+    const g = c.getContext("2d");
+    g.fillStyle = "#3a7d2c"; g.fillRect(0, 0, 2000, 1500);
+    g.fillStyle = "#e9d8a6"; g.fillRect(400, 300, 1200, 900);
+    const blob = await new Promise(r => c.toBlob(r, "image/jpeg", 0.9));
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    let s = ""; bytes.forEach(b => { s += String.fromCharCode(b); });
+    return btoa(s);
+  });
+  const form = page.getByRole("form", { name: "Add a crop photo" });
+  await form.getByLabel("Photo", { exact: true }).setInputFiles({ name: "leaf.jpg", mimeType: "image/jpeg", buffer: Buffer.from(base64, "base64") });
+  await expect(form.getByRole("img", { name: "Photo to upload" })).toBeVisible();
+  await form.getByLabel("Field").selectOption({ label: "Low potato" });
+  await form.getByLabel("Note (optional)").fill("Leaves after last night");
+  await form.getByRole("button", { name: "Upload photo" }).click();
+  await expect(form.getByRole("status")).toContainText("Photo added");
+  const img = page.getByRole("img", { name: "Low potato · Leaves after last night" });
+  await expect(img).toBeVisible();
+  await expect.poll(() => img.evaluate(el => el.naturalWidth)).toBe(1600);
+  expect(await seriousViolations(page)).toEqual([]);
+  if (testInfo.project.name === "phone") {
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  }
+
+  // The coordinator side sees the same photo; the stored file has no EXIF block.
+  const list = await call(request, admin, "GET", `/v2/farms/${farm.farm_id}/photos`);
+  expect(list.photos).toHaveLength(1);
+  expect([list.photos[0].width, list.photos[0].height]).toEqual([1600, 1200]);
+  const file = await request.get(`/v2/farms/${farm.farm_id}/photos/${list.photos[0].photo_id}`,
+    { headers: { Authorization: `Bearer ${admin}` } });
+  expect(file.headers()["content-type"]).toBe("image/jpeg");
+  expect((await file.body()).includes(Buffer.from("Exif"))).toBe(false);
+
+  page.once("dialog", d => d.accept());
+  await page.getByRole("button", { name: "Delete photo" }).click();
+  await expect(page.getByText("No photos yet.")).toBeVisible();
+});

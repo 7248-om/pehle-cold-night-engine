@@ -361,5 +361,104 @@ class TestRegistration(Live):
         self.assertEqual(self.ok(self.call("GET", "/v2/board", co))["counts"]["requests"], 0)
 
 
+def seg(marker, payload):
+    return bytes((0xFF, marker)) + (len(payload) + 2).to_bytes(2, "big") + payload
+
+
+def jpeg(width=4, height=3, exif=True):
+    """A structurally valid JPEG with optional EXIF that carries a fake GPS tag."""
+    parts = [b"\xff\xd8", seg(0xE0, b"JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00")]
+    if exif:
+        parts += [seg(0xE1, b"Exif\x00\x00GPSLatitude 27.3201"), seg(0xFE, b"taken at home")]
+    parts += [seg(0xDB, b"\x00" + bytes(range(64))),
+              seg(0xC0, b"\x08" + height.to_bytes(2, "big") + width.to_bytes(2, "big") + b"\x01\x01\x11\x00"),
+              seg(0xDA, b"\x01\x01\x00\x00\x3f\x00"), b"\x12\x34\x56", b"\xff\xd9"]
+    return b"".join(parts)
+
+
+class TestPhotos(Live):
+    def setUp(self):
+        super().setUp()
+        from live.photos import LocalPhotos
+        self.api.photos = LocalPhotos(Path(self.dir.name) / "photos")
+        v, z = self.setup_village()
+        self.ravi, self.rt = self.farmer(v["village_id"])
+        self.other, self.ot = self.farmer(v["village_id"], "sita@example.org")
+        self.farm_row = self.farm(v["village_id"], z["zone_id"], self.ravi["user_id"])
+        self.base = f"/v2/farms/{self.farm_row['farm_id']}/photos"
+
+    def test_upload_strips_location_and_serves_the_photo(self):
+        photo = self.ok(self.call("POST", self.base + "?field_id=A&caption=Leaves%20after%20frost", self.rt, jpeg()), 201)["photo"]
+        self.assertEqual((photo["width"], photo["height"], photo["field_id"], photo["caption"]), (4, 3, "A", "Leaves after frost"))
+        listed = self.ok(self.call("GET", self.base, self.rt))["photos"]
+        self.assertEqual([p["photo_id"] for p in listed], [photo["photo_id"]])
+        code, body = self.call("GET", f"{self.base}/{photo['photo_id']}", self.a)  # staff can view
+        self.assertEqual((code, body.content_type), (200, "image/jpeg"))
+        self.assertNotIn(b"GPS", body.data)
+        self.assertNotIn(b"taken at home", body.data)
+        self.assertTrue(body.data.startswith(b"\xff\xd8") and body.data.endswith(b"\xff\xd9"))
+        self.assertEqual(body.data, jpeg(exif=False))
+
+    def test_bad_files_and_limits(self):
+        for data, why in ((b"\x89PNG\r\n\x1a\nxxxx", "png"), (b"", "empty"), (jpeg()[:-2], "cut off"),
+                          (jpeg(width=5000), "too wide"), (b"\xff\xd8\xff" + b"\x00" * 10, "garbage"),
+                          (b"\xff\xd8\xff" + b"\x00" * (2 * 1024 * 1024), "too big")):
+            self.assertEqual(self.call("POST", self.base, self.rt, data)[0], 400, why)
+        self.assertEqual(self.call("POST", self.base + "?field_id=Z", self.rt, jpeg())[0], 400)
+        self.assertEqual(self.call("POST", self.base + "?caption=" + "x" * 121, self.rt, jpeg())[0], 400)
+        self.assertEqual(self.call("POST", self.base + "?gps=1", self.rt, jpeg())[0], 400)
+        from live import api as live_api
+        live_api.PHOTOS_PER_FARM, before = 2, live_api.PHOTOS_PER_FARM
+        try:
+            self.ok(self.call("POST", self.base, self.rt, jpeg()))
+            self.ok(self.call("POST", self.base, self.rt, jpeg()))
+            self.assertEqual(self.call("POST", self.base, self.rt, jpeg())[0], 400)
+        finally:
+            live_api.PHOTOS_PER_FARM = before
+
+    def test_only_the_owner_adds_and_others_cannot_see(self):
+        self.assertEqual(self.call("POST", self.base, self.a, jpeg())[0], 403)  # admin views, does not add
+        self.assertEqual(self.call("POST", self.base, self.ot, jpeg())[0], 404)
+        photo = self.ok(self.call("POST", self.base, self.rt, jpeg()))["photo"]
+        self.assertEqual(self.call("GET", self.base, self.ot)[0], 404)
+        self.assertEqual(self.call("GET", f"{self.base}/{photo['photo_id']}", self.ot)[0], 404)
+        self.assertEqual(self.call("GET", f"{self.base}/{photo['photo_id']}")[0], 401)
+
+    def test_delete_by_owner_or_staff(self):
+        first = self.ok(self.call("POST", self.base, self.rt, jpeg()))["photo"]
+        second = self.ok(self.call("POST", self.base, self.rt, jpeg()))["photo"]
+        self.assertEqual(self.call("DELETE", f"{self.base}/{first['photo_id']}", self.ot)[0], 404)
+        self.ok(self.call("DELETE", f"{self.base}/{first['photo_id']}", self.rt))
+        self.ok(self.call("DELETE", f"{self.base}/{second['photo_id']}", self.a))  # moderation
+        self.assertEqual(self.ok(self.call("GET", self.base, self.rt))["photos"], [])
+        self.assertEqual(self.call("GET", f"{self.base}/{first['photo_id']}", self.rt)[0], 404)
+        self.assertFalse(any((Path(self.dir.name) / "photos").rglob("*.jpg")))
+        actions = [e["action"] for e in self.ok(self.call("GET", "/v2/audit", self.a))["events"]]
+        self.assertEqual(actions.count("photo.delete"), 2)
+
+    def test_http_route_accepts_raw_jpeg_only(self):
+        try:
+            import local_demo
+        except ImportError:
+            self.skipTest("boto3 is in backend/.venv")
+
+        class Server:
+            origins = hosts = lobby = None
+            live = self.api
+
+        class Headers(dict):
+            def get(self, key, default=None):
+                return super().get(key.lower(), default)
+
+        def send(content_type, data):
+            headers = Headers({"content-type": content_type, "content-length": str(len(data)),
+                               "authorization": "Bearer " + self.rt})
+            return local_demo.route(Server, "POST", self.base, headers, lambda n: data[:n])
+
+        self.assertEqual(send("image/jpeg", jpeg())[0], 201)
+        self.assertEqual(send("image/png", jpeg())[0], 400)
+        self.assertEqual(send("application/json", b"{}")[0], 400)
+
+
 if __name__ == "__main__":
     unittest.main()
