@@ -41,6 +41,37 @@ def resources(body, night):
                 diesel_l=body["diesel_l"], crew_minutes=60*people*hours, pump_minutes=total)
 
 
+def cut(windows, a, b):
+    """Pump windows with [a, b) removed."""
+    out = []
+    for w in windows:
+        start, stop = timestamp(w["from"]), timestamp(w["to"])
+        for lo, hi in ((start, min(stop, a)), (max(start, b), stop)):
+            if lo < hi:
+                out.append({"from": lo.isoformat(), "to": hi.isoformat()})
+    return out
+
+
+def outage(body, row, previous, at, capture):
+    """The pump stops for a while. Keep completed work and replan the rest without that time."""
+    if "tasks" not in previous or set(body) != {"revision", "from", "to"} or not all(
+            isinstance(body[k], str) for k in ("from", "to")):
+        raise ValueError("Make a plan, then report when the pump is unavailable.")
+    a, b = timestamp(body["from"]), timestamp(body["to"])
+    night_end = timestamp(row["night"] + "T21:00:00+05:30") + timedelta(hours=10)
+    if not timestamp(at) <= a < b <= night_end or any(t.second or t.microsecond for t in (a, b)):
+        raise ValueError("Report a pump outage from now until 07:00 at the latest.")
+    limits = previous["resources"]
+    pump = cut(limits["pump"], a, b)
+    lost = limits["pump_minutes"] - sum(
+        int((timestamp(w["to"]) - timestamp(w["from"])).total_seconds() // 60) for w in pump)
+    reduced = dict(limits, pump=pump, pump_minutes=limits["pump_minutes"] - lost)
+    staged = dict(row, work=[*row.get("work", []), dict(previous, resources=reduced)])
+    result = change("plan", {"revision": body["revision"], "conservative": previous.get("conservative", False)},
+                    staged, at, capture)
+    return dict(result, outage={"from": a.isoformat(), "to": b.isoformat(), "pump_minutes_lost": lost})
+
+
 def change(action, body, row, at, capture):
     previous = row.get("work", [{}])[-1]
     if action == "observations":
@@ -65,6 +96,8 @@ def change(action, body, row, at, capture):
         return dict(previous, completed=completed, state=state)
     if timestamp(at).hour == 8:
         raise ValueError("Planning has ended for this night.")
+    if action == "outage":
+        return outage(body, row, previous, at, capture)
     if previous.get("completed") and action == "resources":
         raise ValueError("Keep the schedule after work has been recorded.")
     if action == "resources":

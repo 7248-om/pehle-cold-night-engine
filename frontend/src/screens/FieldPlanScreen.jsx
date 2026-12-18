@@ -1,4 +1,6 @@
 import FarmSchedule from "./FarmSchedule.jsx";
+import FarmCompare from "./FarmCompare.jsx";
+import FarmMap from "../FarmMap.jsx";
 import React, { useEffect, useState } from "react";
 import { errorNotice, STALE_MINUTES } from "../serviceNotice.js";
 import { fetchFieldPlan } from "../apiClient.js";
@@ -74,7 +76,7 @@ function Stepper({ kind, icon, plan, onChange }) {
   );
 }
 
-function Numbers({ data }) {
+function Numbers({ data, asOf }) {
   const { lang, t } = useLang();
   const [index, select] = useState(0);
   const { plan } = data;
@@ -91,7 +93,7 @@ function Numbers({ data }) {
         ))}
       </div>
       <div className="fp-chart">
-        <div><FieldNightChart field={field} /></div>
+        <div><FieldNightChart field={field} asOf={asOf} /></div>
         <dl className="fp-facts">
           <div><dt>{t("fieldFactModels")}</dt><dd>{field.score_text}</dd></div>
           <div><dt>{t("fieldFactLimit")}</dt><dd>{field.t_crit_c} °C
@@ -118,6 +120,7 @@ export default function FieldPlanScreen({ runId, asOf, onReset, night, onSaved, 
   const [options, setOptions] = useState({});
   const [result, setResult] = useState({});
   const [retry, reload] = useState(0);
+  const [compareOpen, setCompareOpen] = useState(false);
 
   useEffect(() => {
     if (!runId) return;
@@ -164,6 +167,8 @@ export default function FieldPlanScreen({ runId, asOf, onReset, night, onSaved, 
           {data.fields.map(f => <FieldCard key={f.field_id} field={f} plan={plan} />)}
         </div>
 
+        <FarmMap fields={data.fields} plan={plan} />
+
         <section className="card fp-haves" aria-labelledby="fp-have-title">
           <div>
             <h3 id="fp-have-title">{t("fieldHaveTitle")}</h3>
@@ -179,7 +184,12 @@ export default function FieldPlanScreen({ runId, asOf, onReset, night, onSaved, 
           <p className="small muted">{t("fieldPlaceholders")}</p>
         </section>
 
-        <Disclosure summary={t("fieldDetails")} className="field-details"><Numbers data={data} /></Disclosure>
+        <Disclosure summary={lang === "en" ? "Compare strategies, costs and pump outages" : "योजनाओं, खर्च और पंप बंद होने की तुलना"} className="field-details"
+          onToggle={e => setCompareOpen(e.currentTarget.open)}>
+          {compareOpen && <FarmCompare runId={runId} asOf={asOf} crewHours={options.crewHours} pumpHours={options.pumpHours}
+            fieldCount={data.fields.length} />}
+        </Disclosure>
+        <Disclosure summary={t("fieldDetails")} className="field-details"><Numbers data={data} asOf={asOf} /></Disclosure>
         <p className="small muted">{t("alertAdvisory")} {t("fieldForecastEnds")}</p>
       </>
     );

@@ -106,3 +106,8 @@ Use the farmer session for `/v1/runs/{run_id}/farms/farm-F07`. Open the alert be
 | `GET /night` | The current view includes a proposal when a newer capture is available before morning and the schedule is still open. Reading it leaves the stored schedule intact. Earlier previews omit later events. |
 
 Editing resources replaces the active schedule until the farmer generates another one. The first recorded task locks the resource inputs. Replanning keeps completed tasks and subtracts their resource use. The separate village-phone acknowledgment does not complete a field task.
+
+## Field comparison and pump outage (simulated)
+
+- `GET /v1/runs/{run_id}/field-plan/compare?as_of=&crew_hours=&pump_hours=&target=&pump_down=HH:00-HH:00` — coordinator only, read-only. Returns `strategies` (recommended, budget, conservative), `resource_advice` (smallest extra crew and pump hours that protect another field), `scenarios` (no action, pump all night, greedy, recommended, conservative with action cost, diesel, hours, feasibility and net benefit) and `assumptions`. Net benefit equals the field-plan solver total; diesel is shown separately. 400 on invalid input, 403 for other roles, 405 for other methods.
+- `PUT /v1/runs/{run_id}/farms/{farm_id}/outage` — the farm's farmer. Body `{revision, from, to}` (ISO, whole hours, from now until 07:00). Removes that time from the saved pump windows, keeps completed work and replans the rest. The night view then carries `outage` and a time-scoped `plan_history`.

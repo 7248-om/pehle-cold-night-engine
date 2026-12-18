@@ -17,11 +17,16 @@ def captures():
     return [base, *json.loads((DATA / "forecast_updates.demo.json").read_text())["updates"]]
 
 
-def build_field_plan(fixture, captures, as_of, conservative=False, overrides=None, availability=None):
+def prepare(fixture, captures, as_of, conservative=False, overrides=None, availability=None, blocked=()):
+    """Inputs for one solve: per-field rows, options, skip reasons and a feasibility test.
+
+    `blocked` holds (from, to) ISO intervals when the pump cannot run. Returns None before
+    the first forecast capture.
+    """
     now = timestamp(as_of)
     available = [c for c in captures if timestamp(c["fetched_at"]) <= now]
     if not available:
-        return dict(status="no_forecast", simulated=True, as_of=now.isoformat())
+        return None
     capture = max(available, key=lambda c: timestamp(c["fetched_at"]))
     fetched = timestamp(capture["fetched_at"])
     series = [interpolate_hourly([HourlyForecast(**h) for h in rows])
@@ -104,8 +109,23 @@ def build_field_plan(fixture, captures, as_of, conservative=False, overrides=Non
                 work += hours_needed * 3600
                 if work > availability["people"] * (deadline - now).total_seconds():
                     return False
+        if any(timestamp(a) < timestamp(to) and timestamp(fr) < timestamp(b)
+               for a, b in intervals for fr, to in blocked):
+            return False
         return all(end <= start for (_, end), (start, _) in zip(intervals, intervals[1:]))
 
+    return dict(now=now, capture=capture, fetched=fetched, rows=rows, options=options,
+                reasons=reasons, resources=resources, feasible=feasible, fields=fields,
+                profiles=profiles)
+
+
+def build_field_plan(fixture, captures, as_of, conservative=False, overrides=None, availability=None):
+    p = prepare(fixture, captures, as_of, conservative, overrides, availability)
+    if p is None:
+        return dict(status="no_forecast", simulated=True, as_of=timestamp(as_of).isoformat())
+    now, capture, fetched, rows = p["now"], p["capture"], p["fetched"], p["rows"]
+    fields, options, reasons, resources, feasible = (p[k] for k in (
+        "fields", "options", "reasons", "resources", "feasible"))
     exact = explain(solve_exact(fields, options, resources, feasible), fields, options, reasons, resources)
     greedy = solve_greedy(fields, options, resources, feasible)
     greedy["chosen"] = [asdict(o) for o in greedy["chosen"]]

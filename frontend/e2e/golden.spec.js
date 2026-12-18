@@ -323,3 +323,88 @@ test("saved schedule plays offline and syncs a completion on reconnect", async (
   await tab(page, "My field");
   await expect(page.locator(".farm-work")).toContainText("✓");
 });
+
+test("compare strategies, resource advice and a pump outage what-if @phone", async ({ page }, testInfo) => {
+  if (testInfo.project.name === "phone") await page.setViewportSize({ width: 360, height: 800 });
+  await freshRun(page);
+  await tab(page, "My field");
+  await at(page, "00:00", "12:00 AM");
+  const panel = page.locator('[data-story-focus="fields"]');
+  await expect(page.getByTestId("farm-map-detail")).toContainText("A · Potato");
+  await panel.getByRole("button", { name: /^B · Mustard/ }).click();
+  await expect(page.getByTestId("farm-map-detail")).toContainText("B · Mustard · Middle");
+  await panel.locator("summary", { hasText: /Compare strategies/ }).click();
+  const compare = page.getByTestId("farm-compare");
+  for (const text of ["Recommended", "Budget", "Conservative", "Pump all night", "₹46,500"]) {
+    await expect(compare).toContainText(text);
+  }
+  await expect(page.getByTestId("resource-advice")).toContainText("Add 3 crew h and 0 pump h");
+  await compare.getByLabel(/Fields to protect/).selectOption("2");
+  await expect(compare).toContainText("No plan protects 2 field(s)");
+  await compare.getByLabel(/Pump unavailable/).selectOption("01:00-03:00");
+  await expect(compare).toContainText("Pump outage applied");
+  const results = await new AxeBuilder({ page }).include('[data-story-focus="fields"]').withTags(["wcag2a", "wcag2aa"]).analyze();
+  const serious = results.violations.filter(v => ["serious", "critical"].includes(v.impact));
+  expect(serious.map(v => `${v.id}: ${v.nodes.length} × ${v.nodes[0]?.target.join(" ")}`)).toEqual([]);
+  if (testInfo.project.name === "phone") {
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  }
+});
+
+test("a pump outage replans the saved schedule and the farm report prints it", async ({ page }) => {
+  await freshRun(page);
+  const click = name => page.getByRole("button", { name }).click();
+  await click("Open message");
+  await click(/See what to do/);
+  const work = page.locator(".farm-work");
+  await work.getByLabel("Hours each").fill("3");
+  await work.getByLabel("Covers (fields)").fill("1");
+  await work.getByLabel("Available from").fill("22:00");
+  await click("Save resources");
+  await click("Make plan");
+  await expect(work).toContainText("Saved schedule · 0/2");
+  await expect(work).toContainText("Run the pump");
+  await work.getByLabel("Unavailable").selectOption("01:00-03:00");
+  await click("Replan without the pump");
+  await expect(page.getByTestId("outage-note")).toContainText("Pump unavailable");
+  await expect(work).toContainText("Saved schedule · 0/1");
+  const report = page.getByTestId("farm-report");
+  await expect(report).toBeHidden();
+  await page.emulateMedia({ media: "print" });
+  await page.evaluate(() => document.body.classList.add("printing-report"));
+  await expect(report).toBeVisible();
+  await expect(report).toContainText("SIMULATED RECORD");
+  await expect(report).toContainText("Plan revisions");
+  await expect(report).toContainText("pump off");
+  await expect(report.locator("tbody tr")).toHaveCount(2);
+});
+
+test("live weather is separate and survives a provider outage", async ({ page }) => {
+  await freshRun(page);
+  await openOfficial(page, "Weather & danger levels");
+  const live = page.getByTestId("live-weather");
+  await expect(live).toContainText("Separate from the replay");
+  await live.getByRole("button", { name: "Simulate provider outage" }).click();
+  await expect(page.getByTestId("live-error")).toContainText("Simulated provider outage");
+  await expect(clock(page)).toContainText("9:15 PM");
+});
+
+test("Hindi at 360px with large text and reduced motion stays readable and accessible @phone", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await freshRun(page, "hi");
+  await page.addStyleTag({ content: "html { font-size: 125% !important; }" });
+  for (const name of ["संदेश", "खेत", "आज"]) {
+    await page.getByRole("navigation").getByRole("button", { name: new RegExp(name) }).click();
+    await page.waitForTimeout(300);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+    const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
+    const serious = results.violations.filter(v => ["serious", "critical"].includes(v.impact));
+    expect(serious.map(v => `${name} ${v.id}: ${v.nodes[0]?.target.join(" ")}`)).toEqual([]);
+  }
+  expect(await page.evaluate(() => getComputedStyle(document.documentElement).scrollBehavior)).not.toBe("smooth");
+  await page.reload();
+  await expect(clock(page)).toBeVisible({ timeout: 30_000 });
+  await page.keyboard.press("Tab");
+  expect(await page.evaluate(() => document.activeElement?.className)).toContain("skip-link");
+});

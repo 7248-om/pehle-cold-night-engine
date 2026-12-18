@@ -178,7 +178,7 @@ class LocalAPI:
             if set(args) - {"as_of"} or any(len(v) != 1 for v in args.values()):
                 invalid("Only as_of is accepted.")
             return 200, self.night(run, meta, farm, args.get("as_of", [None])[0])
-        steps = {"resources": "PUT", "plan": "POST", "done": "PUT", "observations": "PUT"}
+        steps = {"resources": "PUT", "plan": "POST", "done": "PUT", "observations": "PUT", "outage": "PUT"}
         if action in steps and method == steps[action] and not query:
             key = run.key("NIGHT", farm_id=farm_id, night=meta["night"])
             row = self.get(key)
@@ -261,6 +261,29 @@ class LocalAPI:
         farm = re.fullmatch(r"farms/([A-Za-z0-9_-]+)/(.+)", action)
         if farm:
             return self.farm_request(method, run, role, actor, meta, farm[1], farm[2], url.query, body)
+        if action == "field-plan/compare":
+            from pehle_engine.farm_options import read_compare
+            if method != "GET":
+                raise Problem(405, "METHOD_NOT_ALLOWED", "GET only")
+            args = parse_qs(url.query, keep_blank_values=True, strict_parsing=True) if url.query else {}
+            if any(len(values) != 1 for values in args.values()):
+                invalid("Duplicate parameter")
+
+            def get_compare_captures(at):
+                try:
+                    return [self.demo.snapshot(run, at)]
+                except KeyError:
+                    raise
+                except LookupError:
+                    return []
+
+            try:
+                return 200, read_compare({k: v[0] for k, v in args.items()}, role.lower(),
+                                         actor, meta["as_of"], get_compare_captures)
+            except PermissionError as exc:
+                raise Problem(403, "FORBIDDEN", str(exc)) from exc
+            except ValueError as exc:
+                invalid(str(exc))
         if action == "field-plan":
             from pehle_engine.field_plan import read_plan
             if method != "GET":

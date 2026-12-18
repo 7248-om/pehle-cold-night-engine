@@ -6,6 +6,8 @@ import { useLang } from "../langContext.jsx";
 import { Button } from "../ui/index.jsx";
 import { CROP_META, formatTime12 } from "../copy.js";
 import { money } from "../fieldPlan.js";
+import { OUTAGES, outageTimes, planChange } from "../farmCompare.js";
+import FarmReport from "./FarmReport.jsx";
 import "./farmSchedule.css";
 
 function instant(night, clock) {
@@ -93,6 +95,11 @@ export default function FarmSchedule({ night, runId, onSaved, locked, offlineSta
             {" → "}{describe(night.proposal.tasks.find(task => task.field_id === id))}</p>;
         })}
         <p>{say("Illustrative benefit", "अनुमानित लाभ")} · {money(night.benefit)} → {money(night.proposal.benefit)}</p>
+        {(() => { const c = planChange(night, night.proposal); return <>
+          <p>{say("Work hours", "काम के घंटे")} · {c.crew[0]} → {c.crew[1]} · {say("Pump hours", "पंप घंटे")} · {c.pump[0]} → {c.pump[1]}</p>
+          <p className="small">{say("Nothing changes until you press Recalculate plan. Keep the saved plan by doing nothing.",
+            "“योजना फिर बनाएँ” दबाने तक कुछ नहीं बदलेगा। पुरानी योजना रखनी हो तो कुछ न करें।")}</p>
+        </>; })()}
       </section>}
       {!closed && night.state !== "action_done" && <>
         <label><input type="checkbox" checked={safe} disabled={disabled} onChange={e => setSafe(e.target.checked)}/> {t("playSafe")}</label>
@@ -124,6 +131,25 @@ export default function FarmSchedule({ night, runId, onSaved, locked, offlineSta
               : <Button disabled={disabled} onClick={() => save("done", { field_id: task.field_id })}>{say("I completed this", "मैंने यह काम किया")}</Button>}
           </article>;
         })}
+        {night.outage && <p role="status" data-testid="outage-note">{say("Pump unavailable", "पंप बंद")} · {formatTime12(night.outage.from)} – {formatTime12(night.outage.to)} IST · {say("plan recalculated", "योजना दोबारा बनी")}</p>}
+        {!closed && night.state !== "action_done" && !night.read_only && <form className="farm-outage" onSubmit={e => {
+          e.preventDefault();
+          const span = new FormData(e.currentTarget).get("span");
+          if (span) save("outage", outageTimes(span, night.night));
+        }}>
+          <fieldset disabled={disabled}>
+            <legend>{say("Pump stopped working?", "पंप बंद हो गया?")}</legend>
+            <label>{say("Unavailable", "कब बंद रहेगा")}
+              <select name="span" defaultValue="">
+                <option value="" disabled>{say("Choose hours", "समय चुनें")}</option>
+                {OUTAGES.filter(span => Date.parse(outageTimes(span, night.night).from) >= Date.parse(night.now))
+                  .map(span => <option key={span} value={span}>{span.replace("-", " – ")} IST</option>)}
+              </select>
+            </label>
+            <Button type="submit">{say("Replan without the pump", "पंप के बिना योजना बनाएँ")}</Button>
+            <p className="small">{say("Completed work is kept. Unfinished work is replanned.", "पूरा हुआ काम बना रहेगा। बाकी काम की नई योजना बनेगी।")}</p>
+          </fieldset>
+        </form>}
         {night.skipped.map(s => <p key={s.field_id}>{s.field_id} · {s.reason === "no_window" ? t("fieldNoFrost")
           : s.reason === "too_late" ? t("fieldDo_late") : s.reason === "no_resources"
             ? say("Available resources or timing do not fit", "समय या संसाधन पर्याप्त नहीं हैं") : t("fieldDo_costly")}</p>)}
@@ -163,6 +189,7 @@ export default function FarmSchedule({ night, runId, onSaved, locked, offlineSta
         <a href={f.source} target="_blank" rel="noreferrer">{say("Read source", "स्रोत देखें")} · {new URL(f.source).hostname}</a>
       </article>)}
     </details>
+    <FarmReport night={night} />
     <p className="small">{t("alertAdvisory")} {t("fieldForecastEnds")}</p>
   </section>;
 }

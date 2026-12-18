@@ -98,8 +98,16 @@ def night_view(night, status_row, now, cursor, capture):
     work = next((w for w in reversed(night.get("work", [])) if seen(w["at"])), {})
     if "plan_id" in work:
         work = {**work, "outdated": timestamp(work["forecast_fetched_at"]) != fetched}
+    history = {}
+    for w in night.get("work", []):
+        if "plan_id" in w and seen(w["at"]) and w["plan_id"] not in history:
+            history[w["plan_id"]] = {
+                "plan_id": w["plan_id"], "at": w["at"], "forecast_fetched_at": w["forecast_fetched_at"],
+                "conservative": w["conservative"], "benefit": w["benefit"], "outage": w.get("outage"),
+                "tasks": [{k: t[k] for k in ("field_id", "action", "by", "stop")} for t in w["tasks"]]}
     return {"farm_id": night["farm_id"], "night": night["night"], "state": state_at(night, now),
             **work,
+            "plan_history": list(history.values()),
             "revision": night["revision"], "now": now.isoformat(), "read_only": now < cursor, "simulated": True,
             "forecast": {"fetched_at": fetched.isoformat(), "age_minutes": age,
                          "stale": age > STALE_MINUTES, "source": capture["source"]},

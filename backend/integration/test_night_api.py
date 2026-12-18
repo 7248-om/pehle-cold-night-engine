@@ -264,6 +264,26 @@ class NightApiTests(unittest.TestCase):
         self.assertEqual(self.step("done", body)["state"], "action_done")
         self.assertFalse(self.get("?as_of=2026-01-15T05:00:00%2B05:30")["completed"])
 
+    def test_pump_outage_replans_unfinished_work(self):
+        inputs = self.inputs(self.open()["revision"])
+        saved = self.step("resources", inputs | {"people": 3, "hours_each": 3, "cloth_fields": 1, "pump": [
+            {"from": "2026-01-14T22:00:00+05:30", "to": "2026-01-15T07:00:00+05:30"}]})
+        plan = self.step("plan", dict(revision=saved["revision"], conservative=False))
+        self.assertIn("irrigate", [t["action"] for t in plan["tasks"]])
+        body = {"revision": plan["revision"], "from": "2026-01-15T01:00:00+05:30",
+                "to": "2026-01-15T03:00:00+05:30"}
+        self.assertEqual(self.refused(lambda: self.step("outage", body, "F08"))[0], 403)
+        self.assertEqual(self.refused(lambda: self.step("outage", body | {"to": "x"}))[0], 400)
+        result = self.step("outage", body)
+        self.assertNotIn("irrigate", [t["action"] for t in result["tasks"]])
+        self.assertEqual(result["outage"]["pump_minutes_lost"], 120)
+        self.assertEqual(self.get()["outage"], result["outage"])
+        history = self.get()["plan_history"]
+        self.assertEqual([p["plan_id"] for p in history], [plan["plan_id"], result["plan_id"]])
+        self.assertEqual(history[-1]["outage"], result["outage"])
+        self.assertEqual(self.get("?as_of=2026-01-14T21:00:00%2B05:30")["plan_history"], [])
+        self.assertEqual(self.refused(lambda: self.step("outage", body))[0], 409)
+
 
 if __name__ == "__main__":
     unittest.main()

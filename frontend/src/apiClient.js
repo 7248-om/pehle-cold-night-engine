@@ -139,6 +139,16 @@ export function fetchFieldPlan(runId, { asOf, conservative, crewHours, pumpHours
   return request("/v1/runs/" + encodeURIComponent(runId) + "/field-plan?" + query);
 }
 
+// Read-only strategy, resource, outage and money comparison for the coordinator.
+export function fetchFieldComparison(runId, { asOf, crewHours, pumpHours, target, pumpDown }) {
+  const query = new URLSearchParams({ as_of: asOf });
+  if (crewHours != null) query.set("crew_hours", crewHours);
+  if (pumpHours != null) query.set("pump_hours", pumpHours);
+  if (target != null) query.set("target", target);
+  if (pumpDown) query.set("pump_down", pumpDown);
+  return request("/v1/runs/" + encodeURIComponent(runId) + "/field-plan/compare?" + query);
+}
+
 export function writeFarmStep(runId, { farmId, farmerId }, step, body) {
   return request(`${farmPath(runId, farmId)}/${step}`, {
     method: step === "plan" ? "POST" : "PUT", actorId: farmerId, body,

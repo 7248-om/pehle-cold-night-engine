@@ -1,4 +1,5 @@
 import React from "react";
+import LiveWeather from "../LiveWeather.jsx";
 import catalogue from "../../../backend/data/crops.json";
 import { AudienceTag, Disclosure, EmptyState, Button, Kpi, Section, TimingChip } from "../ui/index.jsx";
 import CutoffLadder from "../CutoffLadder.jsx";
@@ -120,6 +121,7 @@ export default function ForecastScreen({ runId, forecast, previous, farmerId, on
           ))}
         </ul>
       </Disclosure>
+      <LiveWeather />
     </>
   );
 }

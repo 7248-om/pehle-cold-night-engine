@@ -41,6 +41,22 @@ class LocalApiTests(unittest.TestCase):
         self.send("GET", path + "?pump_hours=4", 403, "F07")
         self.send("GET", path + "?crew_hours=-1", 400, "C1")
 
+    def test_field_comparison_route(self):
+        from pehle_engine.farm_options import read_compare
+        from pehle_engine.field_plan import captures
+        from urllib.parse import urlencode
+        path = "/v1/runs/R1/field-plan/compare"
+        for query in ({"as_of": "2026-01-15T00:00:00+05:30"},
+                      {"as_of": "2026-01-15T00:00:00+05:30", "crew_hours": "9", "pump_hours": "6", "target": "2"},
+                      {"as_of": "2026-01-15T00:00:00+05:30", "pump_down": "01:00-03:00"}):
+            result = self.send("GET", path + "?" + urlencode(query), 200, "C1")
+            expected = read_compare(query, "coordinator", "C1", None, lambda at: captures())
+            self.assertEqual(result, json.loads(json.dumps(expected)))
+        self.send("GET", path, 403, "F07")
+        self.send("GET", path + "?target=9", 400, "C1")
+        self.send("GET", path + "?pump_down=01:30-02:00", 400, "C1")
+        self.send("POST", path, 405, "C1", {})
+
     def send(self, method, path, expected, actor=None, body=None, origin=ORIGIN):
         headers = ["Host: 127.0.0.1:8765", f"Origin: {origin}", "X-Pehle-Local: 1"]
         if actor:

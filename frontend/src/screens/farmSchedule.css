@@ -9,3 +9,31 @@
 .farm-comparison p { color: var(--on-night-muted); margin-block: .6rem; }
 .farm-work fieldset > button { justify-self: start; }
 .farm-work select { display: block; margin-top: .35rem; width: 100%; min-height: 46px; padding: .5rem; font: inherit; border-radius: .5rem; background: white; color: #142f2a; }
+
+/* Pump outage, comparison, map and printable report */
+.farm-outage fieldset { display: grid; gap: var(--s2); }
+.farm-compare .fc-strategies { display: grid; gap: var(--s3); grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); }
+.fc-strategy h4, .fc-strategy p { margin: 0 0 var(--s1); }
+.fc-advice { padding: var(--s3); border-radius: var(--radius); background: #fffbeb; border: 1px solid #fde68a; }
+.table-wrap { overflow-x: auto; }
+.fc-table { border-collapse: collapse; width: 100%; font-size: var(--fs-sm); }
+.fc-table th, .fc-table td { padding: .4rem .5rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.farm-map .fm-svg text { fill: #0f172a; }
+.fm-plot { cursor: pointer; }
+.fm-list { list-style: none; padding: 0; margin: var(--s2) 0; display: grid; gap: var(--s1); }
+.fm-list button { width: 100%; min-height: 44px; text-align: left; padding: .5rem .75rem; border-radius: 10px; border: 1px solid var(--line); background: #fff; color: var(--ink); }
+.fm-list button[aria-pressed="true"] { border: 2px solid var(--ink); font-weight: 700; }
+.farm-report { display: none; }
+@media print {
+  body.printing-report * { visibility: hidden; }
+  body.printing-report .farm-report, body.printing-report .farm-report * { visibility: visible; }
+  body.printing-report .farm-report { display: block; position: absolute; inset: 0 auto auto 0; width: 100%; color: #000; font-size: 11pt; }
+  .farm-report table { border-collapse: collapse; width: 100%; }
+  .farm-report th, .farm-report td { border: 1px solid #999; padding: 4px; text-align: left; }
+  .farm-report-mark { font-weight: 700; border: 2px solid #000; padding: 4px; }
+}
+.farm-compare .farm-inputs select, .live-weather select { display: block; margin-top: .35rem; width: 100%; min-height: 46px; padding: .5rem; font: inherit; border-radius: .5rem; background: white; color: #142f2a; }
+.lw-facts { display: grid; gap: var(--s2); margin: 0; }
+.lw-facts div { display: grid; grid-template-columns: minmax(8rem, 12rem) 1fr; gap: var(--s2); }
+.lw-facts dt { font-weight: 700; }
+.lw-facts dd { margin: 0; }
