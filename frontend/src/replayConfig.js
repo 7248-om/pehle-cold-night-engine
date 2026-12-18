@@ -1,10 +1,16 @@
 // Shared replay settings for the app, story mode and tests.
+// Screens of the Night Desk. `short` is the bottom-bar label on phones.
 export const TABS = [
-  { id: "cost-loss", label: "Cost-Loss Screen" },
-  { id: "farmer", label: "Farmer Phone" },
-  { id: "dashboard", label: "Community Dashboard" },
-  { id: "dispatch", label: "Shelter & Volunteer Dispatch" },
+  { id: "overview", label: "Overview", short: "Overview", icon: "overview" },
+  { id: "forecast", label: "Forecast & cutoffs", short: "Forecast", icon: "forecast" },
+  { id: "farmer", label: "Farmer phone", short: "Farmer", icon: "farmer" },
+  { id: "community", label: "Community", short: "Community", icon: "community" },
+  { id: "dispatch", label: "Dispatch", short: "Dispatch", icon: "dispatch" },
+  { id: "report", label: "Dawn report", short: "Report", icon: "report" },
 ];
+
+// Older links used these ids; they still open the matching screen.
+const TAB_ALIASES = { "cost-loss": "forecast", dashboard: "community" };
 
 export const REPLAY_TICKS = [
   { iso: "2026-01-14T20:59:00+05:30", chip: "20:59", short: "20:59 IST · before the first forecast" },
@@ -29,6 +35,7 @@ export const ROLES = ["V1", "V2", "C1"];
 export function linkedView(search) {
   const params = new URLSearchParams(search);
   const tick = REPLAY_TICKS.findIndex(t => t.chip === params.get("at"));
-  const tab = TABS.find(t => t.id === params.get("tab"))?.id ?? null;
+  const wanted = TAB_ALIASES[params.get("tab")] ?? params.get("tab");
+  const tab = TABS.find(t => t.id === wanted)?.id ?? null;
   return { tickIndex: tick < 0 ? null : tick, tab };
 }

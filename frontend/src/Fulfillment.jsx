@@ -50,7 +50,7 @@ export default function Fulfillment({ data, actor, busy, submit, volunteerDecisi
         [e.previous_volunteer, e.volunteer_id].includes(actor)).map(e =>
         <p role="status" key={e.event_id}>{e.entity_id} reassigned from {volunteers[e.previous_volunteer]} to {volunteers[e.volunteer_id]} · {zone(e.previous_zone)} → {zone(e.destination_zone_id)}</p>)}
       {!coordinator && !data.bundles.some(b => b.volunteer_id === actor && ["claimed", "picked_up"].includes(b.status)) &&
-        <p>{claimsOpen ? "No active pickups. Choose an available bundle below." : `No active pickups. ${lockMessage}`}</p>}
+        <p>{claimsOpen ? "No active pickups. Choose an open bundle in the register above." : `No active pickups. ${lockMessage}`}</p>}
       {data.bundles.filter(b => (coordinator || b.volunteer_id === actor) &&
         ["claimed", "picked_up"].includes(b.status)).map(b =>
         <div key={b.bundle_id + "-" + b.revision}>

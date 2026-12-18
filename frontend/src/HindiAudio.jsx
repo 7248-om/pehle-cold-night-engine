@@ -59,18 +59,19 @@ export default function HindiAudio({ text, url, fallback }) {
 
   if (url && !failure) {
     return <>
-      {url.startsWith("/pehle-voice/polly-") && <small lang="en">Amazon Polly · Kajal · Recorded Hindi alert</small>}
+      {url.startsWith("/pehle-voice/polly-") && <small lang="en" className="phone-audio-source">Amazon Polly · Kajal · Recorded Hindi alert</small>}
       <audio controls preload="none" src={url} onError={() => setFailure("url")}
-      aria-label="हिंदी संदेश" style={{ width: "100%" }} />
+        aria-label="हिंदी संदेश" className="phone-audio" />
     </>;
   }
   if (!voice || failure === "device") {
     return fallback ?? <p role="status">हिंदी आवाज़ उपलब्ध नहीं है। ऊपर लिखा संदेश पढ़ें।</p>;
   }
   return (
-    <button type="button" onClick={toggle}
-      style={{ width: "100%", padding: "0.65rem", borderRadius: 8, border: "1px solid #94a3b8", marginBottom: "0.5rem" }}>
-      {playing ? "आवाज़ रोकें" : played ? "फिर से सुनें" : "हिंदी में सुनें · डिवाइस की आवाज़"}
+    <button type="button" className="phone-listen" aria-pressed={playing} onClick={toggle}>
+      <span aria-hidden="true">{playing ? "■" : "▶"}</span>{" "}
+      {playing ? "आवाज़ रोकें · Stop" : played ? "फिर से सुनें · Listen again" : "सुनें · Listen"}
+      <small> (डिवाइस की आवाज़ · device voice)</small>
     </button>
   );
 }

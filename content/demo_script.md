@@ -4,13 +4,13 @@ Use the [Sydney demo](https://825wnn933i.execute-api.ap-southeast-2.amazonaws.co
 
 | Scene | Show | Point to explain |
 | --- | --- | --- |
-| Opening | Forecast-driven run, 21:15 IST | Three audiences use different action thresholds. |
-| Farmer | Open Farmer Phone and play the recorded advisory | Sita reviews the Hindi practice message. |
-| Confirmation | Tap हो गया and open Community Dashboard | One of eight confirmations is visible. The screen does not establish a crop outcome. |
-| Midnight | Jump to 00:00 and open dispatch | Fifteen available blankets leave twelve outstanding. |
-| Reservation | At 03:00 race Isha and Kabir | B1 is reserved once. The second volunteer can choose B2. |
-| Dawn | At 05:00 open the night report | Show confirmations, unmet demand and reservations separately. |
-| AWS | Open Show AWS calls | API Gateway and Lambda serve the replay. S3 holds snapshots and DynamoDB records state. The trace is per Lambda container. |
+| Opening | Forecast-driven run, 21:15 IST, **Overview** decision cards | Three audiences use different action thresholds. |
+| Farmer | Open **Farmer phone** and play the recorded advisory | Sita reviews the Hindi practice message. |
+| Confirmation | Tap हो गया and open **Community** | One of eight confirmations is visible. The screen does not establish a crop outcome. |
+| Midnight | Jump to 00:00 and open **Dispatch** | Fifteen available blankets leave twelve outstanding. |
+| Reservation | At 03:00 race Isha and Kabir (**Dispatch · Act**) | B1 is reserved once. The second volunteer can choose B2. |
+| Dawn | At 05:00 open **Dawn report** | Show confirmations, unmet demand and reservations separately. |
+| AWS | Open **Show AWS calls** in the page footer | API Gateway and Lambda serve the replay. S3 holds snapshots and DynamoDB records state. The trace is per Lambda container. |
 
 ## Submitting (H6)
 
@@ -22,7 +22,7 @@ Use the [Sydney demo](https://825wnn933i.execute-api.ap-southeast-2.amazonaws.co
 
 ## If something goes wrong
 
-- **No Hindi audio:** the simple view shows the full Hindi text instead. Say: "This device has no Hindi voice, so the message is shown as text."
+- **No Hindi audio:** the phone shows the full Hindi text instead. Say: "This device has no Hindi voice, so the message is shown as text."
 - **A different volunteer wins the race:** read the names from the message on screen. Say: "*Name* reserved it first, so *the other name* is offered B2." Don't assume Isha wins. If B2 is already taken, read the bundle and zone from the message.
 - **The server stops:** the banner says the server can't be reached. Restart `./scripts/demo.sh`, press **Start a new run**, then jump back with the story step buttons. Any step can be opened directly.
 - **The app won't load at all:** play the backup take, or step through `docs/evidence/` screenshots with the same narration. Then run `backend/showcase.py` in the terminal as the AWS SDK proof.

@@ -8,26 +8,26 @@
 
 ## What to try
 
-Open [story mode](http://localhost:5173/?story=1) for a six-step guided tour, or follow these steps yourself:
+Open [story mode](http://localhost:5173/?story=1) for a seven-step guided tour, or follow these steps yourself:
 
 1. Start on the Market replay at 21:15 IST. One of three models reaches the demo crop boundary. This crosses Sita’s 20% review cutoff while shelter and volunteer thresholds remain unmet.
-2. Choose **Review crop advice**. Read or play the Hindi message and tap **Done**. In **Community Dashboard**, confirmations increase from zero to one out of eight alerts. This records acknowledgment only.
-3. Return to **Cost-Loss Screen** and move to midnight. Open **Prepare supplies**. There are 27 missing blankets across shelters and 15 at collection points. The plan leaves 12 still needed.
+2. On **Overview**, choose **Open farmer phone**. Read or play the Hindi message and tap **Done**. In **Community**, confirmations increase from zero to one out of eight alerts. This records acknowledgment only.
+3. Move to midnight and open **Dispatch**. There are 27 missing blankets across shelters and 15 at collection points. The plan leaves 12 still needed.
 4. Move to 03:00 IST. Select **Race Isha and Kabir for B1** in dispatch. One reservation deducts five blankets. The other volunteer can accept B2.
 5. Move to 05:00 IST. **The night so far** timeline shows each action window with alert sends, reminders, flags, confirmations and bundle claims. The **Night report** lists when each action started, who still needs a visit and the blanket shortfall.
 
-The **Cost-Loss Screen** also compares Pehle with one cold-night alarm for everyone. That illustrative rule fires at 21:00 for every audience, while Pehle starts the farmer at 21:00, shelters at 00:00 and volunteers at 03:00. **Show AWS calls** lists the DynamoDB and S3 operations behind each step, emulated locally by Moto. **How it runs** marks each step as emulated, local, defined in SAM but not deployed, or not built.
+The **Forecast & cutoffs** screen draws a cutoff ladder (each audience's score at 21:00, 00:00 and 03:00 against its cutoff) and also compares Pehle with one cold-night alarm for everyone. That illustrative rule fires at 21:00 for every audience, while Pehle starts the farmer at 21:00, shelters at 00:00 and volunteers at 03:00. In the page footer, **Show AWS calls** lists the DynamoDB and S3 operations behind each step, emulated locally by Moto. **How it runs** marks each step as emulated, local, defined in SAM but not deployed, or not built.
 
 Other views:
 
 - **सरल / Simple** and **बड़ा / 125%** on the farmer phone toggle an icon-first card and 125% text scale; the full view also includes a collapsed **SMS template preview** showing UCS-2 segment counts and a DLT note (no SMS is sent). The icons have not been tested with farmers.
-- **Community Dashboard** starts with ranked next actions for the coordinator (including same-zone confirmed neighbour check-in suggestions when available) and lists screened unalerted wheat farmers in **Why not alerted?**.
-- Links such as `http://localhost:5173/?at=03:00&tab=dispatch` open a given time and tab. Earlier times in an existing run open as read-only previews.
+- **Community** starts with ranked next actions for the coordinator (including same-zone confirmed neighbour check-in suggestions when available) and lists screened unalerted wheat farmers in **Why not alerted?**.
+- Links such as `http://localhost:5173/?at=03:00&tab=dispatch` open a given time and screen (`overview`, `forecast`, `farmer`, `community`, `dispatch`, `report`; older `cost-loss` and `dashboard` links still work). Earlier times in an existing run open as read-only previews.
 - The farmer phone has a collapsed **keypad menu** (1 = Done, 2 = hear again) and an **Offline (simulated)** switch: Done taps queue on the phone and **Sync** sends them, recorded once. No network or phone call is involved.
-- **Community Dashboard** also has a printable **call list** (names and zones only), the night's **alert load**, and a **हिंदी (draft)** switch. The Hindi has not been reviewed by a fluent speaker.
-- **Cost-Loss Screen** adds **What if the cutoff were different?**, **Three crops, one night** (mustard is a demo placeholder) and **Does it cry wolf on a mild night?**, which points to a saved December forecast that crosses no cutoff.
-- The dispatch tab has a schematic **zone map** (not to scale), and the coordinator can **Record shelter receipt** for a delivered bundle.
-- The night report has **Print night report** and **Download night log (JSON)** buttons (the exported JSON is marked `"simulated"`). The [baseline screenshots](docs/evidence/README.md) are a fallback for recording.
+- **Community** also has a printable **call list** (names and zones only), the night's **alert load**, and a **हिंदी (draft)** switch. The Hindi has not been reviewed by a fluent speaker.
+- **Forecast & cutoffs** has an **Explore further** section with **What if the cutoff were different?**, **Three crops, one night** (mustard is a demo placeholder) and **Does it cry wolf on a mild night?**, which points to a saved December forecast that crosses no cutoff.
+- **Dispatch** is split into Need, Plan and Act. **Act** shows the race as two cards (who reserved, who was refused and which bundle they are offered). It also has a schematic **zone map** (not to scale), and the coordinator can **Record shelter receipt** for a delivered bundle.
+- The **Dawn report** screen has **Print night report** and **Download night log (JSON)** buttons (the exported JSON is marked `"simulated"`). The [baseline screenshots](docs/evidence/README.md) are a fallback for recording.
 
 ## Where AWS runs
 

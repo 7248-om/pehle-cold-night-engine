@@ -11,6 +11,7 @@ export default defineConfig({
   projects: [
     { name: "desktop", use: { ...devices["Desktop Chrome"] } },
     { name: "phone", use: { ...devices["Pixel 7"] }, grep: /@phone/ },
+    { name: "tablet", use: { ...devices["Desktop Chrome"], viewport: { width: 768, height: 1024 } }, grep: /@tablet/ },
   ],
   webServer: [
     { command: "../backend/.venv/bin/python ../backend/local_demo.py", url: "http://127.0.0.1:8765/local/status",

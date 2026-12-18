@@ -1,6 +1,6 @@
 # Shelter priorities in the simulated replay
 
-Open **Shelter & Volunteer Dispatch**. The demo ranks local needs before transfers. The score is an illustrative planning aid with no field validation.
+Open **Dispatch**. The demo ranks local needs before transfers. The score is an illustrative planning aid with no field validation.
 
 For each zone, assume each expected new arrival needs one bed and one blanket. Sum free beds across local shelters, counting at least zero free beds per shelter. Separately sum available on-site blankets. Subtract each supply from arrivals and clamp each shortage at zero. Collection stock and claimed bundles remain separate until delivery. Surplus in one zone cannot automatically cover another.
 
@@ -36,6 +36,6 @@ The replay starts with 15 blankets for a gap of 27. No route is needed for Canal
 
 ## Competing claims
 
-Start a fresh replay, open Shelter & Volunteer Dispatch, advance to 03:00 IST and select **Race Isha and Kabir for B1**. The browser sends two requests. One volunteer gets B1, Market hall stock falls from 10 to 5, and the other volunteer gets a 409 with an option to accept B2. Accepting B2 takes Canal depot from 5 to 0. Both are reservations until delivered.
+Start a fresh replay, open **Dispatch**, advance to 03:00 IST and select **Race Isha and Kabir for B1**. The browser sends two requests. One volunteer gets B1, Market hall stock falls from 10 to 5, and the other volunteer gets a 409 with an option to accept B2. Accepting B2 takes Canal depot from 5 to 0. Both are reservations until delivered.
 
 The local HTTP server handles requests sequentially. The DynamoDB emulator test synchronizes two independent reads before executing the conditional transactions in sequence. The lightweight store uses an in-process inventory lock. Live AWS concurrency remains unverified.
