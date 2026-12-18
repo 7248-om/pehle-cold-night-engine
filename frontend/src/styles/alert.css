@@ -1,0 +1,17 @@
+/* Step 1: the frost alert. One card, one main button. */
+.alert-card { max-width: 34rem; margin: 0 auto; display: grid; gap: var(--s4); padding: var(--s5); border-radius: var(--radius); background: var(--surface); border: 1px solid var(--line-strong); border-top: 6px solid var(--dawn); box-shadow: var(--shadow-lift); }
+.alert-card > *, .alert-source p { margin: 0; }
+.alert-card h2 { font-size: var(--fs-2xl); line-height: 1.25; }
+.alert-card h3 { font-size: var(--fs-lg); }
+.alert-meta { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s2); color: var(--ink-2); font-weight: 650; }
+.alert-lead, .alert-text { font-size: var(--fs-lg); line-height: 1.7; }
+.alert-main { width: 100%; justify-content: center; }
+.alert-deadline { display: grid; gap: var(--s1); font-size: var(--fs-lg); }
+.alert-fields { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s2); }
+.alert-fields li { display: flex; gap: var(--s3); padding: var(--s3); border-radius: var(--radius-sm); background: var(--warn-bg); }
+.alert-fields li > div { display: grid; gap: var(--s1); justify-items: start; }
+.alert-crop { font-size: 1.8rem; line-height: 1; }
+.alert-source { display: grid; gap: var(--s2); justify-items: start; font-size: var(--fs-sm); color: var(--ink-2); }
+.alert-source p:first-child { display: flex; gap: var(--s2); align-items: center; }
+.tag { justify-self: start; padding: .15rem .55rem; border: 1px solid var(--line-strong); border-radius: var(--radius-pill); background: var(--surface); color: var(--ink-2); font-size: var(--fs-xs); font-weight: 700; }
+@media (max-width: 640px) { .alert-card { margin-top: var(--s3); padding: var(--s4); } }

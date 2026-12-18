@@ -115,6 +115,17 @@ export function confirmAlert(runId, alertId, farmerId) {
   );
 }
 
+// Stage 1: one farm, one night. The farm's owner reads it and opens its alert.
+const farmPath = (runId, farmId) => `/v1/runs/${encodeURIComponent(runId)}/farms/${encodeURIComponent(farmId)}`;
+
+export function fetchNight(runId, { farmId, farmerId, asOf }) {
+  return request(`${farmPath(runId, farmId)}/night?${new URLSearchParams({ as_of: asOf })}`, { actorId: farmerId });
+}
+
+export function openFarmAlert(runId, { farmId, farmerId }) {
+  return request(`${farmPath(runId, farmId)}/alert/opened`, { method: "PUT", actorId: farmerId, body: {} });
+}
+
 export function fetchDashboard(runId) {
   return request(`/v1/runs/${encodeURIComponent(runId)}/dashboard`, {
     actorId: "C1",
