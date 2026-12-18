@@ -189,6 +189,28 @@ def route(server, method, path, headers, read_body):
             raise Problem(403, "FORBIDDEN", "Origin is not allowed.")
         if server.hosts and (headers.get("Host") or "").split(":")[0] not in server.hosts:
             raise Problem(403, "FORBIDDEN", "Local host required.")
+        if path.startswith("/v2/"):
+            live = getattr(server, "live", None)
+            if live is None:
+                raise Problem(404, "NOT_FOUND", "Live mode is not enabled on this server.")
+            body = None
+            if method not in ("GET", "POST", "PUT", "DELETE"):
+                raise Problem(405, "METHOD_NOT_ALLOWED", "Unsupported method.")
+            photo_upload = method == "POST" and re.fullmatch(r"/v2/farms/[a-z0-9-]{1,64}/photos(\?.*)?", path)
+            if photo_upload:
+                # Raw JPEG bytes, checked and cleaned by live.photos before storage.
+                length = int(headers.get("Content-Length") or "0")
+                if not 0 < length <= 2 * 1024 * 1024 or content_type(headers) != "image/jpeg":
+                    invalid("Send one JPEG photo of at most 2 MB.")
+                body = read_body(length)
+            elif method in ("POST", "PUT"):
+                length = int(headers.get("Content-Length") or "0")
+                if not 0 < length <= 16384 or content_type(headers) != "application/json":
+                    invalid("Send a JSON object of at most 16384 bytes.")
+                body = json.loads(read_body(length))
+                if not isinstance(body, dict):
+                    invalid("Expected a JSON object.")
+            return live.handle(method, path, headers.get("Authorization"), body)
         if path.startswith("/v1/") or path == "/local/session":
             body = None
             if method != "GET":
@@ -290,7 +312,7 @@ class LocalHandler(BaseHTTPRequestHandler):
         self.send_header("Vary", "Origin")
         if origin in ORIGINS:
             self.send_header("Access-Control-Allow-Origin", origin)
-            self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, OPTIONS")
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
             self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Pehle-Local")
         super().end_headers()
 
@@ -307,17 +329,74 @@ class LocalHandler(BaseHTTPRequestHandler):
                 setattr(server, name, default)
         self.respond(*route(server, self.command, self.path, self.headers, self.rfile.read))
 
-    do_GET = do_POST = do_PUT = route
+    do_GET = do_POST = do_PUT = do_DELETE = route
 
     def respond(self, status, body):
-        data = json.dumps(body, indent=2).encode()
+        from live.api import Binary
+
+        if isinstance(body, Binary):
+            data, kind = body.data, body.content_type
+        else:
+            data, kind = json.dumps(body, indent=2).encode(), "application/json"
         self.send_response(status)
-        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Type", kind)
+        self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(data)
 
+
+import os
+
+LIVE_DIR = Path(os.environ.get("PEHLE_LIVE_DIR") or ROOT / ".live")
+
+
+def live_api():
+    """Live mode on this machine: a private JSON store in backend/.live and console sign-in codes.
+
+    Browser tests set PEHLE_LIVE_DIR to a throwaway folder, PEHLE_LIVE_OUTBOX to read codes,
+    and PEHLE_LIVE_FAKE_FORECAST=cold|mild|down so they never call Open-Meteo.
+    """
+    from live.api import LiveAPI
+    from live.auth import ConsoleMailer, load_secret
+    from live.photos import LocalPhotos
+    from live.store import FileStore
+
+    fetcher = None
+    if os.environ.get("PEHLE_LIVE_FAKE_FORECAST"):
+        from live.testing import fake_fetcher
+        fetcher = fake_fetcher(os.environ["PEHLE_LIVE_FAKE_FORECAST"])
+    return LiveAPI(FileStore(LIVE_DIR / "store.json"), load_secret(LIVE_DIR),
+                   ConsoleMailer(outbox=os.environ.get("PEHLE_LIVE_OUTBOX")), fetcher=fetcher,
+                   codes_per_window=int(os.environ.get("PEHLE_LIVE_CODES_PER_WINDOW", "3")),
+                   photos=LocalPhotos(LIVE_DIR / "photos"))
+
+
+def live_scheduler(api, minutes):
+    """Fetch every zone's forecast and re-check its farms from 3 PM to 7 AM IST."""
+    import threading
+
+    def loop():
+        while True:
+            hour = api.now().hour
+            if hour >= 15 or hour < 7:
+                try:
+                    for result in api.refresh_all():
+                        print("[pehle live] forecast", result, flush=True)
+                except Exception as error:  # keep the server up; the board shows the stale forecast
+                    print("[pehle live] scheduled refresh failed:", type(error).__name__, flush=True)
+            time.sleep(minutes * 60)
+
+    threading.Thread(target=loop, daemon=True, name="pehle-live-refresh").start()
+
+
+if __name__ == "__main__" and sys.argv[1:2] == ["bootstrap-admin"]:
+    if len(sys.argv) != 4:
+        sys.exit("Usage: python backend/local_demo.py bootstrap-admin EMAIL 'FULL NAME'")
+    admin = live_api().bootstrap_admin(sys.argv[2], sys.argv[3])
+    print(f"Admin {admin['email']} created. Start the server, open /?app=live and sign in with this email.")
+    sys.exit(0)
 
 if __name__ == "__main__":
     from whatsapp import from_settings, load_settings
@@ -328,11 +407,17 @@ if __name__ == "__main__":
         server.api = LocalAPI(demo)
         server.trace = SdkTrace()
         server.trace.attach(demo.client, demo.table.meta.client, demo.s3)
+        server.live = live_api()
+        refresh = int(os.environ.get("PEHLE_LIVE_REFRESH_MINUTES", "60"))
+        if refresh > 0:
+            live_scheduler(server.live, refresh)
         server.current = Run("R1")
         demo.seed(server.current)
         if messenger:
             demo.use_messenger(messenger)
         print("Pehle local replay at http://127.0.0.1:8765/ · Ctrl+C to stop", flush=True)
+        print(f"Live mode: /v2 · store {LIVE_DIR} · sign-in codes print here · forecast refresh "
+              f"{'every %d min' % refresh if refresh > 0 else 'off'}", flush=True)
         print(messenger_note, flush=True)
         try:
             server.serve_forever()

@@ -1,0 +1,141 @@
+"""Email one-time-code sign-in and revocable sessions for live mode.
+
+- Invited people sign in; farmers may also register themselves and wait for approval.
+- Codes: 6 digits, stored only as an HMAC, valid 10 minutes, 5 tries, 3 codes per 15 minutes.
+- Sessions: random bearer tokens, stored only as a SHA-256 hash, valid 12 hours, removed on sign-out.
+- Mail: ConsoleMailer prints the code on this machine's server console (local development only).
+  SesMailer sends through Amazon SES when configured. Nothing else is supported.
+"""
+
+import hashlib
+import hmac
+import os
+import re
+import secrets
+import sys
+import time
+from pathlib import Path
+
+CODE_TTL = 10 * 60
+CODE_TRIES = 5
+CODES_PER_WINDOW = 3
+CODE_WINDOW = 15 * 60
+SESSION_TTL = 12 * 60 * 60
+EMAIL = re.compile(r"[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,24}")
+
+
+class AuthError(Exception):
+    def __init__(self, status, code, message):
+        super().__init__(message)
+        self.status, self.code = status, code
+
+
+def normal_email(value):
+    if not isinstance(value, str) or not EMAIL.fullmatch(value.strip()):
+        raise ValueError("Enter a valid email address.")
+    return value.strip().lower()
+
+
+def load_secret(folder):
+    """PEHLE_LIVE_SECRET in the environment (hosted, from SSM), else a private file created once."""
+    if os.environ.get("PEHLE_LIVE_SECRET"):
+        return os.environ["PEHLE_LIVE_SECRET"].encode()
+    path = Path(folder) / "secret"
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(secrets.token_hex(32))
+        os.chmod(path, 0o600)
+    return path.read_text().strip().encode()
+
+
+class ConsoleMailer:
+    """Local development only: the code appears in the server's own terminal, never in the browser."""
+    kind = "console"
+
+    def __init__(self, stream=None, outbox=None):
+        self.stream = stream or sys.stderr
+        self.outbox = Path(outbox) if outbox else None  # browser tests only: PEHLE_LIVE_OUTBOX
+        self.sent = []
+
+    def send_code(self, email, code):
+        self.sent.append((email, code))
+        if self.outbox:
+            with self.outbox.open("a") as handle:
+                handle.write(f"{email} {code}\n")
+        print(f"[pehle live] sign-in code for {email}: {code} (valid 10 minutes)", file=self.stream, flush=True)
+
+
+class SesMailer:
+    kind = "ses"
+
+    def __init__(self, client, sender):
+        self.client, self.sender = client, sender
+
+    def send_code(self, email, code):
+        self.client.send_email(
+            Source=self.sender, Destination={"ToAddresses": [email]},
+            Message={"Subject": {"Data": "Pehle sign-in code"},
+                     "Body": {"Text": {"Data": f"Your Pehle sign-in code is {code}. It is valid for 10 minutes. "
+                                                "If you did not ask for it, ignore this email."}}})
+
+
+class Auth:
+    def __init__(self, store, secret, mailer, clock=time.time, codes_per_window=CODES_PER_WINDOW):
+        self.store, self.secret, self.mailer, self.clock = store, secret, mailer, clock
+        self.codes_per_window = codes_per_window
+
+    def _digest(self, email, code):
+        return hmac.new(self.secret, f"{email}:{code}".encode(), hashlib.sha256).hexdigest()
+
+    def request_code(self, email, may_sign_in):
+        """Same answer whether or not the address may sign in, so addresses cannot be probed."""
+        email = normal_email(email)
+        if not may_sign_in(email):
+            return
+        now = self.clock()
+        row = self.store.get("LIVE#LOGIN", email) or {"sent": []}
+        recent = [t for t in row.get("sent", []) if now - t < CODE_WINDOW]
+        if len(recent) >= self.codes_per_window:
+            raise AuthError(429, "TOO_MANY_CODES", "Too many codes. Wait 15 minutes and try again.")
+        code = f"{secrets.randbelow(10**6):06d}"
+        self.store.put({"pk": "LIVE#LOGIN", "sk": email, "digest": self._digest(email, code),
+                        "tries": 0, "sent": recent + [now], "code_expires": now + CODE_TTL,
+                        "expires_at": int(now + CODE_WINDOW)})
+        self.mailer.send_code(email, code)
+
+    def verify(self, email, code, finish):
+        """`finish(email)` returns the user to sign in (creating it for a new registration) or None."""
+        email = normal_email(email)
+        if not isinstance(code, str) or not re.fullmatch(r"\d{6}", code.strip()):
+            raise AuthError(400, "INVALID_INPUT", "Enter the 6-digit code.")
+        now = self.clock()
+        row = self.store.get("LIVE#LOGIN", email)
+        wrong = AuthError(401, "WRONG_CODE", "That code is wrong or has expired. Ask for a new one.")
+        if not row or "digest" not in row or row["code_expires"] <= now or row["tries"] >= CODE_TRIES:
+            raise wrong
+        if not hmac.compare_digest(row["digest"], self._digest(email, code.strip())):
+            row["tries"] += 1
+            self.store.put(row)
+            raise wrong
+        self.store.put({"pk": "LIVE#LOGIN", "sk": email, "sent": row["sent"],
+                        "expires_at": row["expires_at"]})
+        user = finish(email)
+        if not user:
+            raise wrong
+        token = secrets.token_urlsafe(32)
+        self.store.put({"pk": "LIVE#SESSION", "sk": hashlib.sha256(token.encode()).hexdigest(),
+                        "user_id": user["user_id"], "created_at": int(now),
+                        "expires_at": int(now + SESSION_TTL)})
+        return token, user
+
+    def session(self, authorization):
+        if not isinstance(authorization, str) or not authorization.startswith("Bearer "):
+            return None
+        row = self.store.get("LIVE#SESSION", hashlib.sha256(authorization[7:].encode()).hexdigest())
+        if not row or row["expires_at"] <= self.clock():
+            return None
+        return row
+
+    def sign_out(self, authorization):
+        if isinstance(authorization, str) and authorization.startswith("Bearer "):
+            self.store.delete("LIVE#SESSION", hashlib.sha256(authorization[7:].encode()).hexdigest())

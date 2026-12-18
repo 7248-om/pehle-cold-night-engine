@@ -1,0 +1,87 @@
+# Live mode (Track H)
+
+Live mode is the real website: people sign in with their own email, admins and coordinators set up villages, weather zones, farmers and farms, and tonight's **real Open-Meteo forecast** runs the same frost engine as the demo. It opens at `/?app=live`. The scripted demo at `/` is unchanged.
+
+**Status (18 Dec 2026): works on one machine.** It is not deployed to AWS yet (see *What is not done*).
+
+## Run it on this machine
+
+```bash
+cd backend && .venv/bin/python local_demo.py bootstrap-admin you@example.org "Your Name"
+```
+
+```bash
+scripts/demo.sh
+```
+
+Then open <http://localhost:5173/?app=live> (or press *Sign in with your account* on the demo login).
+
+- `bootstrap-admin` works once, on an empty store. After that, invite people from **People**, or let farmers register.
+- Data is kept in `backend/.live/store.json` (git-ignored, file mode 600). Delete the folder to start over.
+- **Sign-in codes print in the API server's terminal** (`[pehle live] sign-in code for …`). Sending them by email needs Amazon SES (below).
+- The server fetches every zone's forecast once an hour from 3 PM to 7 AM IST and re-checks its farms. Set `PEHLE_LIVE_REFRESH_MINUTES=0` to turn this off, or another number of minutes. Staff can also press **Fetch forecast** on the Tonight board.
+
+## How farmers join
+
+Two ways:
+
+1. **Invited:** an admin or coordinator adds them under **People → Invite someone**.
+2. **Self-registration:** on the sign-in page the farmer presses **New farmer? Register**, enters their name, email, village and language, and accepts the data notice. Then:
+   - They enter the 6-digit code sent to that email. This proves the address is theirs; until then no account exists, and an unconfirmed registration is forgotten after an hour.
+   - They see **Waiting for approval** and cannot open any farm data.
+   - The request appears under **People → Registration requests** (and as a count on the Tonight board) for admins and for coordinators of that village. **Approve** or **Reject**; both go in the audit log. Rejected people cannot sign in.
+   - Once approved, the farmer adds their own farm and fields under **My farm** (up to 3 farms) and gets tonight's check.
+
+Registration gives the same answer for new and existing emails, never changes an existing account, and stops accepting new requests past 200 unconfirmed or 500 waiting (against bulk spam).
+
+## Crop photos
+
+On **My farm**, a farmer can add photos of their crop (camera or gallery), optionally tied to one field and with a short note. Staff see them when they open the farm under **Farms**.
+
+- The browser shrinks each photo to at most 1600 px on the long side and re-encodes it as JPEG, so uploads stay small on slow networks.
+- The server accepts only JPEG of at most 2 MB and 4096 px a side, checks the file structure, and **removes every metadata block (EXIF, XMP, comments)** before saving. Phone photos often carry the GPS position of a home or field.
+- Up to 30 photos per farm. Only the farm's farmer can add photos; the farmer, admins and the village's coordinators can view them; the farmer and staff can delete them. Adds and deletes are in the audit log.
+- Stored in `backend/.live/photos/<farm>/` on this machine (git-ignored, file mode 600). `S3Photos` (private bucket, encrypted) is written for AWS but not deployed.
+- Photos are records for people. Nothing analyses them automatically.
+
+## Who can do what
+
+| | Admin | Coordinator | Farmer |
+|---|---|---|---|
+| Villages and weather zones | Create, edit | See their own | See their own |
+| People | Invite anyone, change role, disable, approve or reject registrations | Same for farmers in their villages | Register themselves |
+| Farms and fields | Any farm | Farms in their villages | Add up to 3 own farms; edit their fields and resources |
+| Crop photos | View, delete | View, delete in their villages | Add, view, delete on their own farm |
+| Fetch forecast | Any zone | Zones in their villages | — |
+| Tonight | Board for all farms | Board for their villages | Their own farms; mark the alert as read |
+| Audit log | Yes | — | — |
+
+Everyone must accept the data notice (versioned, stored with a timestamp) before seeing farm data.
+
+## How it works
+
+- **Sign-in** (`backend/live/auth.py`): only invited emails receive a code; uninvited addresses get the same answer, so addresses cannot be probed. Codes are 6 digits, stored only as an HMAC, valid 10 minutes, 5 tries, 3 codes per 15 minutes. Sessions are random tokens stored as a SHA-256 hash, valid 12 hours, removed on sign-out, and refused at once for a disabled user.
+- **Storage** (`backend/live/store.py`): `FileStore` locally, `DynamoStore` for the existing DynamoDB table (keys start with `LIVE#`, so they never touch replay runs). Every edit carries the revision it read; a stale edit gets **409** instead of overwriting someone else's change.
+- **Forecast** (`backend/live/night.py`): Open-Meteo GFS and ICON for the zone's point, 9 PM–5 AM. If the provider fails, the last good forecast is kept and the board shows the failure.
+- **Tonight's check**: the unchanged engine (`build_field_plan`) runs on the stored farm. Each farm gets at most one alert per night; it is updated if the forecast changes and marked *cleared* if the risk goes away. Farmers see it **in the app**.
+- **API**: `/v2/public/villages`, `/v2/auth/{register,code,verify,sign-out}`, `/v2/me`, `/v2/me/consent`, `/v2/users`, `/v2/villages`, `/v2/zones`, `/v2/zones/{id}/refresh`, `/v2/crops`, `/v2/farms`, `/v2/farms/{id}`, `/v2/farms/{id}/tonight`, `/v2/farms/{id}/photos` (GET list, POST raw JPEG with `?field_id=&caption=`), `/v2/farms/{id}/photos/{photo}` (GET image, DELETE), `/v2/farms/{id}/alert/opened`, `/v2/board`, `/v2/audit`.
+
+## What is still a placeholder
+
+Crop damage thresholds come from the cited sources in `crops.json`. **Field cooling by position, protection effectiveness and default per-acre costs are still the demo placeholders**, and every result says so. Crop value is the farmer's own estimate. None of this has been reviewed by an agronomist or tested with farmers.
+
+## What is not done
+
+| Item | Needs |
+|---|---|
+| Deploy live mode to AWS (`DynamoStore`, `/v2` in the hosted Lambda, secret in SSM) | AWS access; the teammate who deploys |
+| Email sign-in codes | Amazon SES verified sender (`SesMailer` is written but not tested against SES) |
+| Scheduled refresh in AWS | EventBridge Scheduler rule calling `refresh_all` |
+| WhatsApp or SMS alerts to farmers | Meta business verification and approved templates, or an SMS provider; farmer opt-in |
+| Data export and account deletion for farmers | Not built (admins can disable accounts) |
+| Agronomic review of placeholders | A KVK or agricultural university contact |
+
+## Tests
+
+- `backend/tests/test_live.py`: 24 tests (sign-in limits, sessions, roles, consent, validation, revisions, forecast outage, alerts, self-registration and approval, photo checks and location removal, DynamoDB store with Moto).
+- `frontend/e2e/live.spec.js`: 5 browser tests (crop photo upload and delete, admin setup through the UI, farmer alert and read receipt, 360 px phone editing, wrong codes, role checks, self-registration through approval to tonight's alert, axe). The test server uses a throwaway store and a **synthetic** cold forecast, labelled *Test forecast* on screen; it never calls Open-Meteo or sends email.

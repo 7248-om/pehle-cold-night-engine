@@ -26,3 +26,4 @@
 .login-farmer > div { display: grid; gap: var(--s1); }
 .login-avatar { font-size: 2rem; line-height: 1; }
 .login-lang { padding: var(--s1); border-radius: var(--radius-sm); background: var(--night); }
+.login-live { text-align: center; font-weight: 600; }

@@ -55,3 +55,4 @@ tmp/
 # Generated demo narration
 frontend/public/pehle-voice/
 frontend/src/pehle-voice.json
+.live/
