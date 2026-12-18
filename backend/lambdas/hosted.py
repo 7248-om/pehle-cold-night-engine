@@ -9,20 +9,46 @@ import time
 import boto3
 
 from aws_trace import SdkTrace
-from hosted_app import build_server, handle_event
+from hosted_app import build_live, build_server, handle_event, handle_task
 
 _server = None
 
 
+def live_on():
+    return os.environ.get("PEHLE_LIVE") == "on"
+
+
+STATIC = re.compile(r"/(?:|farm-worker\.js|assets/[\w.-]+\.(?:js|css)|pehle-voice/polly-[a-f0-9]{64}\.mp3)")
+
+
+def is_live_request(event):
+    """Live mode is a real service: the demo's expiry date does not switch it or the site files off."""
+    if not live_on():
+        return False
+    path = event.get("rawPath", "")
+    return path.startswith("/v2/") or bool(STATIC.fullmatch(path))
+
+
+def _live(table, s3):
+    if not live_on():
+        return None
+    ssm = boto3.client("ssm")
+    name = os.environ.get("PEHLE_LIVE_SECRET_PARAM", "/pehle/live/secret")
+    secret = ssm.get_parameter(Name=name, WithDecryption=True)["Parameter"]["Value"].encode()
+    return build_live(table, s3, os.environ["PEHLE_S3_BUCKET"], secret,
+                      os.environ.get("PEHLE_MAIL_FROM", ""), boto3.client("ses"))
+
+
 def handler(event, _context=None):
-    global _server
+    if "pehle_live" in event:  # scheduler or operator; API Gateway events never carry this key
+        return handle_task(_get_server().live, event)
     expires = int(os.environ.get("DEMO_EXPIRES_AT", "0"))
-    if expires and time.time() >= expires:
+    if expires and time.time() >= expires and not is_live_request(event):
         return {"statusCode": 410, "headers": {"content-type": "application/json"},
                 "body": '{"error":{"code":"EXPIRED","message":"This demo has ended."}}'}
     path = event.get("rawPath", "")
     if event.get("requestContext", {}).get("http", {}).get("method") == "GET":
-        if path in ("/", "/farm-worker.js") or re.fullmatch(r"/(?:assets/[\w.-]+\.(?:js|css)|pehle-voice/polly-[a-f0-9]{64}\.mp3)", path):
+        if STATIC.fullmatch(path):
             file = Path(__file__).resolve().parents[1] / "site" / (path[1:] or "index.html")
             if not file.is_file():
                 return {"statusCode": 404, "body": "Missing asset"}
@@ -32,6 +58,11 @@ def handler(event, _context=None):
                     "headers": {"content-type": types[file.suffix],
                                 "cache-control": "no-cache" if path == "/" else "public,max-age=3600"},
                     "body": base64.b64encode(file.read_bytes()).decode()}
+    return handle_event(_get_server(), event)
+
+
+def _get_server():
+    global _server
     if _server is None:
         table = boto3.resource("dynamodb").Table(os.environ["PEHLE_TABLE"])
         s3 = boto3.client("s3")
@@ -42,5 +73,6 @@ def handler(event, _context=None):
         # None skips the Origin check. The hosted API sends no CORS headers, so browsers
         # block JSON writes from other sites; the site itself is same-origin via CloudFront.
         origins = {o for o in os.environ.get("SITE_ORIGINS", "").split(",") if o} or None
-        _server = build_server(table, s3, client, os.environ["PEHLE_S3_BUCKET"], origins, trace)
-    return handle_event(_server, event)
+        _server = build_server(table, s3, client, os.environ["PEHLE_S3_BUCKET"], origins, trace,
+                               live=_live(table, s3))
+    return _server

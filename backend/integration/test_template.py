@@ -72,3 +72,40 @@ class TemplateTests(unittest.TestCase):
         self.assertEqual(RESOURCES["FunctionLogs"]["Properties"]["RetentionInDays"], 7)
         for name in ("FunctionErrors", "WorkflowErrors", "ApiErrors"):
             self.assertEqual(RESOURCES[name]["Type"], "AWS::CloudWatch::Alarm")
+
+
+class LiveTemplateTests(unittest.TestCase):
+    """infra/live.yaml: real users' data survives teardown, and access stays narrow."""
+
+    live = yaml.load((ROOT / "infra/live.yaml").read_text(), Loader=SamLoader)
+    res = live["Resources"]
+
+    def test_data_is_retained_and_backed_up(self):
+        for name in ("PehleStateTable", "PehleArtifactsBucket"):
+            self.assertEqual(self.res[name]["DeletionPolicy"], "Retain")
+            self.assertEqual(self.res[name]["UpdateReplacePolicy"], "Retain")
+        props = self.res["PehleStateTable"]["Properties"]
+        self.assertTrue(props["PointInTimeRecoverySpecification"]["PointInTimeRecoveryEnabled"])
+        self.assertTrue(props["SSESpecification"]["SSEEnabled"])
+        block = self.res["PehleArtifactsBucket"]["Properties"]["PublicAccessBlockConfiguration"]
+        self.assertTrue(all(block.values()))
+
+    def test_permissions_are_scoped(self):
+        statements = self.res["HostedRole"]["Properties"]["Policies"][0]["PolicyDocument"]["Statement"]
+        by_action = {tuple(s["Action"]): s for s in statements}
+        self.assertEqual(by_action[("s3:GetObject", "s3:PutObject", "s3:DeleteObject")]["Resource"],
+                         {"Sub": "${PehleArtifactsBucket.Arn}/live-photos/*"})
+        ses = by_action[("ses:SendEmail",)]
+        self.assertEqual(ses["Condition"]["StringEquals"]["ses:FromAddress"], {"Ref": "MailFrom"})
+        self.assertIn("parameter${SecretParameter}", by_action[("ssm:GetParameter",)]["Resource"]["Sub"])
+        for statement in statements:
+            self.assertNotIn("*", "".join(statement["Action"]))
+
+    def test_schedule_and_live_switch(self):
+        schedule = self.res["LiveRefreshSchedule"]["Properties"]
+        self.assertEqual(schedule["ScheduleExpressionTimezone"], "Asia/Kolkata")
+        self.assertEqual(schedule["ScheduleExpression"], "cron(0 0-6,15-23 * * ? *)")
+        self.assertEqual(schedule["Target"]["Input"], '{"pehle_live": "refresh"}')
+        env = self.res["HostedFunction"]["Properties"]["Environment"]["Variables"]
+        self.assertEqual(env["PEHLE_LIVE"], "on")
+        self.assertNotIn("PEHLE_LIVE_SECRET", env)  # the secret is read from SSM, never put in env

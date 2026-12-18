@@ -1,0 +1,229 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Pehle live mode (real accounts, farms, forecasts and photos) plus the demo. Data is retained on stack deletion.
+
+Parameters:
+  MailFrom:
+    Type: String
+    Description: Verified SES sender for sign-in codes
+    AllowedPattern: '[^@\s]+@[^@\s]+'
+  SecretParameter:
+    Type: String
+    Default: /pehle/live/secret
+    Description: SSM SecureString holding the sign-in code secret (create it before deploying)
+  SiteUrl:
+    Type: String
+    Default: ''
+    Description: Optional link put in alert emails (the SiteUrl output after the first deploy, or a custom domain)
+  DemoExpiresAt:
+    Type: String
+    Default: '0'
+    AllowedPattern: '[0-9]+'
+    Description: Unix seconds after which the demo routes stop; 0 keeps them. Live routes never expire.
+Globals:
+  Function:
+    Runtime: python3.12
+    CodeUri: ../backend/
+    Timeout: 15
+    MemorySize: 256
+    LoggingConfig:
+      LogFormat: JSON
+      LogGroup: !Ref FunctionLogs
+
+Resources:
+  PehleArtifactsBucket:
+    Type: AWS::S3::Bucket
+    # Real users' photos: deleting the stack must not delete them. Empty and delete by hand.
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+
+  SecureTransport:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref PehleArtifactsBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Deny
+            Principal: '*'
+            Action: 's3:*'
+            Resource:
+              - !GetAtt PehleArtifactsBucket.Arn
+              - !Sub '${PehleArtifactsBucket.Arn}/*'
+            Condition:
+              Bool:
+                aws:SecureTransport: 'false'
+
+  PehleStateTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      SSESpecification:
+        SSEEnabled: true
+      AttributeDefinitions:
+        - {AttributeName: pk, AttributeType: S}
+        - {AttributeName: sk, AttributeType: S}
+      KeySchema:
+        - {AttributeName: pk, KeyType: HASH}
+        - {AttributeName: sk, KeyType: RANGE}
+      # Hosted demo runs and sessions set expires_at; other items never do.
+      TimeToLiveSpecification:
+        AttributeName: expires_at
+        Enabled: true
+
+  FunctionLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/pehle/${AWS::StackName}/lambda'
+      RetentionInDays: 7
+
+  FunctionLogPolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Action: [logs:CreateLogStream, logs:PutLogEvents]
+            Resource: !GetAtt FunctionLogs.Arn
+
+  HostedRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      ManagedPolicyArns: [!Ref FunctionLogPolicy]
+      Policies:
+        - PolicyName: HostedReplay
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:Query,
+                         dynamodb:BatchWriteItem, dynamodb:ConditionCheckItem, dynamodb:DeleteItem]
+                Resource: !GetAtt PehleStateTable.Arn
+              - Effect: Allow
+                Action: [s3:GetObject, s3:PutObject]
+                Resource: !Sub '${PehleArtifactsBucket.Arn}/runs/*/forecasts/*'
+              - Effect: Allow
+                Action: [s3:GetObject, s3:PutObject, s3:DeleteObject]
+                Resource: !Sub '${PehleArtifactsBucket.Arn}/live-photos/*'
+              - Effect: Allow
+                Action: [ssm:GetParameter]
+                Resource: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${SecretParameter}'
+              - Effect: Allow
+                Action: [ses:SendEmail]
+                Resource: '*'
+                Condition:
+                  StringEquals:
+                    ses:FromAddress: !Ref MailFrom
+
+  HostedApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      # No CORS: the website reaches this API directly on the same origin.
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 20
+        ThrottlingRateLimit: 10
+
+  HostedFunction:
+    Type: AWS::Serverless::Function
+    Metadata: {BuildMethod: makefile}
+    Properties:
+      Handler: lambdas.hosted.handler
+      Role: !GetAtt HostedRole.Arn
+      Timeout: 29
+      MemorySize: 512
+      Environment:
+        Variables:
+          DEMO_EXPIRES_AT: !Ref DemoExpiresAt
+          PEHLE_LIVE: 'on'
+          PEHLE_MAIL_FROM: !Ref MailFrom
+          PEHLE_LIVE_SECRET_PARAM: !Ref SecretParameter
+          PEHLE_SITE_URL: !Ref SiteUrl
+          PEHLE_TABLE: !Ref PehleStateTable
+          PEHLE_S3_BUCKET: !Ref PehleArtifactsBucket
+      Events:
+        Replay:
+          Type: HttpApi
+          Properties: {ApiId: !Ref HostedApi, Path: '/{proxy+}', Method: ANY}
+        Home:
+          Type: HttpApi
+          Properties: {ApiId: !Ref HostedApi, Path: '/', Method: GET}
+
+  # Forecast refresh and reminders: hourly from 3 PM to 6 AM India time.
+  LiveRefreshSchedule:
+    Type: AWS::Scheduler::Schedule
+    Properties:
+      ScheduleExpression: cron(0 0-6,15-23 * * ? *)
+      ScheduleExpressionTimezone: Asia/Kolkata
+      FlexibleTimeWindow: {Mode: 'OFF'}
+      Target:
+        Arn: !GetAtt HostedFunction.Arn
+        RoleArn: !GetAtt SchedulerRole.Arn
+        Input: '{"pehle_live": "refresh"}'
+        RetryPolicy: {MaximumRetryAttempts: 1}
+
+  SchedulerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: scheduler.amazonaws.com}
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+      Policies:
+        - PolicyName: InvokeHosted
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource: !GetAtt HostedFunction.Arn
+
+  ErrorAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: Live mode Lambda errors (add an SNS action to be emailed)
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions: [{Name: FunctionName, Value: !Ref HostedFunction}]
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+
+Outputs:
+  HostedFunctionName:
+    Value: !Ref HostedFunction
+  ArtifactsBucketName:
+    Value: !Ref PehleArtifactsBucket
+  SiteUrl:
+    Value: !Sub 'https://${HostedApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}'

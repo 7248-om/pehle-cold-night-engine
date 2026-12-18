@@ -31,7 +31,15 @@ Built and tested on one machine; see [live-mode.md](live-mode.md). Decisions use
 | L2.1, L2.2, L2.4 farms and fields | Yes | The engine runs unchanged on stored farms |
 | L3.1, L3.3 live forecast and evaluation | Yes | Hourly local scheduler; one alert per farm and night, in the app |
 | L5.1, L5.2 admin panel | Yes | Board, farms, people, villages and zones, audit log |
-| L0.2 Cognito, L0.3 SSM, L3.2 EventBridge, L4 delivery, deployment | **No** | Need AWS access, SES and Meta. Blocked, not faked. |
+| L2.3, L5.4 crop rules | Yes (19 Dec) | Versioned with reason and author; reviewed values need an `https://` source |
+| L3.4 follow-up | Yes (19 Dec) | Reminder email to the farmer, then "Needs a call" on the board and an email to coordinators. Quiet hours not added: frost alerts are at night by nature. |
+| L5.3 board and alert log | Partly | Board shows emailed, read and needs-a-call. No resend button: there is no delivery queue yet (L4). |
+| L5.5 settings and kill switch | Yes (19 Dec) | Pause all emails with a reason; reminder and coordinator timing |
+| L6.2 privacy | Partly (19 Dec) | Data export and account deletion with anonymised audit lines. Retention periods and a legally reviewed notice (DPDP Act) still need someone qualified. |
+| L0.3 SSM, L3.2 EventBridge, L6.5 separate stack | Code ready (19 Dec) | `infra/live.yaml`, `scripts/aws-live.sh`, hosted `/v2` tested with Moto. Not deployed: needs AWS access ([live-mode-deployment.md](live-mode-deployment.md)). |
+| L0.2 Cognito | Not needed for now | Own email-code sign-in replaces it |
+| L4 WhatsApp delivery, L4.3 Polly per alert | **No** | Needs Meta business verification and templates. Email is the channel for now. |
+| L6.1 security pass, L6.3 monitoring | Partly | One error alarm in `infra/live.yaml`; a full least-privilege review and SNS alerts need AWS access |
 
 ## 1. What is dummy today
 

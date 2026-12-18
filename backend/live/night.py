@@ -59,10 +59,10 @@ def fetch_forecast(zone, now, fetcher=None):
     return snapshot
 
 
-def fixture_for(farm):
+def fixture_for(farm, rules=None):
     """The engine's fixture shape, built from a stored farm instead of the demo file."""
     demo = _defaults()
-    rules = crop_rules()
+    rules = rules or crop_rules()
     profiles = {row["action"]: ActionProfile(**row) for row in demo["actions"]}
     fields = []
     for row in farm["fields"]:
@@ -78,7 +78,7 @@ def fixture_for(farm):
             "actions": profiles, "rules": rules, "fields": tuple(sorted(fields, key=lambda f: f.field_id))}
 
 
-def tonight(farm, captures, now):
+def tonight(farm, captures, now, rules=None):
     """Summarise tonight for one farm. `captures` are this zone's snapshots for this night."""
     names = {f["field_id"]: f.get("name") or f["field_id"] for f in farm["fields"]}
     base = {"farm_id": farm["farm_id"], "night": night_key(now), "as_of": now.isoformat(),
@@ -88,7 +88,7 @@ def tonight(farm, captures, now):
     usable = [c for c in captures if timestamp(c["fetched_at"]) <= now]
     if not usable:
         return {**base, "status": "no_forecast"}
-    plan = build_field_plan(fixture_for(farm), usable, now.isoformat())
+    plan = build_field_plan(fixture_for(farm, rules), usable, now.isoformat())
     latest = max(usable, key=lambda c: timestamp(c["fetched_at"]))
     base["simulated"] = latest.get("source") != "Open-Meteo"
     base["forecast_source"] = latest.get("source")
@@ -129,7 +129,7 @@ def tonight(farm, captures, now):
             "resources": plan["plan"]["resources"],
             "assumptions": [
                 "Forecast: Open-Meteo GFS and ICON for this zone's point, 9 PM–5 AM. Forecasts can change.",
-                "Crop damage thresholds come from the cited sources in crops.json.",
+                "Crop damage thresholds come from cited sources; admins can update them, and every change is versioned.",
                 "Field cooling, protection effectiveness and default costs are placeholders, not yet reviewed by an agronomist.",
                 "Model agreement is not a probability."]}
 

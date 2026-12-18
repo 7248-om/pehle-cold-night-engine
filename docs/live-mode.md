@@ -44,6 +44,25 @@ On **My farm**, a farmer can add photos of their crop (camera or gallery), optio
 - Stored in `backend/.live/photos/<farm>/` on this machine (git-ignored, file mode 600). `S3Photos` (private bucket, encrypted) is written for AWS but not deployed.
 - Photos are records for people. Nothing analyses them automatically.
 
+## Alert emails, reminders and the pause switch
+
+- When tonight's check first finds frost risk on a farm, the farmer gets an **email** in their language, as well as the alert in the app. Locally the email is printed in the server terminal (`[pehle live] email to …`); on AWS it goes through SES.
+- If the farmer has not opened the alert after **30 minutes**, one reminder email goes out. After **60 minutes** the farm is flagged **Needs a call** on the board, and the village's coordinators get one email each. Every step happens once per farm and night and is in the audit log.
+- Reminders are checked with each hourly forecast refresh, so they can arrive up to an hour later than set.
+- **Settings** (admin): pause every outgoing email with a reason shown on the board, turn alert emails off, and change the two timings. Alerts still show in the app while emails are paused, and the board still flags who has not read theirs.
+- A failed email never stops the night's checks; it is recorded as `email.failed`.
+- Email is the only outgoing channel. WhatsApp and SMS are not built. The Hindi email wording has not been reviewed by a fluent speaker yet.
+
+## Crop rules
+
+**Crop rules** lists each crop stage's damage temperature, its source and whether it is still a placeholder. Admins can change the temperature, source and placeholder flag; each save needs a reason and becomes a new version (v1, v2, …) with who changed it and when. A value can only be marked as reviewed (not a placeholder) with an `https://` source link. The next check uses the new value. `crops.json` stays as version 0. Coordinators can see the rules and their history.
+
+## Your data and deleting an account
+
+- **My data → Download my data**: a JSON file with the person's profile, farms, photo list, nightly checks for their farms and their own activity. Weather and crop rules are not personal and are not included. Each download is in the audit log.
+- **Delete my account** (type your email to confirm) removes the profile, the person's farms, their photos and nightly checks, and every session. Audit lines stay, with the person's and farm's ids replaced by `deleted-user` and `deleted-farm`. The email can register again as a new person.
+- Admins can delete anyone from **People**, except the last active admin. A person waiting for approval can withdraw their registration from the waiting screen.
+
 ## Who can do what
 
 | | Admin | Coordinator | Farmer |
@@ -54,7 +73,11 @@ On **My farm**, a farmer can add photos of their crop (camera or gallery), optio
 | Crop photos | View, delete | View, delete in their villages | Add, view, delete on their own farm |
 | Fetch forecast | Any zone | Zones in their villages | — |
 | Tonight | Board for all farms | Board for their villages | Their own farms; mark the alert as read |
+| Crop rules | Edit (new version) | View with history | — |
+| Settings (pause, reminder timing) | Edit | — | — |
 | Audit log | Yes | — | — |
+| Own data | Download, delete account | Same | Same |
+| Delete other people | Anyone except the last admin | — | — |
 
 Everyone must accept the data notice (versioned, stored with a timestamp) before seeing farm data.
 
@@ -64,7 +87,8 @@ Everyone must accept the data notice (versioned, stored with a timestamp) before
 - **Storage** (`backend/live/store.py`): `FileStore` locally, `DynamoStore` for the existing DynamoDB table (keys start with `LIVE#`, so they never touch replay runs). Every edit carries the revision it read; a stale edit gets **409** instead of overwriting someone else's change.
 - **Forecast** (`backend/live/night.py`): Open-Meteo GFS and ICON for the zone's point, 9 PM–5 AM. If the provider fails, the last good forecast is kept and the board shows the failure.
 - **Tonight's check**: the unchanged engine (`build_field_plan`) runs on the stored farm. Each farm gets at most one alert per night; it is updated if the forecast changes and marked *cleared* if the risk goes away. Farmers see it **in the app**.
-- **API**: `/v2/public/villages`, `/v2/auth/{register,code,verify,sign-out}`, `/v2/me`, `/v2/me/consent`, `/v2/users`, `/v2/villages`, `/v2/zones`, `/v2/zones/{id}/refresh`, `/v2/crops`, `/v2/farms`, `/v2/farms/{id}`, `/v2/farms/{id}/tonight`, `/v2/farms/{id}/photos` (GET list, POST raw JPEG with `?field_id=&caption=`), `/v2/farms/{id}/photos/{photo}` (GET image, DELETE), `/v2/farms/{id}/alert/opened`, `/v2/board`, `/v2/audit`.
+- **API**: `/v2/public/villages`, `/v2/auth/{register,code,verify,sign-out}`, `/v2/me`, `/v2/me/consent`, `/v2/users`, `/v2/villages`, `/v2/zones`, `/v2/zones/{id}/refresh`, `/v2/crops`, `/v2/farms`, `/v2/farms/{id}`, `/v2/farms/{id}/tonight`, `/v2/farms/{id}/photos` (GET list, POST raw JPEG with `?field_id=&caption=`), `/v2/farms/{id}/photos/{photo}` (GET image, DELETE), `/v2/farms/{id}/alert/opened`, `/v2/board`, `/v2/audit`, `/v2/settings` (GET, PUT), `/v2/crops/{crop}/{stage}` (PUT) and `/history`, `/v2/me/export`, `/v2/me/delete`, `DELETE /v2/users/{id}`.
+- **On AWS** (`backend/hosted_app.py`, `backend/lambdas/hosted.py`, `infra/live.yaml`): the same `/v2` API in the hosted Lambda with `DynamoStore`, `S3Photos` and `SesMailer`. The sign-in secret is read from SSM. EventBridge Scheduler invokes the Lambda hourly with `{"pehle_live": "refresh"}` (forecasts, then reminders); `{"pehle_live": "bootstrap-admin", …}` creates the first admin. Neither can come through API Gateway. Live routes keep working after the demo's expiry date. Tested with Moto only; not deployed. See [live-mode-deployment.md](live-mode-deployment.md).
 
 ## What is still a placeholder
 
@@ -74,14 +98,14 @@ Crop damage thresholds come from the cited sources in `crops.json`. **Field cool
 
 | Item | Needs |
 |---|---|
-| Deploy live mode to AWS (`DynamoStore`, `/v2` in the hosted Lambda, secret in SSM) | AWS access; the teammate who deploys |
-| Email sign-in codes | Amazon SES verified sender (`SesMailer` is written but not tested against SES) |
-| Scheduled refresh in AWS | EventBridge Scheduler rule calling `refresh_all` |
+| Deploy live mode to AWS | The code and `infra/live.yaml` are ready and tested with Moto. Needs AWS access, the SSM secret and an SES sender: [live-mode-deployment.md](live-mode-deployment.md) |
+| Email to real addresses | Amazon SES verified sender, and SES production access to email farmers outside the sandbox |
 | WhatsApp or SMS alerts to farmers | Meta business verification and approved templates, or an SMS provider; farmer opt-in |
-| Data export and account deletion for farmers | Not built (admins can disable accounts) |
+| Fluent review of the Hindi screens and emails | A fluent Hindi speaker |
 | Agronomic review of placeholders | A KVK or agricultural university contact |
 
 ## Tests
 
-- `backend/tests/test_live.py`: 24 tests (sign-in limits, sessions, roles, consent, validation, revisions, forecast outage, alerts, self-registration and approval, photo checks and location removal, DynamoDB store with Moto).
-- `frontend/e2e/live.spec.js`: 5 browser tests (crop photo upload and delete, admin setup through the UI, farmer alert and read receipt, 360 px phone editing, wrong codes, role checks, self-registration through approval to tonight's alert, axe). The test server uses a throwaway store and a **synthetic** cold forecast, labelled *Test forecast* on screen; it never calls Open-Meteo or sends email.
+- `backend/tests/test_live.py`: 35 tests (sign-in limits, sessions, roles, consent, validation, revisions, forecast outage, alerts, self-registration and approval, photo checks and location removal, alert emails, reminders, coordinator flags, pause, settings, crop rule versions, data export and account deletion, DynamoDB store with Moto).
+- `backend/integration/test_hosted_live.py`: 6 tests of live mode through the hosted Lambda adapter with Moto (SES codes, DynamoDB, encrypted S3 photos, SSM secret, scheduler and bootstrap events, expiry). `test_template.py` checks `infra/live.yaml` (retained data, backups, scoped permissions, schedule).
+- `frontend/e2e/live.spec.js`: 7 browser tests (alert email, pause switch and crop rule versions; data download and account deletion; crop photo upload and delete, admin setup through the UI, farmer alert and read receipt, 360 px phone editing, wrong codes, role checks, self-registration through approval to tonight's alert, axe). The test server uses a throwaway store and a **synthetic** cold forecast, labelled *Test forecast* on screen; it never calls Open-Meteo or sends email (codes and notices go to a test file).

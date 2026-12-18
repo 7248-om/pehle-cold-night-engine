@@ -24,7 +24,7 @@ export function Board() {
   const [note, setNote] = useState(null);
   if (board.error) return <Notice error={board.error} />;
   if (!board.data || !zones.data) return <p aria-busy="true">…</p>;
-  const { counts, farms, night } = board.data;
+  const { counts, farms, night, sending } = board.data;
   const refresh = zone => act.run(async () => {
     const r = await live(`/zones/${zone.zone_id}/refresh`, { method: "POST", body: {} });
     setNote(r.fetched ? say(`${zone.name}: forecast fetched, ${r.farms_checked} farm(s) checked.`, `${zone.name}: पूर्वानुमान आया, ${r.farms_checked} खेत जाँचे।`)
@@ -34,11 +34,15 @@ export function Board() {
   return <>
     <Section title={say(`Tonight · ${night}`, `आज रात · ${night}`)} id="board"
       actions={<Button onClick={() => { board.reload(); zones.reload(); }}>{say("Refresh", "ताज़ा करें")}</Button>}>
+      {sending?.paused && <p className="live-warn" role="status">{say("Alert emails are paused by an admin. Alerts still show in the app.",
+        "एडमिन ने चेतावनी ईमेल रोके हैं। चेतावनी ऐप में अब भी दिखती है।")}{sending.paused_reason ? ` · ${sending.paused_reason}` : ""}</p>}
       <dl className="kpis live-kpis">
         <Kpi label={say("Farms", "खेत")} value={counts.farms} />
         <Kpi label={say("At risk", "खतरे में")} value={counts.at_risk} tone={counts.at_risk ? "attention" : undefined} />
         <Kpi label={say("Alerts", "चेतावनी")} value={counts.alerts} />
         <Kpi label={say("Read by farmer", "किसान ने पढ़ा")} value={counts.opened} />
+        <Kpi label={say("Needs a call", "फ़ोन करें")} value={counts.needs_call}
+          sub={counts.needs_call ? say("alert not read", "चेतावनी नहीं पढ़ी") : undefined} tone={counts.needs_call ? "attention" : undefined} />
         <Kpi label={say("Not checked", "जाँच नहीं हुई")} value={counts.not_checked} />
         <Kpi label={say("Registration requests", "पंजीकरण अनुरोध")} value={counts.requests}
           sub={counts.requests ? say("see People", "लोग भाग देखें") : undefined} tone={counts.requests ? "attention" : undefined} />
@@ -51,7 +55,9 @@ export function Board() {
             <td>{f.status === "not_checked" ? say("Not checked", "जाँच नहीं") : f.status === "no_forecast" ? say("No forecast", "पूर्वानुमान नहीं")
               : f.at_risk ? <strong className="live-risk">{say("Frost risk", "पाले का खतरा")}</strong> : say("Clear", "ठीक")}{f.stale && " · " + say("old forecast", "पुराना")}</td>
             <td>{f.alert ? `${f.alert.status === "active" ? say("Active", "सक्रिय") : say("Cleared", "हटी")} · ${f.alert.opened_at
-              ? say(`read ${time12(f.alert.opened_at)}`, `पढ़ी ${time12(f.alert.opened_at)}`) : say("not read", "नहीं पढ़ी")}` : "—"}</td>
+              ? say(`read ${time12(f.alert.opened_at)}`, `पढ़ी ${time12(f.alert.opened_at)}`) : say("not read", "नहीं पढ़ी")}${
+              f.alert.emailed_at ? say(" · emailed", " · ईमेल गया") : ""}${
+              f.alert.escalated_at && !f.alert.opened_at && f.alert.status === "active" ? say(" · call the farmer", " · किसान को फ़ोन करें") : ""}` : "—"}</td>
             <td>{when(f.forecast_fetched_at)}</td></tr>)}
         </Table>}
     </Section>
@@ -191,7 +197,12 @@ export function People() {
             if (disabling && !window.confirm(say(`Disable ${u.name}? They are signed out at their next request.`, `${u.name} को बंद करें?`))) return;
             act.run(async () => { await live(`/users/${u.user_id}`, { method: "PUT",
               body: { revision: u.revision, status: disabling ? "disabled" : "active" } }); users.reload(); });
-          }}>{u.status === "active" ? say(`Disable ${u.name}`, `${u.name} बंद करें`) : say(`Enable ${u.name}`, `${u.name} चालू करें`)}</Button>}</td>
+          }}>{u.status === "active" ? say(`Disable ${u.name}`, `${u.name} बंद करें`) : say(`Enable ${u.name}`, `${u.name} चालू करें`)}</Button>}
+            {user.role === "admin" && u.user_id !== user.user_id && <Button busy={act.busy} onClick={() => {
+              if (!window.confirm(say(`Delete ${u.name} with their farms and photos? This cannot be undone.`,
+                `${u.name} को उनके खेत और फोटो सहित हटाएँ? यह वापस नहीं होगा।`))) return;
+              act.run(async () => { await live(`/users/${u.user_id}`, { method: "DELETE" }); users.reload(); });
+            }}>{say(`Delete ${u.name}`, `${u.name} हटाएँ`)}</Button>}</td>
         </tr>)}
       </Table>
       <Notice error={act.error} />

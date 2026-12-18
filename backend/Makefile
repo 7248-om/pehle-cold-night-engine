@@ -12,3 +12,5 @@ build-HostedFunction:
 	cp src/pehle_engine/*.py "$(ARTIFACTS_DIR)/pehle_engine/"
 	cp data/*.json "$(ARTIFACTS_DIR)/data/"
 	cp hosted_app.py local_demo.py local_api.py replay.py aws_trace.py "$(ARTIFACTS_DIR)/"
+	mkdir -p "$(ARTIFACTS_DIR)/live"
+	cp live/*.py "$(ARTIFACTS_DIR)/live/"

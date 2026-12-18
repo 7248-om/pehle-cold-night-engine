@@ -384,6 +384,8 @@ def live_scheduler(api, minutes):
                 try:
                     for result in api.refresh_all():
                         print("[pehle live] forecast", result, flush=True)
+                    for farm_id in api.follow_up():
+                        print("[pehle live] follow-up for", farm_id, flush=True)
                 except Exception as error:  # keep the server up; the board shows the stale forecast
                     print("[pehle live] scheduled refresh failed:", type(error).__name__, flush=True)
             time.sleep(minutes * 60)
