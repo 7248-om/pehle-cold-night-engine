@@ -1,4 +1,4 @@
-// Seven beats for a guided walkthrough. Beats only navigate; they never submit writes.
+// Eight beats for a guided walkthrough. Beats only navigate; they never submit writes.
 // `focus` names the panel the presenter rail highlights; `cue` is the one thing to do or point at.
 export const STORY = [
   {
@@ -47,6 +47,17 @@ export const STORY = [
     cue: "Point at the blanket gap",
     caption: "The shelter cutoff crosses at midnight. Shelters need 27 more blankets, collection points hold 15, " +
       "and the plan keeps the remaining 12 visible.",
+  },
+  {
+    id: "field-plan",
+    title: "Which field, and when?",
+    tick: "2026-01-15T00:00:00+05:30",
+    tab: "fields",
+    farmerId: "F07",
+    role: "V1",
+    focus: "fields",
+    cue: "Compare the pump run with the hours available",
+    caption: "The estimated run needs six pump hours. With three available, the plan selects cover for field A.",
   },
   {
     id: "race",

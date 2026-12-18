@@ -90,7 +90,7 @@ test("story mode moves through beats with the keyboard and never writes", async 
   await expect(rail).toContainText("2. Sita’s Hindi advisory");
   await expect(page.getByRole("button", { name: /^Farmer phone/ })).toHaveAttribute("aria-current", "page");
   await expect(page.locator(".farmer-phone").getByRole("button", { name: /हो गया/ })).toBeEnabled();
-  await rail.getByRole("button", { name: "7. Dawn" }).click();
+  await rail.getByRole("button", { name: "8. Dawn" }).click();
   await expect(clock(page)).toContainText("15 Jan 2026 · 05:00 IST", { timeout: 30_000 });
   await expect(page.getByRole("button", { name: /^Dawn report/ })).toHaveAttribute("aria-current", "page");
   await rail.getByRole("button", { name: "Exit story" }).click();
