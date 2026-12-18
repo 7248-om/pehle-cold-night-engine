@@ -1,13 +1,28 @@
 # Pehle System Architecture
 
-See the [current SAM stack](../infra/README.md) for what is wired today.
+## Sydney demo
 
-## 0. What runs today
+The [direct SAM template](../infra/direct.yaml) defines the deployed replay. The browser sends no real notifications. A visitor controls the clock, and the forecast data and community are synthetic.
 
-The in-app **How it runs** panel shows this table from [architecture.js](../frontend/src/architecture.js). A test checks each AWS resource name against [template.yaml](../infra/template.yaml). Nothing is deployed to AWS.
+```mermaid
+flowchart LR
+    Browser -->|HTTPS| API[API Gateway]
+    API --> Handler[Lambda]
+    Handler --> Site[Packaged React app and Hindi MP3s]
+    Handler -->|Snapshot read and write| S3[Private S3 bucket]
+    Handler -->|Sessions and transactions| DB[DynamoDB]
+    Handler --> Logs[CloudWatch Logs]
+    Polly[Amazon Polly Kajal] -->|Before deployment| Site
+```
 
-| Step | In this demo | On AWS (SAM template) | Status |
-| --- | --- | --- | --- |
+A volunteer reservation updates the bundle and stock in one transaction. If two volunteers select the same bundle, the second can choose a different bundle. The hosted endpoint expires at midnight IST as 21 December begins. Infrastructure teardown is a separate operation.
+
+## Local replay and optional full template
+
+The table describes the offline path and the separate [full template](../infra/template.yaml). The direct stack omits CloudFront, Step Functions and scheduled jobs.
+
+| Step | Offline replay | Full template | Local status |
+|---|---|---|---|
 | 1. Night check starts | Replay clock you move by hand | 21:00 IST schedule → NightWorkflow (Step Functions); schedule disabled by default | Defined in SAM · not deployed |
 | 2. Forecast snapshot saved and read | Boto3 S3 calls to Moto | PehleArtifactsBucket (S3) | Emulated locally · Moto |
 | 3. Decide who acts and when | Pehle Python engine on this computer | EvaluateNightFunction (Lambda) with the same engine code | Runs locally |
