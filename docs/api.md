@@ -58,7 +58,7 @@ Sita's farm has three fields, so her alert comes from those fields and not from 
 
 | Route | Behaviour |
 | --- | --- |
-| `GET /v1/runs/{run_id}/farms/farm-F07/night` | The night's state, forecast time and age, checked fields and the alert. Add `as_of` for an earlier time. That view is read-only. |
+| `GET /v1/runs/{run_id}/farms/farm-F07/night` | The night's state, forecast time and age, checked fields and the alert. Add `as_of` for an earlier time. That view is read-only. When the local WhatsApp alert is on, `message` gives its `status`, a failure `reason` and whether it is still `pending`. |
 | `PUT /v1/runs/{run_id}/farms/farm-F07/alert/opened` | Send `{}`. Records the first opening. A repeat returns the saved record. Opening stops the 22:00 reminder and the midnight flag. |
 
 Errors are 403 for another farm, 503 `NO_FORECAST` before the first capture and 409 `WRONG_STATE` when there is no alert to open. See [the flow](../FLOW.md#3-contracts-between-stages) for the response shape.

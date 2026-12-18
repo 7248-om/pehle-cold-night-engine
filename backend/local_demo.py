@@ -59,6 +59,14 @@ class Demo:
         self.bucket = bucket
         # Hosted runs expire through DynamoDB TTL. Local Moto runs never set it.
         self.ttl_seconds = ttl_seconds
+        # Local only, and only when .env switches it on. See whatsapp.py.
+        self.messenger = self.on_alert = None
+
+    def use_messenger(self, messenger):
+        from whatsapp import alert_values  # the hosted Lambda does not ship this file
+
+        self.messenger = messenger
+        self.on_alert = lambda run, alert: messenger.send(run.run_id, alert_values(alert))
 
     def metadata(self, run):
         result = self.table.get_item(Key=run.meta, ConsistentRead=True)
@@ -231,7 +239,7 @@ def status_route(server, path):
             invalid(str(error))
         return 200, server.trace.since(since)
     if path in ("/", "/local/status"):
-        return 200, server.demo.status(server.current)
+        return 200, {**server.demo.status(server.current), "sends_messages": bool(server.demo.messenger)}
     match = re.fullmatch(r"/runs/([A-Za-z0-9_-]{1,128})", path)
     if match:
         try:
@@ -312,6 +320,9 @@ class LocalHandler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    from whatsapp import from_settings, load_settings
+
+    messenger, messenger_note = from_settings(load_settings())
     with HTTPServer(("127.0.0.1", 8765), LocalHandler) as server, offline_stack() as demo:
         server.demo = demo
         server.api = LocalAPI(demo)
@@ -319,7 +330,10 @@ if __name__ == "__main__":
         server.trace.attach(demo.client, demo.table.meta.client, demo.s3)
         server.current = Run("R1")
         demo.seed(server.current)
+        if messenger:
+            demo.use_messenger(messenger)
         print("Pehle local replay at http://127.0.0.1:8765/ · Ctrl+C to stop", flush=True)
+        print(messenger_note, flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:

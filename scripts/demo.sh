@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Start the offline Pehle demo: Moto-backed API on 8765 and the React app on 5173.
-# Installs local dependencies on first run. Uses no AWS account and sends nothing.
+# Installs local dependencies on first run. Uses no AWS account.
+# Sends nothing unless .env switches on the WhatsApp alert (docs/whatsapp.md).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

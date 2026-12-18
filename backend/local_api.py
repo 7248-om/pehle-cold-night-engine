@@ -157,7 +157,10 @@ class LocalAPI:
             raise Problem(503, "NO_FORECAST", "No forecast is stored for this time yet.") from exc
         night = native(row)
         alert = (night["alert"] and self.get(run.key("ALERT", alert_id=night["alert"]["alert_id"]))) or {}
-        return night_view(night, alert, now, cursor, capture)
+        view = night_view(night, alert, now, cursor, capture)
+        if view["alert"] and self.demo.messenger:
+            view["message"] = self.demo.messenger.status(run.run_id)
+        return view
 
     def farm_request(self, method, run, role, actor, meta, farm_id, action, query, body):
         farm = self.get(run.key("FARM", farm_id=farm_id))
