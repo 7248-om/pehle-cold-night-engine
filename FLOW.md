@@ -1,6 +1,6 @@
 # Pehle flow: one farm, one frost night
 
-Status: **approved 18 December 2026. Stage 1 is built.** Stages 2 to 5 describe the target design.
+Status: **approved 18 December 2026. The local replay supports alert opening, resources, a saved schedule and field completion.** The tables below retain the proposed design. See [the implemented API](docs/api.md#saved-farmer-schedule) for differences. My field combines stages 2–4, POST /plan saves the schedule atomically, and 08:00 allows completion review. Photo assessment remains proposed.
 Items marked **[Q1]** to **[Q5]** refer to the decisions at the end.
 
 ## 1. State machine
@@ -224,5 +224,5 @@ S3 holds `runs/<run>/forecasts/…`, `runs/<run>/photos/…` and `audio/…`. Th
 - Each field at risk also has `models_met` and `model_count`.
 - A field is at risk when its model agreement exceeds its crop's cost/loss cutoff. This is the existing rule, now applied per field.
 - The review deadline is 2 hours before the first likely frost hour. That is a demo placeholder, shown as such.
-- **Temporary:** Done stays on the old farmer phone, under More, until stage 4 moves it after the schedule. `?tab=farmer` still opens that screen.
-- **Temporary:** "See what to do" opens the existing field plan until stage 2 adds the resources screen.
+- Village message acknowledgment stays under More. Field completion is recorded on the saved schedule. `?tab=farmer` still opens that screen.
+- "See what to do" opens the resource form or the saved farm schedule.
