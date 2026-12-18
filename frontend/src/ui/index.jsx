@@ -1,25 +1,32 @@
 import React from "react";
 import Icon, { AUDIENCE_ICON } from "./icons.jsx";
 import { errorNotice } from "../serviceNotice.js";
+import { useLang } from "../langContext.jsx";
+import { uiText } from "../copy.js";
 
 export { default as Icon } from "./icons.jsx";
 
-export const AUDIENCE_NAME = { farmer: "Farmer", shelter: "Shelter", volunteer: "Volunteers" };
+export const AUDIENCE_NAME = { farmer: "किसान · Farmer", shelter: "रैन बसेरा · Shelter", volunteer: "मदद · Helpers" };
 export const AUDIENCE_ACTION = {
-  farmer: "Protect the crop",
-  shelter: "Prepare beds and blankets",
-  volunteer: "Move blanket bundles",
+  farmer: "फसल बचाएँ · Protect crop",
+  shelter: "कंबल व बिस्तर तैयार करें · Ready beds",
+  volunteer: "कंबल पहुँचाएँ · Deliver blankets",
+};
+
+const AUDIENCE_NAME_KEY = { farmer: "audienceFarmer", shelter: "audienceShelter", volunteer: "audienceVolunteer" };
+export const audienceLabel = (audience, lang = "hi") => uiText(lang, AUDIENCE_NAME_KEY[audience] ?? audience);
+export const audienceActionLabel = (audience, lang = "hi") => {
+  const keys = { farmer: "needCare", shelter: "readyBeds", volunteer: "deliverBlankets" };
+  return uiText(lang, keys[audience] ?? audience);
 };
 
 // Engine timing states → one status vocabulary.
-const TIMING = {
-  OPEN: ["open", "Open now"],
-  WAITING: ["waiting", "Waiting"],
-  EXPIRED: ["closed", "Window closed"],
-  CLEARED: ["cleared", "Cleared"],
-  UNTIMED: ["waiting", "No window"],
+const TIMING_STATE = { OPEN: "open", WAITING: "waiting", EXPIRED: "closed", CLEARED: "cleared", UNTIMED: "waiting" };
+export const timingChip = (state, lang = "hi") => {
+  const tone = TIMING_STATE[state] ?? "waiting";
+  const key = `timing${state in TIMING_STATE ? state : "UNTIMED"}`;
+  return [tone, uiText(lang, key)];
 };
-export const timingChip = state => TIMING[state] ?? TIMING.UNTIMED;
 
 export function StatusChip({ state, children }) {
   const icon = state === "open" || state === "done" ? "check" : state === "attention" ? "alert" : "clock";
@@ -32,15 +39,17 @@ export function StatusChip({ state, children }) {
 }
 
 export function TimingChip({ timing }) {
-  const [state, label] = timingChip(timing);
+  const { lang } = useLang();
+  const [state, label] = timingChip(timing, lang);
   return <StatusChip state={state}>{label}</StatusChip>;
 }
 
 export function AudienceTag({ audience, size = 18 }) {
+  const { lang } = useLang();
   return (
     <span className="audience-tag" data-audience={audience}>
       <Icon name={AUDIENCE_ICON[audience]} size={size} />
-      <span>{AUDIENCE_NAME[audience]}</span>
+      <span>{audienceLabel(audience, lang)}</span>
     </span>
   );
 }
