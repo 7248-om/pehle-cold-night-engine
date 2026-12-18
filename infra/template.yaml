@@ -3,6 +3,10 @@ Transform: AWS::Serverless-2016-10-31
 Description: Pehle cold-night demo, offline snapshots by default
 
 Parameters:
+  DemoExpiresAt:
+    Type: String
+    AllowedPattern: '[0-9]+'
+    Default: '0'
   ForecastMode:
     Type: String
     AllowedValues: [snapshot, live]
@@ -528,6 +532,7 @@ Resources:
       MemorySize: 512
       Environment:
         Variables:
+          DEMO_EXPIRES_AT: !Ref DemoExpiresAt
           PEHLE_TABLE: !Ref PehleStateTable
           PEHLE_S3_BUCKET: !Ref PehleArtifactsBucket
       Events:

@@ -1,0 +1,143 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Pehle cold-night demo, offline snapshots by default
+
+Parameters:
+  DemoExpiresAt:
+    Type: String
+    AllowedPattern: '[0-9]+'
+    MinLength: 10
+Globals:
+  Function:
+    Runtime: python3.12
+    CodeUri: ../backend/
+    Timeout: 15
+    MemorySize: 256
+    LoggingConfig:
+      LogFormat: JSON
+      LogGroup: !Ref FunctionLogs
+
+Resources:
+  PehleArtifactsBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+
+  SecureTransport:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref PehleArtifactsBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Deny
+            Principal: '*'
+            Action: 's3:*'
+            Resource:
+              - !GetAtt PehleArtifactsBucket.Arn
+              - !Sub '${PehleArtifactsBucket.Arn}/*'
+            Condition:
+              Bool:
+                aws:SecureTransport: 'false'
+
+  PehleStateTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification:
+        SSEEnabled: true
+      AttributeDefinitions:
+        - {AttributeName: pk, AttributeType: S}
+        - {AttributeName: sk, AttributeType: S}
+      KeySchema:
+        - {AttributeName: pk, KeyType: HASH}
+        - {AttributeName: sk, KeyType: RANGE}
+      # Hosted demo runs and sessions set expires_at; other items never do.
+      TimeToLiveSpecification:
+        AttributeName: expires_at
+        Enabled: true
+
+  FunctionLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/pehle/${AWS::StackName}/lambda'
+      RetentionInDays: 7
+
+  FunctionLogPolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Action: [logs:CreateLogStream, logs:PutLogEvents]
+            Resource: !GetAtt FunctionLogs.Arn
+
+  HostedRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      ManagedPolicyArns: [!Ref FunctionLogPolicy]
+      Policies:
+        - PolicyName: HostedReplay
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:Query,
+                         dynamodb:BatchWriteItem, dynamodb:ConditionCheckItem]
+                Resource: !GetAtt PehleStateTable.Arn
+              - Effect: Allow
+                Action: [s3:GetObject, s3:PutObject]
+                Resource: !Sub '${PehleArtifactsBucket.Arn}/runs/*/forecasts/*'
+
+  HostedApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      # No CORS: the website reaches this API directly on the same origin.
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 20
+        ThrottlingRateLimit: 10
+
+  HostedFunction:
+    Type: AWS::Serverless::Function
+    Metadata: {BuildMethod: makefile}
+    Properties:
+      Handler: lambdas.hosted.handler
+      Role: !GetAtt HostedRole.Arn
+      Timeout: 29
+      MemorySize: 512
+      Environment:
+        Variables:
+          DEMO_EXPIRES_AT: !Ref DemoExpiresAt
+          PEHLE_TABLE: !Ref PehleStateTable
+          PEHLE_S3_BUCKET: !Ref PehleArtifactsBucket
+      Events:
+        Replay:
+          Type: HttpApi
+          Properties: {ApiId: !Ref HostedApi, Path: '/{proxy+}', Method: ANY}
+        Home:
+          Type: HttpApi
+          Properties: {ApiId: !Ref HostedApi, Path: '/', Method: GET}
+
+Outputs:
+  ArtifactsBucketName:
+    Value: !Ref PehleArtifactsBucket
+  SiteUrl:
+    Value: !Sub 'https://${HostedApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}'

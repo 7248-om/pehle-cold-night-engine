@@ -47,8 +47,8 @@ export const STEPS = [
   },
   {
     step: "Hindi voice",
-    demo: "The device's own Hindi voice, if it has one",
-    aws: "VoiceFunction → Amazon Polly; never run against AWS",
+    demo: "Matching recording when available, then device speech or text",
+    aws: "Optional Amazon Polly voice pack generated before deployment",
     resources: ["VoiceFunction"],
     status: "defined",
   },
@@ -79,8 +79,8 @@ const HOSTED = {
     resources: ["HostedFunction"],
   },
   "Alerts, Done taps and the dashboard": {
-    demo: "Boto3 DynamoDB transactions from HostedFunction, behind HostedApi and CloudFront",
-    resources: ["PehleStateTable", "HostedApi", "HostedFunction", "SiteDistribution"],
+    demo: "Boto3 DynamoDB transactions from HostedFunction, through API Gateway",
+    resources: ["PehleStateTable", "HostedApi", "HostedFunction"],
   },
   "Volunteer reserves a bundle": {
     demo: "Conditional DynamoDB transaction from HostedFunction to Amazon DynamoDB",

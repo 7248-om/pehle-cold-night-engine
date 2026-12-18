@@ -115,3 +115,13 @@ class HostedTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class HostedExpiryTests(unittest.TestCase):
+    def test_expiry_precedes_storage_access(self):
+        from unittest.mock import patch
+        from lambdas import hosted
+        with patch.dict(os.environ, {"DEMO_EXPIRES_AT": "1"}):
+            response = hosted.handler(event("GET", "/local/status"))
+        self.assertEqual(response["statusCode"], 410)
+        self.assertEqual(json.loads(response["body"])["error"]["code"], "EXPIRED")

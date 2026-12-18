@@ -26,7 +26,7 @@ export default function HowItRuns() {
         ))}
       </ol>
       <p className="how-note">{DEPLOYMENT === "aws"
-        ? `This website runs on AWS in ${REGION}: CloudFront and S3 serve the page; API Gateway and one Lambda function run the replay on DynamoDB and S3. The data is the synthetic demo night. The schedule, Step Functions and messages to people are not switched on.`
+        ? `This website runs on AWS in ${REGION}. API Gateway and one Lambda function serve the page and run the replay on DynamoDB and S3. The data is the synthetic demo night. The schedule, Step Functions and messages to people are not switched on.`
         : "Nothing in this demo is deployed to AWS. The SAM template in infra/ can be validated and built locally."}</p>
     </details>
   );

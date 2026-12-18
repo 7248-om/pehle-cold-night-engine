@@ -58,8 +58,11 @@ export default function HindiAudio({ text, url, fallback }) {
   }
 
   if (url && !failure) {
-    return <audio controls preload="none" src={url} onError={() => setFailure("url")}
-      aria-label="हिंदी संदेश" style={{ width: "100%" }} />;
+    return <>
+      {url.startsWith("/pehle-voice/polly-") && <small lang="en">Amazon Polly · Kajal · Recorded Hindi alert</small>}
+      <audio controls preload="none" src={url} onError={() => setFailure("url")}
+      aria-label="हिंदी संदेश" style={{ width: "100%" }} />
+    </>;
   }
   if (!voice || failure === "device") {
     return fallback ?? <p role="status">हिंदी आवाज़ उपलब्ध नहीं है। ऊपर लिखा संदेश पढ़ें।</p>;

@@ -4,7 +4,7 @@ The judges' default path stays local (`./scripts/demo.sh`, Moto, no account). Th
 
 ## What gets created
 
-One CloudFormation stack, `pehle-demo`, in Mumbai (`ap-south-1`), from [infra/template.yaml](../infra/template.yaml) with `HostWebsite=true`:
+One CloudFormation stack, `pehle-demo`, in the selected project region, from [infra/template.yaml](../infra/template.yaml) with `HostWebsite=true`:
 
 | Part | Resource | Notes |
 | --- | --- | --- |
@@ -19,28 +19,44 @@ CloudFront forwards `/v1/*`, `/local/*` and `/runs/*` to the API, so the site an
 
 **Not cleaned up by TTL:** the few records written during a visit (Done taps, claims, audit entries) have no `expires_at`. They are tiny and are removed with the stack.
 
-## Steps you do (credentials stay with you)
+## Temporary access
 
-1. AWS console → region **Asia Pacific (Mumbai)**.
-2. **IAM → Users → Create user** `pehle-deployer`, no console access, policy **AdministratorAccess**. The stack creates IAM roles, so narrower policies are fiddly. Delete the user after judging.
-3. The user → **Security credentials → Create access key → CLI**.
-4. In your own terminal: `aws configure --profile pehle` (region `ap-south-1`, output `json`). Never paste keys into chat or commit them.
-5. Optional but recommended: **Billing → Budgets → Create budget**, monthly, $5, with an email alert. Alerts can arrive late and do not stop spending.
-
-## Commands
+Use a deployment profile authorized for the project's region. This demo uses Sydney. Keep credentials out of the repository. Check the budget alert before deploying.
 
 ```bash
-AWS_PROFILE=pehle ./scripts/aws-deploy.sh      # sam build + deploy, upload the site, smoke test
-AWS_PROFILE=pehle ./scripts/aws-polly-check.sh # T4.4: Polly once per Hindi script, second call cached
-AWS_PROFILE=pehle ./scripts/aws-teardown.sh    # empty the buckets, delete the stack
+export AWS_PROFILE=pehle AWS_REGION=ap-southeast-2
+aws login --profile pehle --region "$AWS_REGION"
+aws configure set region "$AWS_REGION" --profile pehle
+python3 backend/demo_voice.py polly
+./scripts/aws-deploy.sh
+```
+
+The API stops processing replay requests after 72 hours by default. Set `PEHLE_EXPIRES_AT` to a fixed UTC Unix timestamp in seconds before redeploying to preserve an earlier deadline. The public files and infrastructure remain until teardown.
+
+To test the synthetic replay with Chrome installed, run this from the frontend directory after installing dependencies.
+
+```bash
+PEHLE_SITE_URL=https://YOUR-DISTRIBUTION.cloudfront.net npx playwright test --config playwright.hosted.config.js
 ```
 
 The deploy prints the website URL. Website build: `VITE_DEPLOYMENT=aws`, which changes the badge, **Show AWS calls** and **How it runs** to name the real services. Only the parts the site actually uses are marked as running on AWS.
 
 ## Cost at demo traffic
 
-Expect cents. Lambda, API Gateway, DynamoDB on demand, S3 and CloudFront all charge per request or GB, and a demo uses very few. Polly charges per character: four short scripts, each synthesized once and then cached. Check **Billing → Bills** after deploying and after teardown.
+Lambda, API Gateway, DynamoDB on demand, S3 and CloudFront all charge per request or GB, and a demo uses very few. Polly charges per character: six short demo clips, each synthesized once and then cached. Check **Billing → Bills** after deploying and after teardown.
 
 ## Teardown
 
-Run `aws-teardown.sh` after judging ends. It empties the two buckets (S3 refuses to delete a non-empty bucket) and deletes the stack. SAM's own `aws-sam-cli-managed-default` stack, holding the uploaded code, stays; delete it in CloudFormation if you no longer use SAM. Then delete the `pehle-deployer` user's access key.
+Run `AWS_PROFILE=pehle AWS_REGION=ap-southeast-2 ./scripts/aws-teardown.sh` after judging ends. It empties the two buckets (S3 refuses to delete a non-empty bucket) and deletes the stack. SAM's own `aws-sam-cli-managed-default` stack, holding the uploaded code, stays; delete it in CloudFormation if you no longer use SAM.
+
+## Direct HTTPS deployment for Sydney
+
+The hackathon deployment uses `infra/direct.yaml` and stack `pehle-direct`. This path works without CloudFront. API Gateway routes both static files and synthetic replay requests to one Lambda. The function reads the packaged site, stores forecast objects in private S3 and uses DynamoDB for sessions and replay records. There is no nightly job or outbound messaging.
+
+Use the temporary profile setup above and generate the Polly pack. Skip the CloudFront deployment command. Set `PEHLE_EXPIRES_AT` to the fixed event end in Unix seconds, at most 72 hours away. Run `./scripts/aws-direct.sh`. Use its SiteUrl output as PEHLE_SITE_URL for the browser tests.
+
+After expiry the Lambda returns HTTP 410 for both the site and API. Requests can still incur costs. Remove the stack after judging with the following command from the repository root.
+
+```sh
+AWS_REGION=ap-southeast-2 AWS_PROFILE=pehle PEHLE_STACK=pehle-direct ./scripts/aws-teardown.sh
+```

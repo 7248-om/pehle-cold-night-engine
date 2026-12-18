@@ -10,6 +10,7 @@ async function freshRun(page) {
   await page.goto("/");
   await expect(clock(page)).toBeVisible({ timeout: 30_000 });
   await page.getByRole("button", { name: /Reset demo|Start a new run/ }).first().click();
+  await expect(page.getByRole("button", { name: "Reset demo" })).toBeEnabled({ timeout: 30000 });
   await expect(clock(page)).toContainText("14 Jan 2026 · 21:15 IST", { timeout: 30_000 });
 }
 
@@ -80,3 +81,15 @@ for (const name of ["Cost-Loss Screen", "Farmer Phone", "Community Dashboard", "
     expect(serious.map(v => `${v.id}: ${v.nodes.length} × ${v.nodes[0]?.target.join(" ")}`)).toEqual([]);
   });
 }
+
+test("hosted farmer alert decodes the recorded Hindi clip", async ({ page }) => {
+  test.skip(!process.env.PEHLE_SITE_URL, "Requires the hosted Polly pack");
+  await freshRun(page);
+  await tab(page, "Farmer Phone");
+  const audio = page.locator(".farmer-phone audio");
+  await expect(audio).toHaveAttribute("src", /^\/pehle-voice\/polly-.*\.mp3$/);
+  await audio.evaluate(el => { el.muted = true; el.load(); });
+  await expect.poll(() => audio.evaluate(el => el.duration)).toBeGreaterThan(5);
+  await audio.evaluate(el => el.play());
+  await expect.poll(() => audio.evaluate(el => el.currentTime)).toBeGreaterThan(0.2);
+});
