@@ -367,7 +367,7 @@ export default function App() {
     screen = <ForecastScreen runId={runMeta?.run_id} forecast={decisionsData} previous={prevDecisionsData} farmerId={farmerId}
       onFarmer={selectFarmer} practice={practice} tickKey={currentTick.iso} onFirstForecast={() => setTickIndex(1)} />;
   } else if (activeTab === "fields") {
-    screen = <FieldPlanScreen key={runMeta?.run_id} runId={runMeta?.run_id} asOf={currentTick.iso} />;
+    screen = <FieldPlanScreen onReset={newRun} key={runMeta?.run_id} runId={runMeta?.run_id} asOf={currentTick.iso} />;
   } else if (activeTab === "farmer") {
     screen = <FarmerScreen alert={alertData} forecast={decisionsData} dashboard={dashboardData} farmerId={farmerId}
       onFarmer={selectFarmer} practice={practice} loading={loading} busy={actionBusy} error={error} onDone={handleConfirmDone}

@@ -1,3 +1,4 @@
+import { errorNotice } from "../serviceNotice.js";
 import React, { useEffect, useState } from "react";
 import { fetchFieldPlan } from "../apiClient.js";
 import { hour, money, schedule, fraction } from "../fieldPlan.js";
@@ -29,7 +30,7 @@ function Allocation({ plan, change }) {
   </section>;
 }
 
-export default function FieldPlanScreen({runId, asOf}) {
+export default function FieldPlanScreen({runId, asOf, onReset}) {
   const [options,setOptions] = useState({});
   const [index,select] = useState(0);
   const [result,setResult] = useState({});
@@ -44,6 +45,7 @@ export default function FieldPlanScreen({runId, asOf}) {
     return ()=>{current=false;};
   },[runId,asOf,options,retry]);
   const {data,error} = result;
+  const notice = errorNotice(error);
   const field = data?.fields?.[index];
   const change = (key,value)=>setOptions(key ? {...options,[key]:value} : {conservative:options.conservative});
   return <div className="stack" data-story-focus="fields">
@@ -51,7 +53,10 @@ export default function FieldPlanScreen({runId, asOf}) {
       <p>Simulated night · Placeholder estimates · No actions dispatched</p></div>
       <label><input type="checkbox" checked={!!options.conservative} onChange={e=>change("conservative",e.target.checked)}/> Conservative margin</label>
     </div>
-    {error ? <p role="alert">{error.message} <button className="btn btn-secondary" onClick={()=>reload(retry+1)}>Retry plan</button></p>
+    {error ? <p role="alert">{notice.title} {notice.hint} {notice.detail}
+      {notice.action === "restart"
+        ? <button className="btn btn-secondary" onClick={onReset}>Start a new run</button>
+        : <button className="btn btn-secondary" onClick={()=>reload(retry+1)}>Retry plan</button>}</p>
       : !data ? <p role="status">Loading field plan…</p>
       : !field ? <p role="status">No forecast yet at {hour(asOf)}</p>
       : <>

@@ -166,3 +166,23 @@ test("field plan follows the replay and limits @phone", async ({page}, testInfo)
   await page.getByRole("button", {name:"Earlier replay time"}).click();
   await expect(panel).toContainText("No forecast yet");
 });
+
+test("field plan retries a network failure and offers reset for a lost run", async ({page}) => {
+  await freshRun(page);
+  const panel = page.locator('[data-story-focus="fields"]');
+  const planRoute = "**/field-plan?*";
+  await page.route(planRoute, route => route.abort());
+  await tab(page,"Field plan");
+  const retry = panel.getByRole("button",{name:"Retry plan"});
+  await expect(retry).toBeVisible({timeout:15000});
+  await page.unroute(planRoute);
+  await retry.click();
+  await expect(panel).toContainText("3 of 3 models");
+  await page.route("**/field-plan?*", route => route.fulfill({
+    status:410, json:{error:{code:"REPLAY_EXPIRED"}}
+  }));
+  await panel.getByLabel("Conservative margin").check();
+  await expect(panel.getByRole("button",{name:"Start a new run"})).toBeVisible();
+  await tab(page,"Overview");
+  await expect(panel).toHaveCount(0);
+});
