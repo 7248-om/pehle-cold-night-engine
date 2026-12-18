@@ -1,0 +1,47 @@
+/* My field: one plain answer per field. */
+.fp-hero { display: grid; gap: var(--s2); justify-items: start; padding: var(--s5); border-radius: var(--radius); color: var(--on-night); background: radial-gradient(circle at 88% 18%, #f8e7b0 0 1.4rem, transparent 1.5rem), linear-gradient(150deg, var(--night) 30%, #1c5a63); }
+.fp-hero > * { margin: 0; max-width: calc(100% - 3.5rem); }
+.fp-hero h2 { font-size: var(--fs-2xl); line-height: 1.25; }
+.fp-hero p { color: var(--on-night-muted); font-size: var(--fs-sm); }
+.fp-cards { display: grid; gap: var(--s4); grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); }
+.fp-card { --tone: var(--closed); display: flex; flex-direction: column; gap: var(--s3); padding: var(--s4); background: var(--surface); border: 1px solid var(--line); border-top: 6px solid var(--tone); border-radius: var(--radius); box-shadow: var(--shadow); }
+.fp-card[data-kind="irrigate"] { --tone: var(--info); }
+.fp-card[data-kind="cover"] { --tone: var(--open); }
+.fp-card[data-kind="short"], .fp-card[data-kind="late"] { --tone: #b45309; }
+.fp-card p, .fp-card h3 { margin: 0; }
+.fp-card header { display: flex; align-items: center; gap: var(--s3); }
+.fp-card header > div { display: grid; font-size: var(--fs-sm); color: var(--ink-2); }
+.fp-card h3 { font-size: var(--fs-lg); color: var(--ink); }
+.fp-crop { display: grid; place-items: center; width: 3.2rem; height: 3.2rem; flex: none; font-size: 1.8rem; border-radius: 50%; background: var(--surface-sunk); }
+.fp-do { font-size: var(--fs-xl); font-weight: 800; line-height: 1.35; color: var(--tone); }
+.fp-time { font-size: var(--fs-lg); font-weight: 750; }
+.fp-time span { margin-left: var(--s2); font-size: var(--fs-sm); font-weight: 500; color: var(--ink-2); }
+.fp-why { color: var(--ink-2); }
+.fp-night { margin-top: auto; padding-top: var(--s2); }
+.fp-track { position: relative; height: 18px; border-radius: var(--radius-pill); background: var(--night-2); overflow: hidden; }
+.fp-track > span { position: absolute; top: 0; bottom: 0; }
+.fp-frost { background: #a5d8ff; }
+.fp-run { background: #f59e0b; }
+.fp-track > .fp-run { top: auto; height: 7px; }
+.fp-ticks { display: flex; justify-content: space-between; margin-top: var(--s1); font-size: var(--fs-xs); color: var(--ink-2); }
+.fp-key { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s4); margin-top: var(--s1); font-size: var(--fs-xs); color: var(--ink-2); }
+.fp-key span { display: inline-flex; align-items: center; gap: .35rem; }
+.fp-key i { width: .8rem; height: .8rem; border-radius: 4px; border: 1px solid var(--ink-faint); }
+.fp-haves { display: grid; gap: var(--s4); }
+.fp-haves h3, .fp-haves p { margin: 0; }
+.fp-have { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); padding: var(--s3); border-radius: var(--radius-sm); background: var(--surface-soft); border: 1px solid var(--line); }
+.fp-have-icon { font-size: 1.6rem; }
+.fp-have-text { flex: 1 1 8rem; display: grid; }
+.fp-have-text span { font-size: var(--fs-sm); color: var(--ink-2); }
+.fp-stepper { display: flex; align-items: center; gap: var(--s2); }
+.fp-stepper button { width: var(--tap); height: var(--tap); border-radius: 50%; border: 2px solid var(--brand); background: var(--surface); color: var(--brand-ink); font-size: 1.5rem; font-weight: 700; line-height: 1; cursor: pointer; }
+.fp-stepper button:disabled { opacity: .4; cursor: default; }
+.fp-stepper output { min-width: 2.2rem; text-align: center; font-size: var(--fs-xl); font-weight: 800; }
+.fp-tip { flex-basis: 100%; font-size: var(--fs-sm); color: var(--ink-2); }
+.fp-chart { display: grid; gap: var(--s4); grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); align-items: start; }
+.fp-chart > * { min-width: 0; }
+.fp-facts { display: grid; gap: var(--s2); margin: 0; }
+.fp-facts > div { padding: var(--s3); border-radius: var(--radius-sm); background: var(--surface-soft); }
+.fp-facts dt { font-size: var(--fs-sm); color: var(--ink-2); }
+.fp-facts dd { margin: 0; font-weight: 700; display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; }
+.fp-legend { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); margin: 0 0 var(--s2); font-size: var(--fs-sm); }

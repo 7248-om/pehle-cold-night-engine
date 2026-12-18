@@ -80,43 +80,6 @@ export function dangerBannerState(forecast, fieldData) {
   };
 }
 
-export function fieldOutcomeSummary(field) {
-  if (!field) return null;
-  const meta = CROP_META[field.crop] || { icon: "🌱", hi: field.crop, en: field.crop };
-  if (field.run) {
-    const hrs = field.run.hours;
-    const hrWordEn = hrs === 1 ? "hour" : "hours";
-    if (field.start_passed) {
-      return {
-        icon: meta.icon,
-        hi: `${meta.hi} के लिए समय शुरू हो चुका है · ${hrs} घंटे पंप चलाएँ`,
-        en: `Time to protect ${meta.en.toLowerCase()} has started. Run pump ${hrs} ${hrWordEn}.`,
-        windowText: `${formatTime12(field.run.start)} – ${formatTime12(field.run.stop)}`,
-      };
-    }
-    return {
-      icon: meta.icon,
-      hi: `आज रात ${meta.hi} ढकें · ${hrs} घंटे पंप चलाएँ`,
-      en: `Cover ${meta.en.toLowerCase()} tonight. Run pump ${hrs} ${hrWordEn}.`,
-      windowText: `${formatTime12(field.run.start)} – ${formatTime12(field.run.stop)}`,
-    };
-  }
-  if (field.windows?.length > 0) {
-    return {
-      icon: meta.icon,
-      hi: `आज रात ${meta.hi} पर ध्यान रखें`,
-      en: `Watch ${meta.en.toLowerCase()} tonight. No pump run scheduled.`,
-      windowText: field.windows.map(w => `${formatTime12(w.from)} – ${formatTime12(w.to)}`).join(", "),
-    };
-  }
-  return {
-    icon: meta.icon,
-    hi: `आज रात ${meta.hi} सुरक्षित है`,
-    en: `No frost protection needed for ${meta.en.toLowerCase()} tonight.`,
-    windowText: null,
-  };
-}
-
 export const UI_LANG_KEY = "pehle.uiLang";
 
 export function readUiLang(storage = globalThis.sessionStorage, search = "") {
@@ -192,15 +155,48 @@ export const UI_TEXT = {
     stepOpen: "खुला",
     stepAttention: "कॉल करें",
     stepWaiting: "प्रतीक्षा",
-    fieldTitle: "मेरा खेत",
-    fieldSub: "आज रात हर फसल के लिए आसान योजना।",
+    fieldHeadline: "आज रात: खतरे वाले {total} में से {n} खेत के लिए योजना",
+    fieldHeadlineNone: "इस अनुमान में किसी खेत में पाले का खतरा नहीं दिखता",
+    fieldLabel: "खेत {id}",
+    fieldLow: "नीची ज़मीन",
+    fieldMiddle: "बीच की ज़मीन",
+    fieldHigh: "ऊँची ज़मीन",
+    fieldDo_irrigate: "पंप चलाएँ",
+    fieldDo_cover: "फसल ढकें",
+    fieldDo_short: "लोग या पंप का समय कम है",
+    fieldDo_late: "शुरू करने का समय निकल गया",
+    fieldDo_none: "अभी कुछ नहीं करना है",
+    fieldDo_costly: "खर्च अनुमानित फ़ायदे से ज़्यादा है",
+    fieldHours: "{n} घंटे",
+    fieldFrostFrom: "{time} से पाला लग सकता है",
+    fieldNoFrost: "इस अनुमान में पाले के घंटे नहीं हैं। अनुमान बदल सकता है।",
+    fieldKeyFrost: "पाले के घंटे",
+    fieldKeyPump: "पंप चलाएँ",
+    fieldHaveTitle: "आज रात आपके पास क्या है?",
+    fieldHaveHint: "+ या − दबाएँ। योजना अपने आप बदलेगी।",
+    fieldHave_crew: "काम के घंटे (सब लोग मिलाकर)",
+    fieldHave_pump: "पंप के घंटे",
+    fieldUsed: "योजना में {limit} में से {used} घंटे लगेंगे",
+    fieldLess: "कम करें: {what}",
+    fieldMore: "बढ़ाएँ: {what}",
+    fieldTip: "1 घंटा और हो तो अनुमानित फ़ायदा {gain} बढ़ सकता है",
+    fieldReset: "पहले जैसा करें",
+    fieldPlaceholders: "घंटे, खर्च और फ़ायदे डेमो मान हैं।",
+    fieldChoose: "खेत चुनें",
+    fieldFactModels: "पाला दिखाने वाले मौसम अनुमान",
+    fieldFactLimit: "फसल की सीमा",
+    fieldFactRun: "अगर पंप चलाएँ",
+    fieldFactFuel: "डीज़ल",
+    fieldFuel: "{n} घंटे की पूरी रात से लगभग {l} लीटर कम (डेमो मान)",
+    fieldBenefit: "इन मान्यताओं पर अनुमानित फ़ायदा: {amount}",
+    fieldBetter: "सारे विकल्प जाँचने से साधारण क्रम के मुकाबले {amount} ज़्यादा मिला।",
+    fieldSame: "साधारण क्रम से भी यही योजना बनती है।",
+    fieldForecastEnds: "मौसम अनुमान सुबह 5 बजे तक का है। उसके बाद का पता नहीं।",
     fieldLoading: "खेत की योजना लोड हो रही है…",
     fieldNoReport: "{time} पर अभी कोई रिपोर्ट नहीं है",
-    timeWindowLabel: "समय:",
-    fuelSavedNote: "पूरी रात पंप चलाने से ~{liters} लीटर ईंधन बचेगा।",
-    fieldDetails: "विवरण व चार्ट",
+    fieldDetails: "आँकड़े और चार्ट देखें",
     playSafe: "सुरक्षित रहें",
-    playSafeHint: "थोड़ा कम खतरा होने पर भी पहले से चेतावनी दें।",
+    playSafeHint: "अनुमान से थोड़ी ज़्यादा ठंड मानकर योजना बनाएँ।",
     notesAndLimits: "नोट्स व सीमाएँ",
     farmerTitle: "किसान संदेश",
     farmerSub: "संदेश पढ़ें या सुनें, फिर नीचे हो गया दबाएँ।",
@@ -330,15 +326,48 @@ export const UI_TEXT = {
     stepOpen: "Open",
     stepAttention: "Needs call",
     stepWaiting: "Waiting",
-    fieldTitle: "My field",
-    fieldSub: "Simple frost plan for each crop tonight.",
+    fieldHeadline: "Tonight: a plan for {n} of {total} fields at risk",
+    fieldHeadlineNone: "This forecast shows no frost risk for your fields",
+    fieldLabel: "Field {id}",
+    fieldLow: "low ground",
+    fieldMiddle: "middle ground",
+    fieldHigh: "high ground",
+    fieldDo_irrigate: "Run the pump",
+    fieldDo_cover: "Cover the crop",
+    fieldDo_short: "Not enough people or pump time",
+    fieldDo_late: "The start time has passed",
+    fieldDo_none: "Nothing to do right now",
+    fieldDo_costly: "Cost is more than the expected benefit",
+    fieldHours: "{n} hours",
+    fieldFrostFrom: "Frost likely from {time}",
+    fieldNoFrost: "No frost hours in this forecast. Forecasts can change.",
+    fieldKeyFrost: "Frost hours",
+    fieldKeyPump: "Run the pump",
+    fieldHaveTitle: "What do you have tonight?",
+    fieldHaveHint: "Tap + or −. The plan updates by itself.",
+    fieldHave_crew: "Work hours (everyone together)",
+    fieldHave_pump: "Pump hours",
+    fieldUsed: "The plan uses {used} of {limit} hours",
+    fieldLess: "Less: {what}",
+    fieldMore: "More: {what}",
+    fieldTip: "1 more hour could add {gain} expected benefit",
+    fieldReset: "Put it back",
+    fieldPlaceholders: "Hours, costs and benefits are demo placeholders.",
+    fieldChoose: "Choose a field",
+    fieldFactModels: "Forecasts showing frost",
+    fieldFactLimit: "Crop limit",
+    fieldFactRun: "If you run the pump",
+    fieldFactFuel: "Diesel",
+    fieldFuel: "About {l} L less than running all night ({n} h), demo placeholder",
+    fieldBenefit: "Expected benefit under these assumptions: {amount}",
+    fieldBetter: "Checking every option found {amount} more than a simple ranking.",
+    fieldSame: "A simple ranking gives the same plan.",
+    fieldForecastEnds: "The forecast ends at 5 AM. Later hours are unknown.",
     fieldLoading: "Loading field plan…",
     fieldNoReport: "No report yet at {time}",
-    timeWindowLabel: "Time:",
-    fuelSavedNote: "Saves ~{liters} L fuel vs running pump all night.",
-    fieldDetails: "Details & chart",
+    fieldDetails: "See the numbers and chart",
     playSafe: "Play safe",
-    playSafeHint: "Warn earlier even if cold risk is slightly milder.",
+    playSafeHint: "Plan for slightly colder weather than forecast.",
     notesAndLimits: "Notes & limits",
     farmerTitle: "Farmer message",
     farmerSub: "Read or listen to the message, then tap Done.",

@@ -362,7 +362,7 @@ export default function App() {
     return <LanguageProvider value={{ lang: uiLang, setLang: setUiLang }}><LoginScreen onSignIn={signIn} /></LanguageProvider>;
   }
 
-  const isFarmerScreen = activeTab === "overview" || activeTab === "fields";
+  const isFarmerScreen = activeTab === "overview";
   const isOfficialScreen = OFFICIAL_TAB_IDS.has(activeTab);
 
   return (

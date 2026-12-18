@@ -1,53 +1,120 @@
-import { errorNotice } from "../serviceNotice.js";
 import React, { useEffect, useState } from "react";
+import { errorNotice, STALE_MINUTES } from "../serviceNotice.js";
 import { fetchFieldPlan } from "../apiClient.js";
-import { money, schedule, fraction } from "../fieldPlan.js";
-import { CROP_META, fieldOutcomeSummary, formatTime12 } from "../copy.js";
+import { fieldAnswer, money, nightSpan, planSummary, schedule, usedHours } from "../fieldPlan.js";
+import { CROP_META, formatTime12 } from "../copy.js";
+import { ageText, captureText } from "../alertView.js";
 import FieldNightChart from "../FieldNightChart.jsx";
-import { Disclosure } from "../ui/index.jsx";
+import { Button, Disclosure, Skeleton } from "../ui/index.jsx";
 import { useLang } from "../langContext.jsx";
 
-function Allocation({ plan, change }) {
-  const { chosen, skipped, greedy, resources, sensitivity } = plan;
+const ACTION_ICON = { irrigate: "💧", cover: "🛡️", short: "⚠️", late: "⏰", none: "🌙", costly: "🌙" };
+const POSITIONS = { low: "fieldLow", middle: "fieldMiddle", high: "fieldHigh" };
+const pct = ({ left, width }) => ({ left: `${left}%`, width: `${width}%` });
+
+function NightBar({ field, run }) {
+  const { t } = useLang();
   return (
-    <section className="card stack">
-      <h3>Resource plan · {money(plan.total_benefit_inr)}</h3>
-      {chosen.map(o => (
-        <div key={o.field_id}>
-          <strong>Field {o.field_id} · {o.action} · {money(o.benefit_inr)}</strong>
-          <p>{o.crew_h} crew h · {o.pump_h} pump h · {o.why}</p>
+    <div className="fp-night" aria-hidden="true">
+      <div className="fp-track">
+        {field.windows.map(w => <span key={w.from} className="fp-frost" style={pct(nightSpan(w.from, w.to, 1))} />)}
+        {run && <span className="fp-run" style={pct(nightSpan(run.start, run.stop))} />}
+      </div>
+      <div className="fp-ticks"><span>9 PM</span><span>2 AM</span><span>7 AM</span></div>
+      <div className="fp-key">
+        <span><i className="fp-frost" />{t("fieldKeyFrost")}</span>
+        {run && <span><i className="fp-run" />{t("fieldKeyPump")}</span>}
+      </div>
+    </div>
+  );
+}
+
+function FieldCard({ field, plan }) {
+  const { lang, t } = useLang();
+  const { kind, run, frostFrom } = fieldAnswer(field, plan);
+  const crop = CROP_META[field.crop];
+  return (
+    <article className="fp-card" data-kind={kind} aria-labelledby={`fp-${field.field_id}`}>
+      <header>
+        <span className="fp-crop" aria-hidden="true">{crop?.icon ?? "🌱"}</span>
+        <div>
+          <h3 id={`fp-${field.field_id}`}>{crop?.[lang === "en" ? "en" : "hi"] ?? field.crop}</h3>
+          <span>{t("fieldLabel", { id: field.field_id })} · {t(POSITIONS[field.position])}</span>
         </div>
-      ))}
-      {skipped.map(o => <p key={o.field_id}><b>Skip {o.field_id}</b> · {o.why}</p>)}
-      {["crew", "pump"].map(kind => {
-        const limit = resources[kind + "_hours"];
-        const used = chosen.reduce((sum, o) => sum + o[kind + "_h"], 0);
-        return (
-          <div key={kind}>
-            <label>
-              {used} of {limit} {kind} hours used
-              <progress style={{ display: "block", width: "100%", accentColor: "var(--brand)" }} value={fraction(used, limit)} max="1" />
-            </label>
-            <button type="button" className="btn btn-secondary" disabled={limit >= 24} onClick={() => change(kind + "Hours", limit + 1)}>
-              +1 {kind} h
-            </button>{" "}
-            Gain {money(sensitivity["extra_" + kind + "_hour_gain_inr"])}
-          </div>
-        );
-      })}
-      <button type="button" className="btn btn-secondary" onClick={() => change()}>Reset resources</button>
-      <details>
-        <summary>Why this order?</summary>
-        <p>Simple ranking picks {greedy.chosen.map(o => o.action + " " + o.field_id).join(", ") || "no action"} ({money(greedy.total_benefit_inr)}). Full check adds {money(plan.total_benefit_inr - greedy.total_benefit_inr)}.</p>
-      </details>
-    </section>
+      </header>
+      <p className="fp-do"><span aria-hidden="true">{ACTION_ICON[kind]}</span> {t(`fieldDo_${kind}`)}</p>
+      {run && <p className="fp-time">{formatTime12(run.start)} – {formatTime12(run.stop)}
+        <span>{t("fieldHours", { n: run.hours })}</span></p>}
+      {frostFrom && <p className="fp-why">{t("fieldFrostFrom", { time: formatTime12(frostFrom) })}</p>}
+      {frostFrom ? <NightBar field={field} run={run} /> : <p className="fp-why">{t("fieldNoFrost")}</p>}
+    </article>
+  );
+}
+
+function Stepper({ kind, icon, plan, onChange }) {
+  const { t } = useLang();
+  const limit = plan.resources[`${kind}_hours`];
+  const gain = plan.sensitivity[`extra_${kind}_hour_gain_inr`];
+  const label = t(`fieldHave_${kind}`);
+  return (
+    <div className="fp-have">
+      <span className="fp-have-icon" aria-hidden="true">{icon}</span>
+      <div className="fp-have-text">
+        <strong>{label}</strong>
+        <span>{t("fieldUsed", { used: usedHours(plan, kind), limit })}</span>
+      </div>
+      <div className="fp-stepper" role="group" aria-label={label}>
+        <button type="button" aria-label={t("fieldLess", { what: label })} disabled={limit <= 0} onClick={() => onChange(limit - 1)}>−</button>
+        <output aria-live="polite">{limit}</output>
+        <button type="button" aria-label={t("fieldMore", { what: label })} disabled={limit >= 24} onClick={() => onChange(limit + 1)}>+</button>
+      </div>
+      {gain > 0 && <p className="fp-tip">💡 {t("fieldTip", { gain: money(gain) })}</p>}
+    </div>
+  );
+}
+
+function Numbers({ data }) {
+  const { lang, t } = useLang();
+  const [index, select] = useState(0);
+  const { plan } = data;
+  const field = data.fields[index] ?? data.fields[0];
+  const simpler = plan.total_benefit_inr - plan.greedy.total_benefit_inr;
+  return (
+    <div className="stack">
+      <div className="crop-tabs" role="group" aria-label={t("fieldChoose")}>
+        {data.fields.map((f, i) => (
+          <button key={f.field_id} type="button" className={`btn ${i === index ? "btn-primary" : "btn-secondary"}`}
+            aria-pressed={i === index} onClick={() => select(i)}>
+            <span aria-hidden="true">{CROP_META[f.crop]?.icon}</span> {CROP_META[f.crop]?.[lang === "en" ? "en" : "hi"] ?? f.crop}
+          </button>
+        ))}
+      </div>
+      <div className="fp-chart">
+        <div><FieldNightChart field={field} /></div>
+        <dl className="fp-facts">
+          <div><dt>{t("fieldFactModels")}</dt><dd>{field.score_text}</dd></div>
+          <div><dt>{t("fieldFactLimit")}</dt><dd>{field.t_crit_c} °C
+            {field.t_crit_is_placeholder && <span className="tag">{t("demoPlaceholder")}</span>}</dd></div>
+          <div><dt>{t("fieldFactRun")}</dt><dd>{schedule(field.run)}</dd></div>
+          {field.run && <div><dt>{t("fieldFactFuel")}</dt>
+            <dd>{t("fieldFuel", { l: field.fuel_saved_l_estimate, n: field.naive_hours })}</dd></div>}
+        </dl>
+      </div>
+      <div>
+        <strong>{t("fieldBenefit", { amount: money(plan.total_benefit_inr) })}</strong>
+        <p className="small muted">{simpler > 0 ? t("fieldBetter", { amount: money(simpler) }) : t("fieldSame")}</p>
+      </div>
+      <div className="small muted">
+        <strong>{t("notesAndLimits")}</strong>
+        {data.assumptions.map(a => <p key={a}>{a}</p>)}
+      </div>
+    </div>
   );
 }
 
 export default function FieldPlanScreen({ runId, asOf, onReset }) {
   const { lang, t } = useLang();
   const [options, setOptions] = useState({});
-  const [index, select] = useState(0);
   const [result, setResult] = useState({});
   const [retry, reload] = useState(0);
 
@@ -63,115 +130,58 @@ export default function FieldPlanScreen({ runId, asOf, onReset }) {
 
   const { data, error } = result;
   const notice = errorNotice(error);
-  const field = data?.fields?.[index];
-  const change = (key, value) => setOptions(key ? { ...options, [key]: value } : { conservative: options.conservative });
-  const outcome = fieldOutcomeSummary(field);
-
-  return (
-    <div className="stack" data-story-focus="fields">
-      <div className="screen-head">
-        <div>
-          <h2>{t("fieldTitle")}</h2>
-          <p>{t("fieldSub")}</p>
-        </div>
+  const set = (key, value) => setOptions(o => ({ ...o, [key]: value }));
+  let body;
+  if (error) {
+    body = (
+      <div role="alert" className="error-panel">
+        <div className="error-text"><strong>{notice.title}</strong> {notice.hint} {notice.detail}</div>
+        {notice.action === "restart"
+          ? <Button onClick={onReset}>Start a new run</Button>
+          : <Button onClick={() => reload(retry + 1)}>Retry plan</Button>}
       </div>
+    );
+  } else if (!data) {
+    body = <div role="status"><span className="small muted">{t("fieldLoading")}</span><Skeleton blocks={3} /></div>;
+  } else if (!data.fields?.length) {
+    body = <p role="status">{t("fieldNoReport", { time: formatTime12(asOf) })}</p>;
+  } else {
+    const { plan } = data;
+    const { atRisk, protectedCount } = planSummary(data.fields, plan);
+    const age = Math.round((Date.parse(data.as_of) - Date.parse(data.forecast_fetched_at)) / 60000);
+    const changed = options.crewHours != null || options.pumpHours != null;
+    body = (
+      <>
+        <section className="fp-hero">
+          <h2>{atRisk ? t("fieldHeadline", { n: protectedCount, total: atRisk }) : t("fieldHeadlineNone")}</h2>
+          <p>{t("alertForecastFrom", { when: captureText(data.forecast_fetched_at, lang), age: ageText(age, lang) })}</p>
+          {age > STALE_MINUTES && <p><strong>{t("alertForecastOld")}</strong></p>}
+          <span className="tag">{t("simulatedData")}</span>
+        </section>
 
-      {error ? (
-        <div role="alert" className="error-panel">
-          <div className="error-text">
-            <strong>{notice.title}</strong> {notice.hint} {notice.detail}
-          </div>
-          {notice.action === "restart"
-            ? <button type="button" className="btn btn-secondary" onClick={onReset}>Start a new run</button>
-            : <button type="button" className="btn btn-secondary" onClick={() => reload(retry + 1)}>Retry plan</button>}
+        <div className="fp-cards">
+          {data.fields.map(f => <FieldCard key={f.field_id} field={f} plan={plan} />)}
         </div>
-      ) : !data ? (
-        <p role="status">{t("fieldLoading")}</p>
-      ) : !field ? (
-        <p role="status">{t("fieldNoReport", { time: formatTime12(asOf) })}</p>
-      ) : (
-        <>
-          <div className="crop-tabs" role="group" aria-label="Choose crop field">
-            {data.fields.map((f, i) => {
-              const meta = CROP_META[f.crop] || { icon: "🌱", hi: f.crop, en: f.crop };
-              return (
-                <button
-                  key={f.field_id}
-                  type="button"
-                  className={"btn " + (i === index ? "btn-primary" : "btn-secondary")}
-                  aria-pressed={i === index}
-                  onClick={() => select(i)}
-                >
-                  <span aria-hidden="true">{meta.icon}</span>
-                  <span>{lang === "en" ? meta.en : meta.hi}</span>
-                </button>
-              );
-            })}
+
+        <section className="card fp-haves" aria-labelledby="fp-have-title">
+          <div>
+            <h3 id="fp-have-title">{t("fieldHaveTitle")}</h3>
+            <p className="small muted">{t("fieldHaveHint")}</p>
           </div>
+          <Stepper kind="crew" icon="👥" plan={plan} onChange={v => set("crewHours", v)} />
+          <Stepper kind="pump" icon="💧" plan={plan} onChange={v => set("pumpHours", v)} />
+          {changed && <Button onClick={() => setOptions({ conservative: options.conservative })}>{t("fieldReset")}</Button>}
+          <label className="play-safe-toggle">
+            <input type="checkbox" checked={!!options.conservative} onChange={e => set("conservative", e.target.checked)} />
+            <span><strong>{t("playSafe")}</strong> — {t("playSafeHint")}</span>
+          </label>
+          <p className="small muted">{t("fieldPlaceholders")}</p>
+        </section>
 
-          {outcome && (
-            <section className="card field-hero" aria-label="Field recommendation">
-              <div className="field-hero-icon" aria-hidden="true">{outcome.icon}</div>
-              <div className="field-hero-text">
-                <p className={lang === "hi" ? "field-outcome-hi" : "field-outcome-en"} lang={lang === "hi" ? "hi" : undefined}>
-                  {lang === "en" ? outcome.en : outcome.hi}
-                </p>
-                {outcome.windowText && (
-                  <p className="field-outcome-time">
-                    <strong>{t("timeWindowLabel")}</strong> {outcome.windowText}
-                  </p>
-                )}
-                {field.run && field.fuel_saved_l_estimate > 0 && (
-                  <p className="small muted" style={{ margin: "0.25rem 0 0" }}>
-                    {t("fuelSavedNote", { liters: field.fuel_saved_l_estimate })}
-                  </p>
-                )}
-              </div>
-            </section>
-          )}
-
-          <Disclosure summary={t("fieldDetails")} className="field-details">
-            <div className="stack">
-              <label className="play-safe-toggle">
-                <input
-                  type="checkbox"
-                  checked={!!options.conservative}
-                  onChange={e => change("conservative", e.target.checked)}
-                />
-                <span>
-                  <strong>{t("playSafe")}</strong> — {t("playSafeHint")}
-                </span>
-              </label>
-
-              <div className="grid-2">
-                <section className="card stack">
-                  <h3>Field {field.field_id} · {field.position} ground</h3>
-                  <p>
-                    {field.stage.replaceAll("_", " ")} · {field.score_text} · Report {formatTime12(data.forecast_fetched_at)}
-                    {Date.parse(asOf) - Date.parse(data.forecast_fetched_at) > 10800000 && " · Older report"}
-                  </p>
-                  <p>Crop danger level {field.t_crit_c} °C · margin {field.margin_c.toFixed(2)} °C</p>
-                  <FieldNightChart field={field} />
-                  <strong>Frost hours · {field.windows.map(w => `${formatTime12(w.from)}–${formatTime12(w.to)}`).join(", ") || "None"}</strong>
-                  <p>Pump run · {schedule(field.run)}</p>
-                  {field.start_passed && <b>Start time has passed</b>}
-                  {field.run && (
-                    <p>
-                      Compared with {field.naive_hours} h overnight, saves ~{field.fuel_saved_l_estimate} L ({money(field.fuel_saved_inr_estimate)}). {field.run.stop_rule_note}
-                    </p>
-                  )}
-                </section>
-                <Allocation plan={data.plan} change={change} />
-              </div>
-
-              <details className="card">
-                <summary>{t("notesAndLimits")}</summary>
-                {data.assumptions.map(a => <p key={a}>{a}</p>)}
-              </details>
-            </div>
-          </Disclosure>
-        </>
-      )}
-    </div>
-  );
+        <Disclosure summary={t("fieldDetails")} className="field-details"><Numbers data={data} /></Disclosure>
+        <p className="small muted">{t("alertAdvisory")} {t("fieldForecastEnds")}</p>
+      </>
+    );
+  }
+  return <div className="stack" data-story-focus="fields">{body}</div>;
 }
