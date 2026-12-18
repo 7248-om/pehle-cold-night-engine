@@ -9,6 +9,7 @@ import StoryBar from "./StoryBar.jsx";
 import { errorNotice, freshness } from "./serviceNotice.js";
 import { STORY } from "./story.js";
 import { canClaim, claimLockMessage } from "./claimGate.js";
+import { rerouteReason } from "./rerouteReason.js";
 import { FARMER_PROFILES, REPLAY_TICKS, TABS, linkedView } from "./replayConfig.js";
 import NightOverview from "./NightOverview.jsx";
 import Fulfillment from "./Fulfillment.jsx";
@@ -308,7 +309,7 @@ export default function App() {
           const winner = results.find(r => r.status === "fulfilled")?.value.volunteer_id;
           notes.push(`${VOLUNTEERS[actors[i]] ?? actors[i]} missed ${bundleId}` +
             (winner ? ` because ${VOLUNTEERS[winner] ?? winner} reserved it first. ` : " because it was already reserved. ") +
-            (next ? `Suggested instead: ${next}.` : "No stocked bundles remain."));
+            (next ? rerouteReason(next, dispatchData, decisionsData?.zone_p_event) : "No stocked bundles remain."));
         } else {
           failure = result.reason;
         }
@@ -695,7 +696,11 @@ export default function App() {
                     }}
                   >
                     <div>
-                      {reroute === b.bundle_id && <div style={{ color: "#115e59", fontWeight: 700 }}>Suggested for {VOLUNTEERS[volunteerId] ?? volunteerId}</div>}
+                      {reroute === b.bundle_id && (
+                        <div style={{ color: "#115e59", fontWeight: 700 }}>
+                          Suggested for {VOLUNTEERS[volunteerId] ?? volunteerId} · {rerouteReason(b.bundle_id, dispatchData, decisionsData?.zone_p_event)}
+                        </div>
+                      )}
                       <strong>{b.bundle_id}</strong> · {b.quantity} {b.item_type}s · {(dispatchData.points ?? dispatchData.collection_points ?? []).find(p => p.point_id === b.point_id)?.name ?? b.point_id} → {zoneName(b.destination_zone_id)}
                       <div style={{ fontSize: "0.82rem", color: "#475569" }}>
                         Status: <strong>{b.status}</strong>{b.volunteer_id ? ` by ${VOLUNTEERS[b.volunteer_id] ?? b.volunteer_id}` : ""}
