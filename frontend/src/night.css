@@ -225,3 +225,13 @@ main button { min-width: 44px; }
 .crop-compare dd { margin: 0; font-weight: 600; }
 .crop-compare .crop-decision { margin: .6rem 0 0; font-weight: 700; }
 .crop-compare section[data-alert=true] .crop-decision { color: #166534; }
+
+/* Simulated phone keypad (T4.2) */
+.ivr { margin-top: .75rem; border: 1px solid #cbd5e1; border-radius: 12px; padding: .5rem .75rem; }
+.ivr summary { cursor: pointer; font-weight: 700; }
+.ivr-note { font-size: .8rem; color: #475569; margin: .4rem 0; }
+.ivr-screen { padding: .6rem .7rem; border-radius: 8px; background: #0f172a; color: #e2e8f0; font-size: .95em; min-height: 3em; }
+.ivr-text { font-size: .9em; background: #f1f5f9; padding: .5rem; border-radius: 8px; }
+.ivr-keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: .4rem; margin: .6rem 0 .2rem; }
+.ivr-keys button { min-height: 48px; border-radius: 10px; border: 1px solid #94a3b8; background: #fff; font-size: 1.2rem; font-weight: 700; cursor: pointer; }
+.ivr-keys button:disabled { opacity: .5; }

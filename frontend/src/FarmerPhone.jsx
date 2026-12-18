@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import HindiAudio from "./HindiAudio.jsx";
 import SimpleCard from "./SimpleCard.jsx";
 import SmsPreview from "./SmsPreview.jsx";
+import IvrKeypad from "./IvrKeypad.jsx";
 import { PHONE_PREFS, readPhoneFlag, writePhoneFlag } from "./phonePrefs.js";
 
 const time = new Intl.DateTimeFormat("hi-IN", {
@@ -99,6 +100,7 @@ export default function FarmerPhone({ alert, forecast, communityTotal, community
           </div>
         )}
         <SmsPreview text={alert.text} />
+        <IvrKeypad text={alert.text} confirmed={confirmed} expired={expired} busy={busy} onDone={onDone} />
       </div>
       )}
     </article>
