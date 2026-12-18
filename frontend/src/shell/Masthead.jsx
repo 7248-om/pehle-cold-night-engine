@@ -1,11 +1,12 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { AudienceTag, Button, Icon } from "../ui/index.jsx";
 import { REPLAY_TICKS } from "../replayConfig.js";
 import { freshness } from "../serviceNotice.js";
 import { nightProgress } from "../sky.js";
-import { formatIst } from "../format.js";
+import { formatTime12 } from "../copy.js";
+import { LangToggle, useLang } from "../langContext.jsx";
 
-const AXIS = ["21:00", "23:00", "01:00", "03:00", "05:00"];
+const AXIS = ["9 PM", "11 PM", "1 AM", "3 AM", "5 AM"];
 const LANES = ["farmer", "shelter", "volunteer"];
 
 function windowSpan(decision) {
@@ -16,96 +17,124 @@ function windowSpan(decision) {
   return to > from ? { left: `${from}%`, width: `${to - from}%` } : null;
 }
 
-// Header: brand, run controls, and the replay clock with three audience lanes.
+// Compact single-bar header with language switch; demo controls live inside a collapsible drawer.
 export default function Masthead({
-  sky, practice, busy, loading, deploymentLabel, storyOn, onToggleStory, onReset, onScenario,
-  tickIndex, onTick, decisions,
+  sky, practice, busy, loading, storyOn, onToggleStory, onReset, onScenario,
+  tickIndex, onTick, decisions, drawerOpen, onToggleDrawer,
 }) {
+  const { lang, t } = useLang();
   const tick = REPLAY_TICKS[tickIndex];
   const nowPct = nightProgress(decisions?.as_of ?? tick.iso) * 100;
   const fresh = decisions ? freshness(decisions.age_minutes) : null;
+  const [showLanes, setShowLanes] = useState(false);
   const chips = useRef(null);
-  // Keep the selected time visible when the chip row scrolls sideways on phones.
+
   useEffect(() => {
-    chips.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-  }, [tickIndex]);
+    if (drawerOpen) {
+      chips.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    }
+  }, [tickIndex, drawerOpen]);
+
   const byAudience = Object.fromEntries((decisions?.decisions ?? []).map(d => [d.audience, d]));
+  const displayClock = formatTime12(decisions?.as_of || tick.iso);
 
   return (
     <header className="masthead" style={{ "--sky-top": sky.top, "--sky-bottom": sky.bottom }}>
-      <div className="wrap masthead-top">
+      <div className="wrap masthead-bar">
         <div className="brand">
-          <span className="brand-mark"><Icon name="moon" size={24} /></span>
-          <div>
-            <h1>Pehle · <span lang="hi">पहले</span></h1>
-            <p>One cold night in Khandauli. Three decisions before dawn.</p>
+          <span className="brand-mark"><Icon name="moon" size={20} /></span>
+          <div className="brand-text">
+            <h1>{lang === "en" ? "Pehle" : <><span lang="hi">पहले</span> · Pehle</>}</h1>
           </div>
-        </div>
-        <div className="masthead-actions">
-          <span className="sim-badge" title="Simulated people, weather and messages">
-            <Icon name="alert" size={14} /> {deploymentLabel}
+          <span className="sim-badge" title={t("demoNote")}>
+            <Icon name="info" size={13} /> {t("demoPill")}
           </span>
-          <label className="mode-select">
-            <span>Alerts</span>
-            <select aria-label="Alerts" value={practice ? "practice" : "forecast"} disabled={loading || busy}
-              onChange={e => onScenario(e.target.value)}>
-              <option value="forecast">Forecast-driven</option>
-              <option value="practice">Scripted practice</option>
-            </select>
-          </label>
-          <Button aria-pressed={storyOn} aria-label="Story mode" onClick={onToggleStory}>
-            <Icon name="play" size={16} /> {storyOn ? "Story on" : <>Story<span className="btn-label"> mode</span></>}
-          </Button>
-          <Button aria-label="Reset demo" onClick={onReset} disabled={loading || busy}>
-            <Icon name="retry" size={16} /> Reset<span className="btn-label"> demo</span>
-          </Button>
+        </div>
+
+        <div className="masthead-right">
+          <LangToggle compact />
+          <span className="clock-pill" aria-live="polite" data-testid="replay-clock" title={tick.short}>
+            {loading ? `${tick.label}…` : displayClock}
+          </span>
+          <button
+            type="button"
+            className="demo-trigger"
+            aria-expanded={drawerOpen}
+            aria-controls="demo-drawer"
+            onClick={onToggleDrawer}
+          >
+            <span aria-hidden="true">⚙</span> {t("demoBtn")}
+          </button>
         </div>
       </div>
 
-      <div className="wrap clock-rail">
-        <div className="clock-head">
-          <p className="clock-now" aria-live="polite" data-testid="replay-clock">
-            {formatIst(decisions?.as_of || tick.iso)}
-            <small>{sky.phase}</small>
-          </p>
-          <div className="clock-meta">
-            {loading && <span className="updating" role="status"><span className="spinner" aria-hidden="true" /> Updating to {tick.chip}…</span>}
-            {!loading && fresh && <>Data age <span className="age" data-level={fresh.level}>{fresh.label}</span></>}
-            {!loading && decisions?.forecast_at && <span>· forecast captured {formatIst(decisions.forecast_at).split(" · ")[1]}</span>}
-          </div>
-        </div>
+      {drawerOpen && (
+        <div id="demo-drawer" className="demo-drawer" role="region" aria-label="Demo controls">
+          <div className="wrap demo-drawer-inner">
+            <div className="demo-drawer-row">
+              <div className="clock-meta">
+                <strong>{displayClock}</strong>
+                <span>· {sky.phase}</span>
+                {!loading && fresh && <> · {t("reportAge")} <span className="age" data-level={fresh.level}>{fresh.label}</span></>}
+                {!loading && decisions?.forecast_at && <span>· {t("updatedAt", { time: formatTime12(decisions.forecast_at) })}</span>}
+              </div>
+              <div className="demo-actions">
+                <label className="mode-select">
+                  <span>{t("alertsLabel")}</span>
+                  <select aria-label={t("alertsLabel")} value={practice ? "practice" : "forecast"} disabled={loading || busy}
+                    onChange={e => onScenario(e.target.value)}>
+                    <option value="forecast">{t("alertsForecast")}</option>
+                    <option value="practice">{t("alertsPractice")}</option>
+                  </select>
+                </label>
+                <Button aria-pressed={storyOn} aria-label="Story mode" onClick={onToggleStory}>
+                  <Icon name="play" size={16} /> {storyOn ? t("storyOn") : t("storyTour")}
+                </Button>
+                <Button aria-label="Reset demo" onClick={onReset} disabled={loading || busy}>
+                  <Icon name="retry" size={16} /> {t("resetDemo")}
+                </Button>
+              </div>
+            </div>
 
-        <div className="rail" aria-hidden="true">
-          <div className="rail-lanes">
-            {LANES.map(a => {
-              const span = windowSpan(byAudience[a]);
-              return (
-                <div className="rail-lane" data-audience={a} key={a}>
-                  <AudienceTag audience={a} size={14} />
-                  <div className="rail-track">
-                    {span && <div className="rail-window" style={span} />}
-                    <div className="rail-now" style={{ left: `${nowPct}%` }} />
-                  </div>
+            <div className="tick-row">
+              <span className="tick-hint">{t("timeLabel")}</span>
+              <button type="button" className="tick-step" aria-label="Earlier replay time" disabled={busy || tickIndex === 0}
+                onClick={() => onTick(tickIndex - 1)}><Icon name="back" size={18} /></button>
+              <div className="tick-chips" ref={chips} role="group" aria-label="Jump to replay time">
+                {REPLAY_TICKS.slice(1).map((tItem, i) => (
+                  <button key={tItem.iso} type="button" data-tick={tItem.chip} title={tItem.short} aria-pressed={tickIndex === i + 1}
+                    disabled={busy} onClick={() => onTick(i + 1)}>{tItem.label}</button>
+                ))}
+              </div>
+              <button type="button" className="tick-step" aria-label="Later replay time" disabled={busy || tickIndex === REPLAY_TICKS.length - 1}
+                onClick={() => onTick(tickIndex + 1)}><Icon name="arrow" size={18} /></button>
+              <button type="button" className="rail-toggle" aria-expanded={showLanes} onClick={() => setShowLanes(v => !v)}>
+                {showLanes ? t("hideNightBars") : t("nightBars")}
+              </button>
+            </div>
+
+            {showLanes && (
+              <div className="rail" aria-hidden="true">
+                <div className="rail-lanes">
+                  {LANES.map(a => {
+                    const span = windowSpan(byAudience[a]);
+                    return (
+                      <div className="rail-lane" data-audience={a} key={a}>
+                        <AudienceTag audience={a} size={14} />
+                        <div className="rail-track">
+                          {span && <div className="rail-window" style={span} />}
+                          <div className="rail-now" style={{ left: `${nowPct}%` }} />
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
-              );
-            })}
+                <div className="rail-axis"><div /><div className="rail-axis-track">{AXIS.map((lbl, i) => <span key={lbl} style={{ left: `${i * 25}%` }}>{lbl}</span>)}</div></div>
+              </div>
+            )}
           </div>
-          <div className="rail-axis"><div /><div className="rail-axis-track">{AXIS.map((t, i) => <span key={t} style={{ left: `${i * 25}%` }}>{t}</span>)}</div></div>
         </div>
-
-        <div className="tick-row">
-          <button type="button" className="tick-step" aria-label="Earlier replay time" disabled={busy || tickIndex === 0}
-            onClick={() => onTick(tickIndex - 1)}><Icon name="back" size={18} /></button>
-          <div className="tick-chips" ref={chips} role="group" aria-label="Jump to replay time">
-            {REPLAY_TICKS.slice(1).map((t, i) => (
-              <button key={t.iso} type="button" title={t.short} aria-pressed={tickIndex === i + 1}
-                disabled={busy} onClick={() => onTick(i + 1)}>{t.chip}</button>
-            ))}
-          </div>
-          <button type="button" className="tick-step" aria-label="Later replay time" disabled={busy || tickIndex === REPLAY_TICKS.length - 1}
-            onClick={() => onTick(tickIndex + 1)}><Icon name="arrow" size={18} /></button>
-        </div>
-      </div>
+      )}
     </header>
   );
 }

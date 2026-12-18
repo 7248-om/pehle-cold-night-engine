@@ -12,7 +12,9 @@ import ForecastBandChart from "../ForecastBandChart.jsx";
 import GlossaryTerm from "../GlossaryTerm.jsx";
 import FarmerPicker from "./FarmerPicker.jsx";
 import { useCaptures } from "../useCaptures.js";
-import { formatIst, percent } from "../format.js";
+import { formatTime12 } from "../copy.js";
+import { percent } from "../format.js";
+import { useLang } from "../langContext.jsx";
 
 function DecisionDetail({ d, glossary }) {
   return (
@@ -23,14 +25,14 @@ function DecisionDetail({ d, glossary }) {
       </div>
       <p className="score-row">
         <span>Score <strong>{percent(d.p_event)}</strong></span>
-        <span>Cutoff C/L <strong>{percent(d.threshold)}</strong> ({d.cost_weight}/{d.loss_weight})</span>
+        <span>Danger level <strong>{percent(d.threshold)}</strong> ({d.cost_weight}/{d.loss_weight})</span>
         <span>Basis {d.basis === "zone_air" ? "zone air" : d.basis}</span>
       </p>
-      <p><strong>Decision time:</strong> {d.first_crossing ? formatIst(d.first_crossing) : "No crossing yet"}</p>
+      <p><strong>Decision time:</strong> {d.first_crossing ? formatTime12(d.first_crossing) : "No crossing yet"}</p>
       {d.action_window && (
         <p>
           <strong>{glossary ? <GlossaryTerm term="action window">Action window</GlossaryTerm> : "Action window"}:</strong>{" "}
-          {formatIst(d.action_window.start)} → {formatIst(d.action_window.end)}<br />{d.action_window.action}
+          {formatTime12(d.action_window.start)} – {formatTime12(d.action_window.end)}<br />{d.action_window.action}
         </p>
       )}
       <p className="reason">
@@ -42,36 +44,42 @@ function DecisionDetail({ d, glossary }) {
 }
 
 export default function ForecastScreen({ runId, forecast, previous, farmerId, onFarmer, practice, tickKey, onFirstForecast }) {
+  const { t } = useLang();
   const captures = useCaptures(runId, farmerId, forecast, Boolean(forecast));
   const firstWindow = forecast?.decisions?.find(d => d.action_window)?.audience ?? null;
   return (
     <>
       <div className="screen-head">
         <div>
-          <h2>Forecast &amp; <GlossaryTerm term="cost-loss">cost-loss</GlossaryTerm> cutoffs</h2>
-          <p>Why each audience acts when it does. One rule for everyone: act when the score is above the cutoff.</p>
+          <h2>{t("forecastTitle")}</h2>
+          <p>{t("forecastSub")}</p>
         </div>
         <FarmerPicker value={farmerId} onChange={onFarmer} />
       </div>
 
       {!forecast ? (
-        <Section title="Forecast not available yet">
-          <EmptyState title="Forecast unavailable at this replay time"
-            action={<Button variant="primary" onClick={onFirstForecast}>Go to 21:00</Button>}>
-            <p>Move to 21:00 IST or later to see the shared band and when each audience crosses its cutoff.</p>
+        <Section title="Report not available yet">
+          <EmptyState title="Unavailable at this time"
+            action={<Button variant="primary" onClick={onFirstForecast}>Go to 9:00 PM</Button>}>
+            <p>Move to 9:00 PM or later to see weather reports and danger levels.</p>
           </EmptyState>
         </Section>
       ) : (
         <>
-          <Section id="ladder" title="Cutoff ladder" eyebrow="Same forecast · three cutoffs"
-            description="Each bar is 0–100%. The black line is the audience’s cutoff (cost of acting ÷ loss if you don’t). Dots are the score at each forecast capture so far.">
+          <div className="plain-box">
+            <strong>In plain words:</strong> Weather reports do not always agree.
+            Because frost ruins crops, farmers act early (20%). Shelters (35%) and helpers (50%) act when more weather reports agree.
+          </div>
+
+          <Section id="ladder" title="Danger level ladder" eyebrow="One weather report · three danger levels"
+            description="Each bar is 0–100%. The black line is the danger level. Dots show how weather reports changed tonight.">
             <div data-story-focus="ladder"><CutoffLadder captures={captures} /></div>
           </Section>
 
-          <Section id="now" title={`At ${formatIst(forecast.as_of).split(" · ")[1]}`}>
+          <Section id="now" title={`At ${formatTime12(forecast.as_of)}`}>
             <dl className="stats">
-              <Kpi label="Crop risk level" value={forecast.risk_level} sub={forecast.strong_disagreement ? "Strong model disagreement" : "Models broadly agree"} />
-              <Kpi label="Crop screening score" value={percent(forecast.p_event)} sub={`Zone air score ${percent(forecast.zone_p_event)}`} />
+              <Kpi label="Crop risk level" value={forecast.risk_level} sub={forecast.strong_disagreement ? "Weather reports disagree" : "Weather reports agree"} />
+              <Kpi label="Crop score" value={percent(forecast.p_event)} sub={`Zone air score ${percent(forecast.zone_p_event)}`} />
               <Kpi label="Crop & stage" value={forecast.crop} sub={`${forecast.stage.replaceAll("_", " ")} · boundary ${forecast.damage_threshold_c}°C`} />
             </dl>
             <p className="small muted">

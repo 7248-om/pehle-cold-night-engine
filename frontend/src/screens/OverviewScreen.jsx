@@ -1,16 +1,26 @@
 import React from "react";
 import {
-  AUDIENCE_ACTION, AudienceTag, Button, EmptyState, Icon, Kpi, Meter, Section, StatusChip, TimingChip,
+  AudienceTag, Button, Disclosure, EmptyState, Icon, Kpi, Meter, Section, StatusChip, TimingChip,
+  audienceActionLabel,
 } from "../ui/index.jsx";
 import NightTimeline from "../NightTimeline.jsx";
 import { journeySteps, overviewKpis } from "../journey.js";
-import { clockIst, percent } from "../format.js";
+import { formatTime12 } from "../copy.js";
+import { percent } from "../format.js";
+import { useLang } from "../langContext.jsx";
 
-const GO = { farmer: ["farmer", "Open farmer phone"], shelter: ["dispatch", "Open shelter plan"], volunteer: ["dispatch", "Open dispatch"] };
-const STEP_STATE = { done: ["done", "Done"], active: ["open", "Open"], attention: ["attention", "Needs follow-up"], waiting: ["waiting", "Waiting"] };
+const GO_TAB = { farmer: ["farmer", "openMessage"], shelter: ["dispatch", "openHelp"], volunteer: ["dispatch", "sendHelpBtn"] };
+const WHY_KEY = { farmer: "whyFarmer", shelter: "whyShelter", volunteer: "whyVolunteer" };
+const STEP_STATE = {
+  done: ["done", "stepDone"],
+  active: ["open", "stepOpen"],
+  attention: ["attention", "stepAttention"],
+  waiting: ["waiting", "stepWaiting"],
+};
 
 function DecisionCard({ d, onGo, busy, readOnly }) {
-  const [tab, label] = GO[d.audience];
+  const { lang, t } = useLang();
+  const [tab, ctaKey] = GO_TAB[d.audience];
   const open = d.timing_state === "OPEN";
   return (
     <article className="decision" data-open={open ? "true" : undefined} aria-label={`${d.audience} decision`}>
@@ -18,44 +28,57 @@ function DecisionCard({ d, onGo, busy, readOnly }) {
         <AudienceTag audience={d.audience} size={20} />
         <TimingChip timing={d.timing_state} />
       </div>
-      <p className="decision-action">{AUDIENCE_ACTION[d.audience]}</p>
-      <Meter value={d.p_event} cutoff={d.threshold} audience={d.audience}
-        label={`Score ${percent(d.p_event)} against cutoff ${percent(d.threshold)}`} />
-      <div className="decision-numbers">
-        <span>Score <strong>{percent(d.p_event)}</strong></span>
-        <span>Cutoff <strong>{percent(d.threshold)}</strong></span>
-      </div>
+      <p className="decision-action">{audienceActionLabel(d.audience, lang)}</p>
+      <p className="decision-why">{t(WHY_KEY[d.audience])}</p>
       <p className="decision-when">
-        {d.first_crossing ? <>First trigger <strong>{clockIst(d.first_crossing)} IST</strong></> : "Not above its cutoff yet"}
+        {d.first_crossing ? t("startedAt", { time: formatTime12(d.first_crossing) }) : t("notNeededYet")}
       </p>
+      <div className="decision-meter-box">
+        <Meter value={d.p_event} cutoff={d.threshold} audience={d.audience}
+          label={`${t("scoreWord")} ${percent(d.p_event)} / ${t("dangerLevelWord")} ${percent(d.threshold)}`} />
+        <div className="decision-numbers">
+          <span>{t("scoreWord")} <strong>{percent(d.p_event)}</strong></span>
+          <span>{t("dangerLevelWord")} <strong>{percent(d.threshold)}</strong></span>
+        </div>
+      </div>
       <Button variant={open ? "primary" : "secondary"} disabled={busy || readOnly} onClick={() => onGo(tab)}>
-        {label} <Icon name="arrow" size={16} />
+        {t(ctaKey)} <Icon name="arrow" size={16} />
       </Button>
     </article>
   );
 }
 
 export default function OverviewScreen({ forecast, dashboard, dispatch, practice, atEnd, busy, onGo, onFirstForecast }) {
+  const { t } = useLang();
   if (!forecast) {
     return (
-      <Section title="Before the first forecast">
-        <EmptyState title="The first forecast arrives at 21:00 IST"
-          action={<Button variant="primary" onClick={onFirstForecast}>Go to 21:00</Button>}>
-          <p>Nothing has been decided yet. Move the clock forward to see who acts first.</p>
+      <Section title={t("beforeFirstReport")}>
+        <EmptyState title={t("firstReportAt9")}
+          action={<Button variant="primary" onClick={onFirstForecast}>{t("goTo9pm")}</Button>}>
+          <p>{t("noFrostYet")}</p>
         </EmptyState>
       </Section>
     );
   }
   const k = overviewKpis({ forecast, dashboard, dispatch });
   const steps = journeySteps({ forecast, dashboard, dispatch, atEnd });
+  const farmerOpen = forecast.decisions.some(d => d.audience === "farmer" && d.timing_state === "OPEN");
   return (
     <>
-      <Section tone="night" className="hero" eyebrow={`${clockIst(forecast.as_of)} IST · Simulated night`}
-        title="Who needs to act before dawn?" id="decisions">
-        <p className="lede">
-          One shared forecast, three different cutoffs. Each action starts when the score is above its own cutoff,
-          so the farmer, shelter and volunteers act at different times.
-        </p>
+      <Section tone="night" className="hero" eyebrow={t("overviewEyebrow", { time: formatTime12(forecast.as_of) })}
+        title={t("overviewTitle")} id="decisions">
+        <p className="lede">{t("overviewLede")}</p>
+        {farmerOpen && !forecast.read_only && (
+          <div className="hero-farmer-cta">
+            <div>
+              <strong>{t("farmerCtaTitle")}</strong>
+              <span>{t("farmerCtaBody")}</span>
+            </div>
+            <Button variant="primary" className="btn-lg" disabled={busy} onClick={() => onGo("farmer")}>
+              {t("openMessage")} <Icon name="arrow" size={18} />
+            </Button>
+          </div>
+        )}
         <div className="decision-cards" data-story-focus="decisions">
           {forecast.decisions.map(d => (
             <DecisionCard key={d.audience} d={d} onGo={onGo} busy={busy} readOnly={forecast.read_only} />
@@ -63,35 +86,35 @@ export default function OverviewScreen({ forecast, dashboard, dispatch, practice
         </div>
       </Section>
 
-      <Section title="The night, step by step" id="journey"
-        description="Each step turns on from data in this replay. Nothing here is a real message or delivery.">
-        <ol className="journey">
-          {steps.map((s, i) => {
-            const [state, label] = STEP_STATE[s.state];
-            return (
-              <li key={s.id} data-state={s.state}>
-                <StatusChip state={state}>{label}</StatusChip>
-                <span className="step-label">{i + 1}. {s.label}</span>
-                <span className="step-detail">{s.detail}</span>
-              </li>
-            );
-          })}
-        </ol>
-      </Section>
-
       {!practice && dashboard && (
-        <Section title="Right now" id="kpis">
+        <Section title={t("villageNowTitle")} id="kpis">
           <dl className="kpis">
-            <Kpi label="Farmers confirmed" value={`${k.confirmed} of ${k.sent}`} sub="tapped Done on the alert" />
-            <Kpi label="Flagged for a call" value={k.flagged} sub="no reply after the reminder" tone={k.flagged ? "attention" : undefined} />
-            {k.blankets && <Kpi label="Blankets covered" value={`${k.blankets.covered} of ${k.blankets.needed}`}
-              sub={`${k.blankets.unmet} still needed`} tone={k.blankets.unmet ? "attention" : undefined} />}
-            {k.bundles && <Kpi label="Bundles reserved" value={`${k.bundles.reserved} of ${k.bundles.total}`} sub="by a volunteer" />}
+            <Kpi label={t("kpiReplied")} value={`${k.confirmed} / ${k.sent}`} sub={t("kpiTappedDone")} />
+            <Kpi label={t("kpiNeedCall")} value={k.flagged} sub={t("kpiNoReply")} tone={k.flagged ? "attention" : undefined} />
+            {k.blankets && <Kpi label={t("kpiBlankets")} value={`${k.blankets.covered} / ${k.blankets.needed}`}
+              sub={t("kpiStillNeeded", { n: k.blankets.unmet })} tone={k.blankets.unmet ? "attention" : undefined} />}
+            {k.bundles && <Kpi label={t("kpiHelpWay")} value={`${k.bundles.reserved} / ${k.bundles.total}`} sub={t("kpiBundles")} />}
           </dl>
         </Section>
       )}
 
-      {!practice && <NightTimeline forecast={forecast} dashboard={dashboard} dispatch={dispatch} />}
+      <Disclosure summary={t("overviewDetails")}>
+        <div className="stack">
+          <ol className="journey" id="journey">
+            {steps.map((s, i) => {
+              const [state, labelKey] = STEP_STATE[s.state];
+              return (
+                <li key={s.id} data-state={s.state}>
+                  <StatusChip state={state}>{t(labelKey)}</StatusChip>
+                  <span className="step-label">{i + 1}. {s.label}</span>
+                  <span className="step-detail">{s.detail}</span>
+                </li>
+              );
+            })}
+          </ol>
+          {!practice && <NightTimeline forecast={forecast} dashboard={dashboard} dispatch={dispatch} />}
+        </div>
+      </Disclosure>
     </>
   );
 }

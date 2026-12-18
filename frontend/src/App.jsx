@@ -10,18 +10,22 @@ import { canClaim, claimLockMessage } from "./claimGate.js";
 import { rerouteReason } from "./rerouteReason.js";
 import { raceOutcome } from "./raceView.js";
 import { skyFor } from "./sky.js";
-import { FARMER_PROFILES, REPLAY_TICKS, linkedView } from "./replayConfig.js";
-import { VOLUNTEERS, formatIst } from "./format.js";
+import { OFFICIAL_TAB_IDS, FARMER_PROFILES, REPLAY_TICKS, linkedView } from "./replayConfig.js";
+import { PLAIN_WORDS, formatTime12, readUiLang, uiText, writeUiLang } from "./copy.js";
+import { LanguageProvider } from "./langContext.jsx";
+import { VOLUNTEERS } from "./format.js";
 import Masthead from "./shell/Masthead.jsx";
 import PrimaryNav from "./shell/PrimaryNav.jsx";
 import PresenterRail from "./shell/PresenterRail.jsx";
-import { Button, ErrorPanel, Icon } from "./ui/index.jsx";
+import DangerBanner from "./ui/DangerBanner.jsx";
+import { Button, Disclosure, ErrorPanel, Icon } from "./ui/index.jsx";
 import OverviewScreen from "./screens/OverviewScreen.jsx";
 import ForecastScreen from "./screens/ForecastScreen.jsx";
 import FarmerScreen from "./screens/FarmerScreen.jsx";
 import CommunityScreen from "./screens/CommunityScreen.jsx";
 import DispatchScreen from "./screens/DispatchScreen.jsx";
 import ReportScreen from "./screens/ReportScreen.jsx";
+import MoreScreen from "./screens/MoreScreen.jsx";
 import {
   updateDispatch,
   claimBundle,
@@ -86,11 +90,19 @@ export default function App() {
   // Simulated network switch for the farmer phone (N09). Off queues Done taps until Sync.
   const [offline, setOffline] = useState(false);
   const [tapQueue, setTapQueue] = useState([]);
+  const [uiLang, setUiLangState] = useState(() => readUiLang(undefined, typeof window !== "undefined" ? window.location.search : ""));
   const [coordLang, setCoordLangState] = useState(readLang);
   const setCoordLang = lang => { setCoordLangState(lang); writeLang(lang); };
+  const setUiLang = lang => {
+    const next = lang === "en" ? "en" : "hi";
+    setUiLangState(next);
+    writeUiLang(next);
+    setCoordLang(next);
+  };
   const [actionNote, setActionNote] = useState("");
   const [storyOn, setStoryOn] = useState(storyRequested);
   const [storyIndex, setStoryIndex] = useState(0);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [traceVersion, setTraceVersion] = useState(0);
 
   const generation = useRef(0);
@@ -256,7 +268,7 @@ export default function App() {
     try {
       const conf = await confirmAlert(runMeta.run_id, alertData.alert_id, alertData.farmer_id);
       setTapQueue(q => q.filter(t => t.alertId !== alertData.alert_id));
-      setActionNote(`Confirmed ${conf.alert_id} at ${formatIst(conf.confirmed_at)}.`);
+      setActionNote(`Confirmed ${conf.alert_id} at ${formatTime12(conf.confirmed_at)}.`);
       await loadRunState(runMeta.run_id, currentTick.iso, farmerId);
     } catch (err) {
       setError({ status: err.status, code: err.code, message: err.message, retryable: err.retryable });
@@ -278,7 +290,7 @@ export default function App() {
       setTapQueue(pending);
       setActionNote(`Synced ${s.sent} of ${s.taps} queued ${s.taps === 1 ? "tap" : "taps"}: ` +
         `${s.confirmations} ${s.confirmations === 1 ? "confirmation" : "confirmations"} recorded` +
-        (s.confirmedAt ? ` at ${formatIst(s.confirmedAt)}` : "") +
+        (s.confirmedAt ? ` at ${formatTime12(s.confirmedAt)}` : "") +
         (s.sent > s.confirmations && s.deduplicated ? ". Repeat taps returned the same record, so nothing was counted twice." : ".") +
         (pending.length ? ` ${pending.length} still queued. Retry Sync.` : ""));
       await loadRunState(runMeta.run_id, currentTick.iso, farmerId);
@@ -325,7 +337,7 @@ export default function App() {
       for (const [i, result] of results.entries()) {
         if (result.status === "fulfilled") {
           const res = result.value;
-          notes.unshift(`${VOLUNTEERS[res.volunteer_id] ?? res.volunteer_id} reserved ${res.bundle_id} at ${formatIst(res.claimed_at)}.`);
+          notes.unshift(`${VOLUNTEERS[res.volunteer_id] ?? res.volunteer_id} reserved ${res.bundle_id} at ${formatTime12(res.claimed_at)}.`);
         } else if (result.reason.code === "ALREADY_CLAIMED") {
           const next = result.reason.alternativeBundleId;
           setVolunteerId(actors[i]);
@@ -374,35 +386,52 @@ export default function App() {
       offline={offline} setOffline={setOffline} tapQueue={tapQueue} onSync={handleSync} />;
   } else if (activeTab === "community") {
     screen = <CommunityScreen dashboard={dashboardData} dispatch={dispatchData} forecast={decisionsData} practice={practice}
-      loading={loading} lang={coordLang} onLang={setCoordLang} asOf={formatIst(decisionsData?.as_of || currentTick.iso)} />;
+      loading={loading} lang={uiLang} onLang={setUiLang} asOf={formatTime12(decisionsData?.as_of || currentTick.iso)} />;
   } else if (activeTab === "dispatch") {
     screen = <DispatchScreen dispatch={dispatchData} forecast={decisionsData} practice={practice} loading={loading} busy={actionBusy}
       role={volunteerId} onRole={r => { setVolunteerId(r); setReroute(null); }} reroute={reroute} raceOutcome={race}
       claimsAllowed={claimsAllowed} claimNotice={claimNotice} volunteerDecision={volunteerDecision}
       onClaim={id => handleClaimBundle(id)} onRace={() => handleClaimBundle("B1", true)} onDispatch={handleDispatch} />;
+  } else if (activeTab === "more") {
+    screen = <MoreScreen dashboard={dashboardData} dispatch={dispatchData} onGo={goTo}
+      storyOn={storyOn} onToggleStory={() => { if (storyOn) setStoryOn(false); else { setStoryOn(true); goToBeat(0); } }}
+      onOpenDemo={() => { setDrawerOpen(true); window.scrollTo?.({ top: 0 }); }} />;
   } else {
     screen = <ReportScreen forecast={decisionsData} dashboard={dashboardData} dispatch={dispatchData} practice={practice}
       atEnd={atEnd} busy={actionBusy} onDawn={() => setTickIndex(REPLAY_TICKS.length - 1)} />;
   }
 
+  const isFarmerScreen = activeTab === "overview" || activeTab === "fields" || activeTab === "farmer";
+  const isOfficialScreen = OFFICIAL_TAB_IDS.has(activeTab);
+
   return (
-    <div className="app">
-      <a className="skip-link" href="#main">Skip to content</a>
-      <Masthead sky={sky} practice={practice} busy={actionBusy} loading={loading} deploymentLabel={DEPLOYMENT_LABEL}
+    <LanguageProvider value={{ lang: uiLang, setLang: setUiLang }}>
+    <div className="app" lang={uiLang}>
+      <a className="skip-link" href="#main">{uiText(uiLang, "skipToContent")}</a>
+      <Masthead sky={sky} practice={practice} busy={actionBusy} loading={loading}
         storyOn={storyOn} onToggleStory={() => { if (storyOn) setStoryOn(false); else { setStoryOn(true); goToBeat(0); } }}
         onReset={newRun} onScenario={mode => initDemoRun(`${mode}-${crypto.randomUUID()}`)}
-        tickIndex={tickIndex} onTick={i => { if (i >= 0 && i < REPLAY_TICKS.length) setTickIndex(i); }} decisions={decisionsData} />
+        tickIndex={tickIndex} onTick={i => { if (i >= 0 && i < REPLAY_TICKS.length) setTickIndex(i); }} decisions={decisionsData}
+        drawerOpen={drawerOpen} onToggleDrawer={() => setDrawerOpen(o => !o)} />
       <PrimaryNav active={activeTab} onSelect={goTo} attention={{ community: flagged }} />
       {storyOn && <PresenterRail index={storyIndex} onGo={goToBeat} onClose={() => setStoryOn(false)} disabled={actionBusy} />}
 
       <main id="main" ref={mainRef} tabIndex={-1} className="wrap screen" aria-busy={loading || undefined}
         data-updating={loading ? "true" : undefined}>
+        {isOfficialScreen && (
+          <div className="subscreen-back">
+            <Button variant="secondary" onClick={() => goTo("more")}>
+              <Icon name="back" size={16} /> {uiText(uiLang, "backToMore")}
+            </Button>
+          </div>
+        )}
+        {isFarmerScreen && <DangerBanner forecast={decisionsData} />}
         <div className="status-area">
           {decisionsData?.read_only && (
             <p className="notice" data-tone="info" role="status">
               <Icon name="clock" size={18} />
-              <span>Read-only preview of an earlier time. Return to {formatIst(decisionsData.cursor)} or later to act.</span>
-              {cursorIndex >= 0 && <Button onClick={() => setTickIndex(cursorIndex)}>Back to {REPLAY_TICKS[cursorIndex].chip}</Button>}
+              <span>{uiText(uiLang, "earlierNotice", { time: formatTime12(decisionsData.cursor) })}</span>
+              {cursorIndex >= 0 && <Button onClick={() => setTickIndex(cursorIndex)}>{uiText(uiLang, "backToTime", { time: REPLAY_TICKS[cursorIndex].label })}</Button>}
             </p>
           )}
           {error && (
@@ -421,14 +450,18 @@ export default function App() {
 
       <footer className="app-footer">
         <div className="wrap">
-          <HowItRuns />
-          <AwsTrace version={traceVersion} />
-          <p>
-            Pehle is a hackathon prototype. People, weather, alerts, calls and deliveries in this replay are simulated.
-            Scores show model agreement, not frost probability, and nothing here has been validated with farmers.
+          <p className="footer-info">
+            <Icon name="info" size={16} /> <span><strong>{uiText(uiLang, "demoPill")}:</strong> {uiText(uiLang, "demoNote")}</span>
           </p>
+          <Disclosure summary="For developers &amp; judges: how it runs &amp; live AWS trace">
+            <div className="stack">
+              <HowItRuns />
+              <AwsTrace version={traceVersion} />
+            </div>
+          </Disclosure>
         </div>
       </footer>
     </div>
+    </LanguageProvider>
   );
 }
