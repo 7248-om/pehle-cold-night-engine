@@ -8,6 +8,7 @@ import { Button, EmptyState, Section, Skeleton } from "../ui/index.jsx";
 import { ROLES } from "../replayConfig.js";
 import { VOLUNTEERS } from "../format.js";
 import { rerouteReason } from "../rerouteReason.js";
+import { useLang } from "../langContext.jsx";
 
 const RESERVED = new Set(["claimed", "picked_up", "delivered", "verified"]);
 const PIPELINE = [["claimed", "Reserved"], ["picked_up", "Picked up"], ["delivered", "Delivered"], ["verified", "Received"]];
@@ -26,6 +27,7 @@ export default function DispatchScreen({
   dispatch, forecast, practice, loading, busy, role, onRole, reroute, raceOutcome,
   claimsAllowed, claimNotice, volunteerDecision, onClaim, onRace, onDispatch,
 }) {
+  const { t } = useLang();
   const points = dispatch?.points ?? dispatch?.collection_points ?? [];
   const zoneName = id => dispatch?.zones?.find(z => z.zone_id === id)?.name ?? id;
   const coordinator = role === "C1";
@@ -33,13 +35,13 @@ export default function DispatchScreen({
     <>
       <div className="screen-head">
         <div>
-          <h2>Shelter &amp; volunteer dispatch</h2>
-          <p>Need, plan, act. Blanket stock and shelter places are simulated.</p>
+          <h2>{t("dispatchTitle")}</h2>
+          <p>{t("dispatchSub")}</p>
         </div>
         <div className="role-switch" role="group" aria-label="Acting as">
           {ROLES.map(r => (
             <button key={r} type="button" aria-pressed={role === r} disabled={busy} onClick={() => onRole(r)}>
-              {VOLUNTEERS[r]} <span className="fine">{r}</span>
+              {VOLUNTEERS[r]}
             </button>
           ))}
         </div>
@@ -47,8 +49,8 @@ export default function DispatchScreen({
 
       {!dispatch ? (
         loading ? <Skeleton /> : (
-          <Section title="Nothing to dispatch yet">
-            <EmptyState title="Unavailable for this replay time"><p>Dispatch opens once the first forecast arrives at 21:00 IST.</p></EmptyState>
+          <Section title="Nothing to send yet">
+            <EmptyState title="Unavailable right now"><p>Help planning opens after the 9:00 PM weather report.</p></EmptyState>
           </Section>
         )
       ) : (
