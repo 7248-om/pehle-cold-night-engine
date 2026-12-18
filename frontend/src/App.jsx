@@ -57,7 +57,7 @@ function resumeRequest() {
   } catch {
     // Storage can be disabled in private browsing.
   }
-  return `forecast-${Date.now()}`;
+  return `forecast-${crypto.randomUUID()}`;
 }
 
 const DEPLOYMENT_LABEL = DEPLOYMENT === "aws" ? "AWS demo · synthetic data" : "Simulated · local replay";
@@ -351,7 +351,7 @@ export default function App() {
     ? REPLAY_TICKS.findIndex(t => Date.parse(t.iso) >= Date.parse(decisionsData.cursor)) : -1;
   const sky = skyFor(decisionsData?.as_of ?? currentTick.iso);
   const flagged = dashboardData?.follow_up?.some(r => r.status === "FLAGGED");
-  const newRun = () => initDemoRun(`${practice ? "practice" : "forecast"}-${Date.now()}`);
+  const newRun = () => initDemoRun(`${practice ? "practice" : "forecast"}-${crypto.randomUUID()}`);
   const goTo = tab => {
     setActiveTab(tab);
     window.scrollTo?.({ top: 0 });
@@ -387,7 +387,7 @@ export default function App() {
       <a className="skip-link" href="#main">Skip to content</a>
       <Masthead sky={sky} practice={practice} busy={actionBusy} loading={loading} deploymentLabel={DEPLOYMENT_LABEL}
         storyOn={storyOn} onToggleStory={() => { if (storyOn) setStoryOn(false); else { setStoryOn(true); goToBeat(0); } }}
-        onReset={newRun} onScenario={mode => initDemoRun(`${mode}-${Date.now()}`)}
+        onReset={newRun} onScenario={mode => initDemoRun(`${mode}-${crypto.randomUUID()}`)}
         tickIndex={tickIndex} onTick={i => { if (i >= 0 && i < REPLAY_TICKS.length) setTickIndex(i); }} decisions={decisionsData} />
       <PrimaryNav active={activeTab} onSelect={goTo} attention={{ community: flagged }} />
       {storyOn && <PresenterRail index={storyIndex} onGo={goToBeat} onClose={() => setStoryOn(false)} disabled={actionBusy} />}

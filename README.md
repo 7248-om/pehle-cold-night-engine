@@ -1,8 +1,10 @@
 # Pehle · पहले
 
+[Watch or download the 1:43 narrated demo](https://github.com/7248-om/pehle-cold-night-engine/blob/main/content/Pehle-demo.mp4) · [Verification results](https://github.com/7248-om/pehle-cold-night-engine/blob/main/docs/evidence/hosted-replay.md)
+
 **One cold night. Three decisions before dawn.** In a simulated Khandauli village, Sita needs time to review a frost advisory. A shelter has to prepare supplies. Two volunteers might reserve the same five blankets. Pehle shows when each decision becomes worthwhile and records who responded.
 
-[Run locally](#quick-start) · [Decision rule](docs/cost-loss.md) · [Adapt to your village](docs/adapt.md) · [Demo script](content/demo_script.md) · [Project checklist](docs/project-tasks.md) · [Competition review](docs/competition-review.md)
+[Open the Sydney demo](https://825wnn933i.execute-api.ap-southeast-2.amazonaws.com) · [Run locally](#quick-start) · [Decision rule](docs/cost-loss.md) · [Adapt to your village](docs/adapt.md) · [Demo script](content/demo_script.md) · [Project checklist](docs/project-tasks.md) · [Competition review](docs/competition-review.md)
 
 ## What to try
 
@@ -29,9 +31,11 @@ Other views:
 
 ## Where AWS runs
 
+The temporary Sydney deployment serves the website and replay through API Gateway and one Lambda. DynamoDB records confirmations and conditional blanket reservations. Private S3 stores forecast snapshots. The farmer phone plays matching Hindi MP3s generated with Amazon Polly. The [direct stack](infra/direct.yaml) stops serving requests at 00:00 IST on 21 December 2026. Use the local replay afterward. See the [deployment guide](docs/aws-deploy.md#direct-https-deployment-for-sydney).
+
 The default replay uses the [AWS SDK for Python](https://github.com/boto/boto3) to read and write forecast snapshots and transact inventory changes. [Moto](https://github.com/getmoto/moto) emulates S3 and DynamoDB locally. The [AWS SAM template](infra/template.yaml) builds locally and passes `sam validate --lint` ([saved output](docs/evidence/sam-build.txt): built locally, not deployed). No AWS account is required for this path.
 
-The people, alert history, January weather and delivery are simulated. The phone uses an installed Hindi voice when available. The separate Polly function, Step Functions workflow and hosted deployment have no live verification. The default **Forecast-driven** mode starts with empty alert and confirmation records. The engine screens ten farmers and sends eight in-app alerts. Select Geeta’s wheat profile to see why she has no alert. **Scripted practice** starts a separate run with ten seeded alerts and six confirmations. No messages are sent to real people.
+The people, alert history, January weather and delivery are simulated. The device can provide Hindi speech when a matching recording is unavailable. The direct stack uses a manually advanced clock and no Step Functions workflow. The default **Forecast-driven** mode starts with empty alert and confirmation records. The engine screens ten farmers and sends eight in-app alerts. Select Geeta’s wheat profile to see why she has no alert. **Scripted practice** starts a separate run with ten seeded alerts and six confirmations. No messages are sent to real people.
 
 [Crop evidence](docs/crop-evidence.md) explains the screening assumptions. Model agreement and illustrative costs support a demonstration. They cannot establish frost probabilities, savings or field effectiveness.
 

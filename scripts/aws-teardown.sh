@@ -6,10 +6,16 @@ set -euo pipefail
 STACK="${PEHLE_STACK:-pehle-demo}"
 export AWS_REGION="${AWS_REGION:-ap-south-1}" SAM_CLI_TELEMETRY=0
 
-echo "Account: $(aws sts get-caller-identity --query Arn --output text)"
+if [[ "${1:-}" == --dry-run ]]; then
+  aws cloudformation describe-stacks --stack-name "$STACK" \
+    --query 'Stacks[0].[StackName,StackStatus,Outputs[?OutputKey==`ArtifactsBucketName` || OutputKey==`SiteBucketName`].OutputKey]'
+  exit 0
+fi
+if (( $# )); then echo "Expected no arguments or --dry-run" >&2; exit 2; fi
+aws sts get-caller-identity --query Account --output text
 for key in SiteBucketName ArtifactsBucketName; do
   bucket=$(aws cloudformation describe-stacks --stack-name "$STACK" \
-    --query "Stacks[0].Outputs[?OutputKey=='$key'].OutputValue" --output text 2>/dev/null || true)
+    --query "Stacks[0].Outputs[?OutputKey=='$key'].OutputValue" --output text  )
   if [ -n "$bucket" ] && [ "$bucket" != "None" ]; then
     echo "Emptying s3://$bucket"
     aws s3 rm "s3://$bucket" --recursive

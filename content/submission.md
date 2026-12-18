@@ -1,5 +1,7 @@
 # Pehle · पहले
 
+[Watch or download the 1:43 narrated demo](https://github.com/7248-om/pehle-cold-night-engine/blob/main/content/Pehle-demo.mp4) · [Verification results](https://github.com/7248-om/pehle-cold-night-engine/blob/main/docs/evidence/hosted-replay.md)
+
 **Who should act first on a cold night?** A farmer can review an advisory quickly. A shelter needs time to prepare beds. Sending volunteers to move scarce supplies takes more coordination. A single minimum-temperature alert gives all three the same instruction at the same time.
 
 Pehle replays one night in a fictional community near Khandauli, Agra. It compares a crop or air-temperature screening score with each action’s estimated cost relative to the loss it could avoid. In the Market scenario, farmer review starts at 21:00 IST, shelter preparation at midnight and volunteer pickup at 03:00. The interface shows the first trigger and whether the action window remains open.
@@ -10,7 +12,9 @@ A six-step story mode walks through the night. A side-by-side table shows that o
 
 ## AWS implementation
 
-The default local replay uses Boto3, the AWS SDK for Python. It stores and retrieves forecast snapshots through the S3 API and submits conditional DynamoDB transactions covering stock, bundle ownership, claim receipts and audit entries. Moto emulates the services. The SDK walkthrough also starts with an empty alert store. A saved December forecast triggers no alerts. Two evaluations of the synthetic January forecast produce one farmer alert. A panel in the app lists the DynamoDB and S3 calls behind each step. A **How it runs** view marks each step as emulated with Moto, run locally, defined in the SAM template but not deployed, or not built. The repository includes the AWS SAM template, which has not been deployed.
+[Try the hosted replay](https://825wnn933i.execute-api.ap-southeast-2.amazonaws.com) through 20 December 2026 IST. In Sydney, Amazon API Gateway routes the website and replay requests to AWS Lambda. Lambda reads forecast snapshots from private Amazon S3 storage. A conditional DynamoDB transaction records each reservation and changes inventory together. Select **Show AWS calls** to inspect SDK operations. We used Amazon Polly’s Kajal voice to record six Hindi practice alerts ahead of time. Playback requires no new synthesis request.
+
+The repository includes the deployed AWS SAM configuration in `infra/direct.yaml`. The local replay uses Moto to emulate the storage services after the hosted demo ends.
 
 ## Evidence and limits
 

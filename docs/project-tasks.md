@@ -19,7 +19,7 @@ The local replay and automated tests run offline. Cloud deployment and field val
 - [x] **01** Pick one village, coordinates, local timezone and overnight interval. Check hourly temperature at 2 m, dew point, cloud cover, wind and model availability against a sample API response. Save the raw response and a normalized fixture in [backend/data](../backend/data/) with units, provider, issue time and valid times. Verify the hours cross midnight in order and load offline. Label historical observations separately from forecasts.
   - Khandauli, Agra (27.32° N, 78.08° E), 17 Dec 2026 21:00 through 18 Dec 05:00 IST. Both GFS and ICON returned nine complete hours. [Raw response](../backend/data/khandauli.raw.json) · [Offline forecast](../backend/data/khandauli.forecast.json). Open-Meteo omitted model issue times, so `issued_at` is null. Use `fetched_at` only for capture age.
 - [x] **02** Verify the local baseline (17 Dec 2026). All 7 backend tests passed with Python 3.14.2. The production build succeeded with Node 22.16.0, npm 10.9.2 and Vite 6.4.6. No fixes needed. See the [README](../README.md) for commands.
-- [ ] **03** [Pre-build verification](verification-checklist.md) in progress. Event rules, Mumbai endpoints, published pricing, Hindi voice options and India SMS constraints reviewed. AWS account permissions, credits, billing alerts and live Polly playback remain pending. Bedrock deferred.
+- [ ] **03** [Pre-build verification](verification-checklist.md) in progress. Event rules, Mumbai endpoints, published pricing, Hindi voice options and India SMS constraints reviewed. Sydney deployment, the $5 budget and hosted Polly playback verified. Bedrock deferred.
 - [x] **04** Replace the crop placeholder with 3–4 crops, stages, damage thresholds, cited extension guidance and matching advisory templates. Label unsupported values as demo placeholders in data and UI.
   - [Evidence and limitations](crop-evidence.md) cover three crops. Mustard remains a labelled demo threshold.
 - [x] **05** Seed a fictional community, crop assignments, zones, vulnerability, shelter capacity, collection points, stock, volunteers and labelled alert outcomes. Include enough cases for a confirmation, an escalation and a contested bundle.
@@ -45,8 +45,8 @@ Run the full suite from `backend/` with `python3 -m unittest discover -s tests -
 
 - [x] **13** Finalize [DynamoDB keys](../infra/dynamodb_schema.md) and queries for profiles, forecasts, alerts, confirmations, zones, shelters, inventory, claims and audit events. Define replay isolation and duplicate prevention keys.
 - [x] **14** Complete [SAM resources](../infra/template.yaml) for Lambda, DynamoDB, private S3, API Gateway, Step Functions and EventBridge. Configure Polly access, least-privilege roles, logs, error alarms and environment settings.
-  - [Stack guide](../infra/README.md) covers the IAM preview, disabled schedule and offline checks. SAM validation and build passed locally. Cloud access and deployment remain pending.
-- [x] **15** Validate and build SAM, then start the [local demo](../infra/README.md#local-demo). Seed emulated DynamoDB, upload the three synthetic snapshots to emulated S3 and verify scoped reset. Cloud deployment deferred to keep the demo free.
+  - [Stack guide](../infra/README.md) covers the IAM preview, disabled schedule and offline checks. SAM validation and build passed locally. The [direct Sydney stack](../infra/direct.yaml) is deployed.
+- [x] **15** Validate and build SAM, then start the [local demo](../infra/README.md#local-demo). Seed emulated DynamoDB, upload the three synthetic snapshots to emulated S3 and verify scoped reset. The offline path remains available.
 - [x] **16** [Local replay](../infra/README.md#replay-clock) — Route the schedule and replay clock through the same ingestion and evaluation handlers. Keep scheduling disabled during replay. Persist decisions once and test retries and backward scrubbing.
 - [x] **17** Expose the agreed [local API routes](api.md) with simulated profile sessions. Validate inputs, restrict writes by role, configure frontend origins and test success, denial and conflict responses. Keep contact details out of public views and logs.
 - [x] **18** Connect the React slider to the API. Show local date and time, data age, replay mode, loading and errors. Plot the shared forecast band and mark each audience’s threshold, decision time and rationale.
@@ -58,7 +58,7 @@ Run the full suite from `backend/` with `python3 -m unittest discover -s tests -
 
 - [ ] **19** Review [Hindi templates](../content/hindi_templates.md) for plain language, crop, stage, timing and advisory wording. Generate Polly audio, cache it in S3 and listen for correct numbers, temperatures and times.
   - [x] Show crop and stage in Hindi, support local device speech and readable text, and test private Polly cache logic offline.
-  - [ ] Verify real Polly synthesis, S3 reuse and Hindi pronunciation. The local demo runs without AWS.
+  - [ ] Review Hindi pronunciation with a fluent speaker. Polly synthesis passed. The hosted demo packages the cached clips with Lambda. The local demo runs without AWS.
 - [x] **20** Build the mobile alert with Hindi text, play/replay, action window, reasons, sensitivity note and Done. Keep text usable if audio fails.
 - [x] **21** Persist Done with farmer ID, alert ID and timestamp. Make repeated taps safe and refresh the phone and dashboard from stored state.
 - [x] **22** Finish the [escalation workflow](../infra/escalation_workflow.asl.json). Send once, wait, remind once, wait, flag and notify the coordinator. Stop on confirmation. Test confirmation during either wait and at the reminder boundary.
@@ -80,9 +80,9 @@ Run the full suite from `backend/` with `python3 -m unittest discover -s tests -
 - [ ] **28** Run unit, API and end-to-end tests. Exercise stale forecasts, failed audio, duplicate requests, delayed confirmations, concurrent claims and reset. Check mobile layout, Hindi rendering and keyboard controls.
   - [x] 17 Dec 2026, improvement branch: 65 backend unit, 27 Moto integration and 12 frontend tests pass. The Vite build and SDK walkthrough succeed. A local browser check covered the crop decision panel, Geeta's no-alert phone and the 0/8 dashboard at 375 px, with no console errors.
   - [ ] Stale forecasts, failed audio, keyboard-only use and a full reset in the browser still need a manual pass.
-- [ ] **29** Publish the frontend on Amplify, configure the demo API and smoke-test from a fresh browser. Review access, secrets, consent, retention and costs. Document setup, reset and teardown.
+- [x] **29** Published the website and API through API Gateway in Sydney. [Tests](evidence/hosted-replay.md) and [teardown instructions](aws-deploy.md) recorded.
 - [ ] **30** Update personas, architecture diagram and [demo script](../content/demo_script.md). Identify real AWS operations, stored data, simulated users, history, time and delivery. Describe limitations and avoid claims of field validation.
-- [ ] **31** Freeze features before recording. Rehearse a 2:50 walkthrough covering problem, setup, replay, Hindi audio, Done, dashboard, competing claims, AWS architecture and next steps. Save a backup recording.
+- [x] **31** Recorded a 1:43 narrated walkthrough of the hosted run and saved a backup.
 - [ ] **32** Check the official submission requirements again. Prepare the write-up. Test repository, any hosted demo and video links as a reviewer. Submit before the deadline, save confirmation and schedule cleanup after judging.
 
 ## Optional and future work

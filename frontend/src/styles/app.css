@@ -407,3 +407,4 @@ body[data-story-target] [data-story-focus].story-hit { outline: 3px solid #2dd4b
 .phone-why summary { cursor: pointer; font-weight: 700; color: var(--brand); min-height: 32px; }
 .phone-why p { margin: .4rem 0; }
 .farmer-phone .sms-preview, .farmer-phone .ivr { margin-top: 0; }
+.phone-audio-source { display: block; margin-bottom: -.4rem; color: var(--ink-muted); font-size: var(--fs-xs); }
