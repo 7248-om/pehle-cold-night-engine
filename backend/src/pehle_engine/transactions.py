@@ -56,6 +56,30 @@ def confirm(run: Run, alert_id, farmer_id, at):
     ]
 
 
+
+def save_night(run: Run, night, before=None):
+    """Store a farm's night. `before` is the revision this write replaces, or None for the first."""
+    item = run.item("NIGHT", night)
+    if before is None:
+        return _put(item)
+    return {"Put": {"Item": item, "ConditionExpression": "revision = :before",
+                    "ExpressionAttributeValues": {":before": before}}}
+
+
+def open_alert(run: Run, night, farmer_id, at):
+    """Record the first time the farmer opens tonight's alert."""
+    alert_id = night["alert"]["alert_id"]
+    opened = {**night, "times": {**night["times"], "alert_opened": at}, "revision": night["revision"] + 1}
+    return [
+        _ready(run),
+        save_night(run, opened, night["revision"]),
+        _update(run.key("ALERT", alert_id=alert_id), "SET opened_at = :at",
+                "#field = :actor AND attribute_not_exists(opened_at)",
+                {":actor": farmer_id, ":at": at}, {"#field": "farmer_id"}),
+        _audit(run, at, "opened", alert_id, farmer_id),
+    ]
+
+
 def transact_items(table_name, plan):
     """Encode for a standalone boto3 DynamoDB client's transact_write_items."""
     from boto3.dynamodb.types import TypeSerializer

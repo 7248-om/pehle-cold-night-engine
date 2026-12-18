@@ -99,6 +99,9 @@ class Demo:
         self.table.put_item(Item=meta, ConditionExpression="attribute_not_exists(pk)")
         items = [run.item(kind, row) for name, kind in KINDS.items() for row in seed[name]]
         items.append(run.item("COORDINATOR", {"coordinator_id": "C1", "name": "Demo coordinator"}))
+        farm = fixture("fields.demo.json")
+        items.append(run.item("FARM", {**farm["farm"], "pooling": farm["pooling"], "placeholder": True}))
+        items.extend(run.item("FIELD", row) for row in farm["fields"])
         items.extend(run.item("CROP", row) for row in fixture("crops.json")["crops"])
         zones = {f["farmer_id"]: f["zone_id"] for f in seed["farmers"]}
         for alert in seed["alerts"]:

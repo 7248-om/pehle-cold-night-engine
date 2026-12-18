@@ -8,6 +8,9 @@ from datetime import datetime, timezone
 ENTITIES = {
     "FARMER": ("farmer_id",),
     "COORDINATOR": ("coordinator_id",),
+    "FARM": ("farm_id",),
+    "FIELD": ("farm_id", "field_id"),
+    "NIGHT": ("farm_id", "night"),
     "CROP": ("crop", "stage"),
     "ZONE": ("zone_id",),
     "ALERT": ("alert_id",),

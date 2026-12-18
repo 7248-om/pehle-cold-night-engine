@@ -38,6 +38,15 @@ def create_alerts(run, farmers, decisions, existing, now, night):
                 yield operation
 
 
+def farm_alert(run, night, zone_id, farmer_id, now):
+    """Conditional puts for a farm's one alert, built from its own fields."""
+    alert = dict(alert_id=night["alert"]["alert_id"], farmer_id=farmer_id, audience="farmer",
+                 send_time=night["alert"]["sent_at"], action_by=night["alert"]["action_by"],
+                 status="PENDING", source="forecast", farm_id=night["farm_id"])
+    alert.update(changes(alert, now))
+    return [op for op in new_alert(run, alert, night["night"], zone_id, farmer_id) if "Put" in op]
+
+
 def cleared(alert, farmers, decisions):
     if alert.get("source") != "forecast" or alert["status"] in ("CONFIRMED", "CLEARED"):
         return False

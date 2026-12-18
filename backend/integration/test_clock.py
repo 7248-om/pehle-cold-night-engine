@@ -39,7 +39,8 @@ class ClockTests(unittest.TestCase):
         self.assertNotIn("F09", initial)
         self.assertNotIn("F03", initial)
         self.assertEqual(initial["F08"]["action_by"], "2026-01-15T01:00:00+05:30")
-        self.assertEqual(initial["F07"]["action_by"], "2026-01-15T03:00:00+05:30")
+        # Sita is checked field by field. Her coldest field can freeze at 1 AM.
+        self.assertEqual(initial["F07"]["action_by"], "2026-01-14T23:00:00+05:30")
         advance(demo, run, START)
         self.assertEqual(initial, alerts())
         auth = "Bearer " + api.session(run, "F07")["token"]
