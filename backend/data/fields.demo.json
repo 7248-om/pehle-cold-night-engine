@@ -1,0 +1,123 @@
+{
+  "_notice": "Illustrative inputs only. No field measurements or validated financial estimates.",
+  "placeholder": true,
+  "simulated": true,
+  "farm": {
+    "farm_id": "farm-F07",
+    "farmer_id": "F07",
+    "zone_id": "agra-khandauli-01"
+  },
+  "pooling": {
+    "d_max_c": 2,
+    "w0_kmh": 10,
+    "placeholder": true
+  },
+  "night": {
+    "start": "21:00",
+    "end": "07:00"
+  },
+  "resources": {
+    "crew_hours": 6,
+    "pump_hours": 3
+  },
+  "fuel_price_inr_per_l": 90,
+  "actions": [
+    {
+      "action": "irrigate",
+      "effectiveness_pm": 500,
+      "lead_h": 1,
+      "buffer_h": 1,
+      "min_run_h": 2,
+      "rate_l_per_h": 2,
+      "stop_rule_note": "Follow local extension guidance before stopping.",
+      "source": "placeholder"
+    },
+    {
+      "action": "cover",
+      "effectiveness_pm": 800,
+      "lead_h": 1,
+      "buffer_h": 0,
+      "min_run_h": 0,
+      "rate_l_per_h": 0,
+      "stop_rule_note": "Follow local extension guidance before stopping.",
+      "source": "placeholder"
+    }
+  ],
+  "fields": [
+    {
+      "field_id": "A",
+      "farm_id": "farm-F07",
+      "crop": "potato",
+      "stage": "green_foliage",
+      "position": "low",
+      "depression": 1,
+      "area_acres": 1,
+      "value_inr": 60000,
+      "placeholder": true,
+      "allowed_actions": [
+        "irrigate",
+        "cover"
+      ],
+      "action_costs": {
+        "irrigate": {
+          "cost_inr": 400,
+          "crew_h": 2
+        },
+        "cover": {
+          "cost_inr": 1500,
+          "crew_h": 4
+        }
+      }
+    },
+    {
+      "field_id": "B",
+      "farm_id": "farm-F07",
+      "crop": "mustard",
+      "stage": "pod_filling",
+      "position": "middle",
+      "depression": 0.4,
+      "area_acres": 0.75,
+      "value_inr": 45000,
+      "placeholder": true,
+      "allowed_actions": [
+        "irrigate",
+        "cover"
+      ],
+      "action_costs": {
+        "irrigate": {
+          "cost_inr": 600,
+          "crew_h": 3
+        },
+        "cover": {
+          "cost_inr": 2000,
+          "crew_h": 5
+        }
+      }
+    },
+    {
+      "field_id": "C",
+      "farm_id": "farm-F07",
+      "crop": "wheat",
+      "stage": "flowering",
+      "position": "high",
+      "depression": 0,
+      "area_acres": 0.5,
+      "value_inr": 30000,
+      "placeholder": true,
+      "allowed_actions": [
+        "irrigate",
+        "cover"
+      ],
+      "action_costs": {
+        "irrigate": {
+          "cost_inr": 800,
+          "crew_h": 4
+        },
+        "cover": {
+          "cost_inr": 2500,
+          "crew_h": 6
+        }
+      }
+    }
+  ]
+}

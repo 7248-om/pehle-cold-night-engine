@@ -3,6 +3,7 @@
 export const TABS = [
   { id: "overview", label: "Overview", short: "Overview", icon: "overview" },
   { id: "forecast", label: "Forecast & cutoffs", short: "Forecast", icon: "forecast" },
+  { id: "fields", label: "Field plan", short: "Fields", icon: "fields" },
   { id: "farmer", label: "Farmer phone", short: "Farmer", icon: "farmer" },
   { id: "community", label: "Community", short: "Community", icon: "community" },
   { id: "dispatch", label: "Dispatch", short: "Dispatch", icon: "dispatch" },

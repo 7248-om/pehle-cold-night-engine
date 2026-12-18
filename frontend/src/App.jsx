@@ -1,3 +1,4 @@
+import FieldPlanScreen from "./screens/FieldPlanScreen.jsx";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import AwsTrace from "./AwsTrace.jsx";
 import HowItRuns from "./HowItRuns.jsx";
@@ -365,6 +366,8 @@ export default function App() {
   } else if (activeTab === "forecast") {
     screen = <ForecastScreen runId={runMeta?.run_id} forecast={decisionsData} previous={prevDecisionsData} farmerId={farmerId}
       onFarmer={selectFarmer} practice={practice} tickKey={currentTick.iso} onFirstForecast={() => setTickIndex(1)} />;
+  } else if (activeTab === "fields") {
+    screen = <FieldPlanScreen onReset={newRun} key={runMeta?.run_id} runId={runMeta?.run_id} asOf={currentTick.iso} />;
   } else if (activeTab === "farmer") {
     screen = <FarmerScreen alert={alertData} forecast={decisionsData} dashboard={dashboardData} farmerId={farmerId}
       onFarmer={selectFarmer} practice={practice} loading={loading} busy={actionBusy} error={error} onDone={handleConfirmDone}

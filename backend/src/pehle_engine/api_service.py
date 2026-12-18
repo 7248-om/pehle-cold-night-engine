@@ -23,6 +23,8 @@ DEFAULT_ALLOWED_ORIGINS = ("http://localhost:5173", "http://127.0.0.1:5173")
 VALID_ROLES = frozenset({"coordinator", "farmer", "volunteer"})
 
 RUNS_ROUTE = re.compile(r"^/v1/runs$")
+from .field_plan import read_plan
+FIELD_PLAN_ROUTE = re.compile(r"^/v1/runs/([^/]+)/field-plan$")
 DECISIONS_ROUTE = re.compile(r"^/v1/runs/([^/]+)/decisions$")
 ALERT_ROUTE = re.compile(r"^/v1/runs/([^/]+)/alerts/([^/]+)$")
 CONFIRM_ROUTE = re.compile(r"^/v1/runs/([^/]+)/alerts/([^/]+)/confirmation$")
@@ -221,6 +223,15 @@ class PehleApiApp:
                 "state": meta["state"],
             }
             return _ok(201 if created else 200, payload, headers=headers)
+
+        if match := FIELD_PLAN_ROUTE.match(path):
+            if method != "GET":
+                return _error(405, "METHOD_NOT_ALLOWED", "GET only", headers=headers)
+            run_id = match.group(1)
+            meta = self.store.get_run_meta(run_id)
+            result = read_plan(query, caller.role, caller.actor_id, meta["as_of"],
+                               lambda at: self.store.get_captures(run_id, at))
+            return _ok(200, result, headers=headers)
 
         if match := DECISIONS_ROUTE.match(path):
             if method != "GET":

@@ -159,3 +159,10 @@ export function updateDispatch(runId, actorId, body) {
     method: "PUT", role: actorId === "C1" ? "coordinator" : "volunteer", actorId, body,
   });
 }
+
+export function fetchFieldPlan(runId, { asOf, conservative, crewHours, pumpHours }) {
+  const query = new URLSearchParams({ as_of: asOf, conservative: String(!!conservative) });
+  if (crewHours != null) query.set("crew_hours", crewHours);
+  if (pumpHours != null) query.set("pump_hours", pumpHours);
+  return request("/v1/runs/" + encodeURIComponent(runId) + "/field-plan?" + query);
+}

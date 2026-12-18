@@ -32,6 +32,18 @@ class LocalApiTests(unittest.TestCase):
         self.server = SimpleNamespace(demo=demo, current=Run("R1"), api=LocalAPI(demo))
         self.tokens = {}
 
+    def test_field_parity(self):
+        from pehle_engine.field_plan import captures, read_plan
+        from urllib.parse import urlencode
+        path = "/v1/runs/R1/field-plan"
+        for tick in ("14T20:59", "14T21:15", "15T00:00", "15T03:00", "14T21:15"):
+            query = {"as_of": "2026-01-" + tick + ":00+05:30"}
+            result = self.send("GET", path + "?" + urlencode(query), 200, "C1")
+            expected = read_plan(query, "coordinator", "C1", None, lambda at: captures())
+            self.assertEqual(result, json.loads(json.dumps(expected)))
+        self.send("GET", path + "?pump_hours=4", 403, "F07")
+        self.send("GET", path + "?crew_hours=-1", 400, "C1")
+
     def send(self, method, path, expected, actor=None, body=None, origin=ORIGIN):
         headers = ["Host: 127.0.0.1:8765", f"Origin: {origin}", "X-Pehle-Local: 1"]
         if actor:

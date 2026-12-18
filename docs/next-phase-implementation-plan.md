@@ -1,6 +1,6 @@
 # Pehle: next-phase implementation plan
 
-**Status:** plan approved with the recommended decisions (see the decisions log at the end). Nothing in this document has been built yet.
+**Status:** Scope A implemented and deployed to Sydney. See [Field plan](field-plan.md) for the shipped inputs and examples. The estimates below describe the original plan.
 **Written:** Fri 18 Dec 2026, against `main` at `235aa19` (Night Desk UI merged from PR #7).
 **Inputs:** three implementation guides (Multi-Field Triage Optimizer, Hyperlocal Frost Window & Fuel Scheduler, Post-Freeze Salvage & Claim Packager), checked against the code, data and tests on `main`.
 **Deadline context:** feature freeze Sun 20 Dec 2026, 12:00 IST. Submission 22:00 IST the same day. About 40 wall-clock hours are left at the time of writing, shared by three people.
@@ -1280,4 +1280,4 @@ Sun 20 Dec 12:00 IST. After that only copy, doc and README changes are allowed, 
 | D8 | Build on branch `feature/field-plan` and merge by PR |
 | D9 | Read-only crew/pump what-if overrides allowed |
 
-Implementation has **not started**. The user paused it after approval; the plan is the only deliverable so far.
+Scope A delivery, 18 December 2026. The midnight story step follows the shortage so the replay clock moves forward. The later request to push to main supersedes the PR workflow in D8. The original video remains available alongside the extended cut. Post-freeze observations remain a roadmap slide.

@@ -79,11 +79,12 @@ test("old view links still open the renamed screens", async () => {
   assert.deepEqual(linkedView("?tab=cost-loss"), { tickIndex: null, tab: "forecast" });
   assert.deepEqual(linkedView("?at=00:00&tab=dashboard"), { tickIndex: 4, tab: "community" });
   assert.deepEqual(linkedView("?tab=report"), { tickIndex: null, tab: "report" });
-  assert.deepEqual(TABS.map(t => t.id), ["overview", "forecast", "farmer", "community", "dispatch", "report"]);
+  assert.equal(linkedView("?tab=fields").tab, "fields");
+  assert.deepEqual(TABS.map(t => t.id), ["overview", "forecast", "fields", "farmer", "community", "dispatch", "report"]);
 });
 
 test("every story beat names a panel to highlight and one thing to do", async () => {
   const { STORY } = await import("../src/story.js");
-  assert.equal(STORY.length, 7);
+  assert.equal(STORY.length, 8);
   for (const beat of STORY) assert.ok(beat.focus && beat.cue, beat.id);
 });

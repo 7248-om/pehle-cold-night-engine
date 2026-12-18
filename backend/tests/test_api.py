@@ -39,6 +39,17 @@ class ApiTests(unittest.TestCase):
     def setUp(self):
         self.app = PehleApiApp(store=RunStore())
 
+    def test_field_access(self):
+        _, _, meta = _req(self.app, "POST", "/v1/runs", role="coordinator", actor_id="C1",
+                          body={"scenario": "community.demo", "request_id": "field"})
+        path = "/v1/runs/" + meta["run_id"] + "/field-plan"
+        for role, actor, query, expected in [
+            ("farmer", "F07", {}, 200), ("farmer", "F08", {}, 403),
+            ("volunteer", "V1", {}, 403), ("farmer", "F07", {"pump_hours": "1"}, 403),
+            ("coordinator", "C1", {"crew_hours": "25"}, 400),
+            ("coordinator", "C1", {"as_of": "bad"}, 400)]:
+            self.assertEqual(_req(self.app, "GET", path, role=role, actor_id=actor, query=query)[0], expected)
+
     def test_end_to_end_replay_confirm_dashboard_and_conflict(self):
         # 1. Start run (idempotent on same request_id)
         status, _, run1 = _req(

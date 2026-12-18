@@ -102,3 +102,11 @@ Each commit was checked out on its own with `git archive` and passed the backend
 - [x] [Write-up](../content/submission.md), [recording](../content/Pehle-demo.mp4) and [deployment evidence](evidence/hosted-replay.md) prepared.
 - [ ] Confirm each student's check-in and enrollment status, review narration, submit through the organizer portal and save the receipt.
 - [ ] Remove pehle-direct when judging access is no longer needed. The dry run confirmed the target. Expiry alone does not remove resources.
+
+## Field plan · 18 December 2026
+
+- [x] Run 85 backend unit checks, 40 integration checks and 109 frontend Node checks.
+- [x] Deploy the existing Sydney stack and verify model counts, resource changes, conservative duration and the before-forecast state on desktop and 360 px phone.
+- [x] Run the hosted Field plan accessibility scan and simulate connection loss and replay expiry.
+- [x] Document placeholder inputs and review the new user-facing wording for unsupported claims.
+- [x] Preserve the original recording and prepare the [2:13 extended cut](../content/Pehle-field-plan.mp4).

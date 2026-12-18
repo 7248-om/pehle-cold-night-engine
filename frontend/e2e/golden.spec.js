@@ -2,7 +2,7 @@
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
-const SCREENS = ["Overview", "Forecast & cutoffs", "Farmer phone", "Community", "Dispatch", "Dawn report"];
+const SCREENS = ["Overview", "Forecast & cutoffs", "Field plan", "Farmer phone", "Community", "Dispatch", "Dawn report"];
 const tab = (page, name) => page.getByRole("navigation", { name: "Screens" })
   .getByRole("button", { name: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`) }).click();
 const time = (page, chip) => page.getByRole("group", { name: "Jump to replay time" }).getByRole("button", { name: chip, exact: true }).click();
@@ -90,7 +90,7 @@ test("story mode moves through beats with the keyboard and never writes", async 
   await expect(rail).toContainText("2. Sita’s Hindi advisory");
   await expect(page.getByRole("button", { name: /^Farmer phone/ })).toHaveAttribute("aria-current", "page");
   await expect(page.locator(".farmer-phone").getByRole("button", { name: /हो गया/ })).toBeEnabled();
-  await rail.getByRole("button", { name: "7. Dawn" }).click();
+  await rail.getByRole("button", { name: "8. Dawn" }).click();
   await expect(clock(page)).toContainText("15 Jan 2026 · 05:00 IST", { timeout: 30_000 });
   await expect(page.getByRole("button", { name: /^Dawn report/ })).toHaveAttribute("aria-current", "page");
   await rail.getByRole("button", { name: "Exit story" }).click();
@@ -141,4 +141,48 @@ test("hosted farmer alert decodes the recorded Hindi clip", async ({ page }) => 
   await expect.poll(() => audio.evaluate(el => el.duration)).toBeGreaterThan(5);
   await audio.evaluate(el => el.play());
   await expect.poll(() => audio.evaluate(el => el.currentTime)).toBeGreaterThan(0.2);
+});
+
+test("field plan follows the replay and limits @phone", async ({page}, testInfo) => {
+  if (testInfo.project.name === "phone") await page.setViewportSize({width:360,height:800});
+  await freshRun(page);
+  await tab(page,"Field plan");
+  const panel = page.locator('[data-story-focus="fields"]');
+  await expect(panel).toContainText("3 of 3 models");
+  await time(page,"00:00");
+  await expect(panel).toContainText("4 of 4 models");
+  await expect(panel).toContainText("6 h");
+  await panel.getByText("+1 crew h").click();
+  await expect(panel).toContainText("4 of 7 crew hours");
+  await panel.getByLabel("Conservative margin").check();
+  await expect(panel).toContainText("7 h");
+  await panel.getByText("Show as table").click();
+  await expect(panel.getByRole("table")).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize().width);
+  await time(page,"03:00");
+  await expect(panel).toContainText("Start time has passed");
+  await time(page,"21:00");
+  await expect(clock(page)).toContainText("21:00 IST");
+  await page.getByRole("button", {name:"Earlier replay time"}).click();
+  await expect(panel).toContainText("No forecast yet");
+});
+
+test("field plan retries a network failure and offers reset for a lost run", async ({page}) => {
+  await freshRun(page);
+  const panel = page.locator('[data-story-focus="fields"]');
+  const planRoute = "**/field-plan?*";
+  await page.route(planRoute, route => route.abort());
+  await tab(page,"Field plan");
+  const retry = panel.getByRole("button",{name:"Retry plan"});
+  await expect(retry).toBeVisible({timeout:15000});
+  await page.unroute(planRoute);
+  await retry.click();
+  await expect(panel).toContainText("3 of 3 models");
+  await page.route("**/field-plan?*", route => route.fulfill({
+    status:410, json:{error:{code:"REPLAY_EXPIRED"}}
+  }));
+  await panel.getByLabel("Conservative margin").check();
+  await expect(panel.getByRole("button",{name:"Start a new run"})).toBeVisible();
+  await tab(page,"Overview");
+  await expect(panel).toHaveCount(0);
 });
