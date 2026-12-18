@@ -1,6 +1,8 @@
 import React from "react";
 import HindiAudio from "./HindiAudio.jsx";
 import { clockHands, deadlineWords } from "./simpleCard.js";
+import { FARMER_DISPLAY, englishAlertText, formatTime12 } from "./copy.js";
+import { useLang } from "./langContext.jsx";
 
 // Picture-first version of the farmer alert: listen, see the deadline, tap one big button.
 // Icons are drawn inline so the card works offline.
@@ -44,24 +46,41 @@ function AdviceIcon() {
   );
 }
 
-export default function SimpleCard({ alert, busy, confirmed, expired, onDone, onFull }) {
+export default function SimpleCard({ alert, cropKey, busy, confirmed, expired, onDone, onFull }) {
+  const { lang } = useLang();
   const deadline = deadlineWords(alert.action_by);
+  const farmerInfo = FARMER_DISPLAY[alert.farmer_id];
+  const farmerName = lang === "en" ? (farmerInfo?.nameEn ?? alert.farmer_name) : (farmerInfo?.nameHi ?? alert.farmer_name);
+  const displayMsg = lang === "en" ? englishAlertText(alert, cropKey) : alert.text;
+  const deadlineText = lang === "en" ? formatTime12(alert.action_by) : deadline;
   return (
     <div className="simple-card">
-      <HindiAudio key={alert.text} text={alert.text} url={alert.audio_url} fallback={
-        <p role="status" className="simple-text">हिंदी आवाज़ उपलब्ध नहीं है। संदेश: {alert.text}</p>
+      <HindiAudio key={`${lang}:${displayMsg}`} text={displayMsg} rawHindi={alert.text} url={alert.audio_url} fallback={
+        <p role="status" className="simple-text">
+          {lang === "en" ? `Voice not available. Message: ${displayMsg}` : `हिंदी आवाज़ उपलब्ध नहीं है। संदेश: ${alert.text}`}
+        </p>
       } />
       <ol className="simple-steps">
-        <li><FrostIcon /><span>आज रात पाला · {alert.farmer_name}</span></li>
-        <li><ClockIcon iso={alert.action_by} /><span>{expired ? `${deadline} · समय समाप्त` : `${deadline} से पहले`}</span></li>
-        <li><AdviceIcon /><span>कृषि विभाग की सलाह देखें</span></li>
+        <li><FrostIcon /><span>{lang === "en" ? `Frost tonight · ${farmerName}` : `आज रात पाला · ${farmerName}`}</span></li>
+        <li><ClockIcon iso={alert.action_by} /><span>{expired
+          ? (lang === "en" ? `${deadlineText} · Time passed` : `${deadline} · समय समाप्त`)
+          : (lang === "en" ? `Before ${deadlineText}` : `${deadline} से पहले`)}</span></li>
+        <li><AdviceIcon /><span>{lang === "en" ? "Check local agriculture advice" : "कृषि विभाग की सलाह देखें"}</span></li>
       </ol>
       <button type="button" className="simple-done" onClick={onDone} disabled={busy || confirmed}
-        aria-label={confirmed ? "पुष्टि दर्ज हो गई" : "सलाह देख ली, हो गया"}>
+        aria-label={confirmed
+          ? (lang === "en" ? "Confirmed" : "पुष्टि दर्ज हो गई")
+          : (lang === "en" ? "Checked advice, Done" : "सलाह देख ली, हो गया")}>
         <span aria-hidden="true">✓</span>
-        <span>{confirmed ? "दर्ज हो गया" : busy ? "दर्ज हो रहा है…" : "हो गया"}</span>
+        <span>{confirmed
+          ? (lang === "en" ? "Confirmed" : "दर्ज हो गया")
+          : busy
+            ? (lang === "en" ? "Saving…" : "दर्ज हो रहा है…")
+            : (lang === "en" ? "Done" : "हो गया")}</span>
       </button>
-      <button type="button" className="simple-full" onClick={onFull}>पूरा संदेश पढ़ें</button>
+      <button type="button" className="simple-full" onClick={onFull}>
+        {lang === "en" ? "Read full message" : "पूरा संदेश पढ़ें"}
+      </button>
       <p className="simple-note" lang="en">Simple view for low-literacy use. Icons have not been tested with farmers.</p>
     </div>
   );
