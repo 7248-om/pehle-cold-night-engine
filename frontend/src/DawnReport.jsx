@@ -36,7 +36,7 @@ export default function DawnReport({ forecast, dashboard, dispatch }) {
   return (
     <section className="dawn" aria-labelledby="dawn-title">
       <h3 id="dawn-title">Night report · 05:00 IST</h3>
-      <p className="dawn-note">Simulated night. This lists what the local replay recorded, not frost, crop or health outcomes.</p>
+      <p className="dawn-note">Simulated night. This lists what the replay recorded, not frost, crop or health outcomes.</p>
       <h4>Recorded in this replay</h4>
       <dl>
         <div>

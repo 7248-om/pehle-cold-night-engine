@@ -1,6 +1,7 @@
 """Offline Pehle storage sandbox. Only this process can see its Moto resources."""
 
 import hashlib
+import time
 import json
 import re
 import sys
@@ -13,7 +14,6 @@ from urllib.parse import parse_qs, urlsplit
 from botocore.exceptions import ClientError
 
 import boto3
-from moto import mock_aws
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "src"))
@@ -38,6 +38,8 @@ def fixture(name):
 
 @contextmanager
 def offline_stack():
+    from moto import mock_aws  # local only; the hosted Lambda uses real AWS clients
+
     with mock_aws():
         session = boto3.Session(region_name=REGION, aws_access_key_id="mock",
                                 aws_secret_access_key="mock")
@@ -52,10 +54,13 @@ def offline_stack():
 
 
 class Demo:
-    def __init__(self, table, s3, client):
+    def __init__(self, table, s3, client, bucket=BUCKET, ttl_seconds=None):
         self.client = client
         self.table = table
         self.s3 = s3
+        self.bucket = bucket
+        # Hosted runs expire through DynamoDB TTL. Local Moto runs never set it.
+        self.ttl_seconds = ttl_seconds
 
     def metadata(self, run):
         result = self.table.get_item(Key=run.meta, ConsistentRead=True)
@@ -79,12 +84,12 @@ class Demo:
         if not rows:
             raise LookupError("No forecast at this time")
         row = rows[0]
-        data = self.s3.get_object(Bucket=BUCKET, Key=row["object_key"])["Body"].read()
+        data = self.s3.get_object(Bucket=self.bucket, Key=row["object_key"])["Body"].read()
         if hashlib.sha256(data).hexdigest() != row["sha256"]:
             raise ValueError("Forecast checksum mismatch")
         return json.loads(data)
 
-    def seed(self, run, scenario=PRACTICE):
+    def seed(self, run, scenario=PRACTICE, expires=True):
         seed = fixture("community.demo.json")
         if scenario == FORECAST:
             seed["alerts"], seed["confirmations"] = [], []
@@ -110,11 +115,15 @@ class Demo:
             key = f"runs/{run.run_id}/forecasts/{at}.json"
             data = json.dumps({**capture, "zone_id": zone, "simulated": True,
                                "source": "demo-placeholder-snapshot"}, sort_keys=True).encode()
-            self.s3.put_object(Bucket=BUCKET, Key=key, Body=data, ContentType="application/json")
+            self.s3.put_object(Bucket=self.bucket, Key=key, Body=data, ContentType="application/json")
             items.append(run.item("FORECAST", {"zone_id": zone, "fetched_at": at, "simulated": True,
                                                "object_key": key, "sha256": hashlib.sha256(data).hexdigest()}))
         if len({i["sk"] for i in items}) != len(items):
             raise ValueError("Duplicate demo keys")
+        if self.ttl_seconds and expires:
+            expires_at = int(time.time()) + self.ttl_seconds
+            items = [{**item, "expires_at": expires_at} for item in items]
+            meta = {**meta, "expires_at": expires_at}
         with self.table.batch_writer() as writer:
             for item in items:
                 writer.put_item(Item=item)
@@ -145,6 +154,122 @@ class Demo:
 
 
 ORIGINS = {"http://localhost:5173", "http://127.0.0.1:5173"}
+LOCAL_HOSTS = ("127.0.0.1", "localhost")
+
+
+class Server:
+    """What one route() call needs. LocalHandler and the hosted Lambda each build one."""
+
+    def __init__(self, demo, api, trace=None, current=None, origins=ORIGINS,
+                 hosts=LOCAL_HOSTS, lobby=None):
+        self.demo, self.api, self.trace, self.current = demo, api, trace, current
+        self.origins, self.hosts = origins, hosts
+        # Hosted only: the shared run used to start each visitor's own replay. Never advanced or reset.
+        self.lobby = lobby
+
+
+def content_type(headers):
+    return (headers.get("Content-Type") or "").split(";")[0].strip().lower()
+
+
+def route(server, method, path, headers, read_body):
+    """Return (status, body) for one request. headers needs a case-insensitive get()."""
+    try:
+        origin = headers.get("Origin")
+        if origin is not None and server.origins is not None and origin not in server.origins:
+            raise Problem(403, "FORBIDDEN", "Origin is not allowed.")
+        if server.hosts and (headers.get("Host") or "").split(":")[0] not in server.hosts:
+            raise Problem(403, "FORBIDDEN", "Local host required.")
+        if path.startswith("/v1/") or path == "/local/session":
+            body = None
+            if method != "GET":
+                length = int(headers.get("Content-Length") or "0")
+                if not 0 < length <= 4096 or content_type(headers) != "application/json":
+                    invalid("Send a JSON object of at most 4096 bytes.")
+                body = json.loads(read_body(length))
+                if not isinstance(body, dict):
+                    invalid("Expected a JSON object.")
+            if path == "/local/session":
+                if method != "POST" or set(body) != {"run_id", "actor"}:
+                    invalid("Expected run_id and actor.")
+                return 200, server.api.session(Run(body["run_id"]), body["actor"])
+            found = server.api.lookup(headers.get("Authorization"))
+            if server.lobby and found and found[0] == server.lobby and not (method == "POST" and path == "/v1/runs"):
+                raise Problem(403, "FORBIDDEN", "Start your own replay first.")
+            return server.api.request(method, path, headers.get("Authorization"), body)
+        if method == "GET":
+            return status_route(server, path)
+        if method == "POST":
+            session = server.api.lookup(headers.get("Authorization"))
+            if not session:
+                raise Problem(401, "UNAUTHENTICATED", "Select a local demo profile.")
+            if session[1] != "COORDINATOR" or not path.startswith(f"/runs/{session[0].run_id}/"):
+                raise Problem(403, "FORBIDDEN", "Coordinator required.")
+            if server.lobby and session[0] == server.lobby:
+                raise Problem(403, "FORBIDDEN", "Start your own replay first.")
+            return control_route(server, path, headers)
+        raise Problem(404, "NOT_FOUND", "Unknown route.")
+    except Problem as exc:
+        return exc.status, exc.body
+    except (ValueError, UnicodeError):
+        return 400, Problem(400, "INVALID_INPUT", "Invalid JSON or identifier.").body
+    except KeyError:
+        return 404, Problem(404, "NOT_FOUND", "Unknown record.").body
+    except ClientError:
+        return 503, Problem(503, "STORAGE_UNAVAILABLE", "Retry the request.").body
+
+
+def status_route(server, path):
+    url = urlsplit(path)
+    if url.path == "/local/trace":
+        if server.trace is None:
+            raise Problem(404, "NOT_FOUND", "SDK trace is not enabled.")
+        try:
+            since = parse_since(url.query)
+        except ValueError as error:
+            invalid(str(error))
+        return 200, server.trace.since(since)
+    if path in ("/", "/local/status"):
+        return 200, server.demo.status(server.current)
+    match = re.fullmatch(r"/runs/([A-Za-z0-9_-]{1,128})", path)
+    if match:
+        try:
+            return 200, server.demo.status(Run(match[1]))
+        except KeyError:
+            pass
+    return 404, {"error": "Unknown run"}
+
+
+def control_route(server, path, headers):
+    if headers.get("X-Pehle-Local") != "1":
+        return 403, {"error": "Local header required"}
+    url = urlsplit(path)
+    match = re.fullmatch(r"/runs/([A-Za-z0-9_-]{1,128})/clock", url.path)
+    if match:
+        args = parse_qs(url.query, keep_blank_values=True)
+        if set(args) - {"as_of", "farmer_id"} or "as_of" not in args or any(len(v) != 1 for v in args.values()):
+            return 400, {"error": "Expected as_of and optional farmer_id"}
+        try:
+            result = advance(server.demo, Run(match[1]), args["as_of"][0],
+                             args.get("farmer_id", ["F07"])[0])
+        except KeyError:
+            return 404, {"error": "Unknown run or farmer"}
+        except ValueError as error:
+            return 400, {"error": str(error)}
+        except ClientError:
+            return 503, {"error": "Replay storage unavailable. Retry the request."}
+        return 200, {**result, **decision_view(match[1], result)}
+    match = re.fullmatch(r"/runs/([A-Za-z0-9_-]{1,128})/reset", path)
+    if match:
+        run = Run(match[1])
+        try:
+            fresh = server.demo.reset(run)
+        except KeyError:
+            return 404, {"error": "Unknown run"}
+        if server.current == run:
+            server.current = fresh
+        return 200, server.demo.status(fresh)
+    return 404, {"error": "Unknown command"}
 
 
 class LocalHandler(BaseHTTPRequestHandler):
@@ -167,45 +292,11 @@ class LocalHandler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def route(self):
-        try:
-            origin = self.headers.get("Origin")
-            if origin is not None and origin not in ORIGINS:
-                raise Problem(403, "FORBIDDEN", "Origin is not allowed.")
-            if self.headers.get("Host", "").split(":")[0] not in ("127.0.0.1", "localhost"):
-                raise Problem(403, "FORBIDDEN", "Local host required.")
-            if self.path.startswith("/v1/") or self.path == "/local/session":
-                body = None
-                if self.command != "GET":
-                    length = int(self.headers.get("Content-Length", "0"))
-                    if not 0 < length <= 4096 or self.headers.get_content_type() != "application/json":
-                        invalid("Send a JSON object of at most 4096 bytes.")
-                    body = json.loads(self.rfile.read(length))
-                    if not isinstance(body, dict):
-                        invalid("Expected a JSON object.")
-                if self.path == "/local/session":
-                    if self.command != "POST" or set(body) != {"run_id", "actor"}:
-                        invalid("Expected run_id and actor.")
-                    return self.respond(200, self.server.api.session(Run(body["run_id"]), body["actor"]))
-                return self.respond(*self.server.api.request(
-                    self.command, self.path, self.headers.get("Authorization"), body))
-            if self.command == "GET":
-                return self.status_route()
-            if self.command == "POST":
-                session = self.server.api.sessions.get(self.headers.get("Authorization"))
-                if not session:
-                    raise Problem(401, "UNAUTHENTICATED", "Select a local demo profile.")
-                if session[1] != "COORDINATOR" or not self.path.startswith(f"/runs/{session[0].run_id}/"):
-                    raise Problem(403, "FORBIDDEN", "Coordinator required.")
-                return self.control_route()
-            raise Problem(404, "NOT_FOUND", "Unknown route.")
-        except Problem as exc:
-            self.respond(exc.status, exc.body)
-        except (ValueError, UnicodeError):
-            self.respond(400, Problem(400, "INVALID_INPUT", "Invalid JSON or identifier.").body)
-        except KeyError:
-            self.respond(404, Problem(404, "NOT_FOUND", "Unknown record.").body)
-        except ClientError:
-            self.respond(503, Problem(503, "STORAGE_UNAVAILABLE", "Retry the request.").body)
+        server = self.server
+        for name, default in (("origins", ORIGINS), ("hosts", LOCAL_HOSTS), ("lobby", None), ("trace", None)):
+            if not hasattr(server, name):
+                setattr(server, name, default)
+        self.respond(*route(server, self.command, self.path, self.headers, self.rfile.read))
 
     do_GET = do_POST = do_PUT = route
 
@@ -217,59 +308,6 @@ class LocalHandler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(data)
-
-    def status_route(self):
-        url = urlsplit(self.path)
-        if url.path == "/local/trace":
-            trace = getattr(self.server, "trace", None)
-            if trace is None:
-                raise Problem(404, "NOT_FOUND", "SDK trace is not enabled.")
-            try:
-                since = parse_since(url.query)
-            except ValueError as error:
-                invalid(str(error))
-            return self.respond(200, trace.since(since))
-        if self.path in ("/", "/local/status"):
-            self.respond(200, self.server.demo.status(self.server.current))
-            return
-        match = re.fullmatch(r"/runs/([A-Za-z0-9_-]{1,128})", self.path)
-        if match:
-            try:
-                return self.respond(200, self.server.demo.status(Run(match[1])))
-            except KeyError:
-                pass
-        self.respond(404, {"error": "Unknown run"})
-
-    def control_route(self):
-        if self.headers.get("X-Pehle-Local") != "1":
-            return self.respond(403, {"error": "Local header required"})
-        url = urlsplit(self.path)
-        match = re.fullmatch(r"/runs/([A-Za-z0-9_-]{1,128})/clock", url.path)
-        if match:
-            args = parse_qs(url.query, keep_blank_values=True)
-            if set(args) - {"as_of", "farmer_id"} or "as_of" not in args or any(len(v) != 1 for v in args.values()):
-                return self.respond(400, {"error": "Expected as_of and optional farmer_id"})
-            try:
-                result = advance(self.server.demo, Run(match[1]), args["as_of"][0],
-                                 args.get("farmer_id", ["F07"])[0])
-            except KeyError:
-                return self.respond(404, {"error": "Unknown run or farmer"})
-            except ValueError as error:
-                return self.respond(400, {"error": str(error)})
-            except ClientError:
-                return self.respond(503, {"error": "Replay storage unavailable. Retry the request."})
-            return self.respond(200, {**result, **decision_view(match[1], result)})
-        match = re.fullmatch(r"/runs/([A-Za-z0-9_-]{1,128})/reset", self.path)
-        if match:
-            run = Run(match[1])
-            try:
-                fresh = self.server.demo.reset(run)
-            except KeyError:
-                return self.respond(404, {"error": "Unknown run"})
-            if self.server.current == run:
-                self.server.current = fresh
-            return self.respond(200, self.server.demo.status(fresh))
-        self.respond(404, {"error": "Unknown command"})
 
 
 if __name__ == "__main__":

@@ -7,6 +7,7 @@ import WarmNight from "./WarmNight.jsx";
 import ZoneMap from "./ZoneMap.jsx";
 import { enqueueTap, replayQueue, syncSummary, restoreQueue, pendingAfterSync } from "./offlineQueue.js";
 import { LABELS, readLang, writeLang } from "./coordLabels.js";
+import { DEPLOYMENT } from "./deployment.js";
 import DawnReport from "./DawnReport.jsx";
 import HowItRuns from "./HowItRuns.jsx";
 import NextActions from "./NextActions.jsx";
@@ -132,8 +133,8 @@ export default function App() {
   const zoneName = id => dispatchData?.zones?.find(z => z.zone_id === id)?.name ?? id;
   const volunteerDecision = decisionsData?.decisions?.find(d => d.audience === "volunteer") ?? null;
   const firstWindowAudience = decisionsData?.decisions?.find(d => d.action_window)?.audience ?? null;
-  const claimsAllowed = canClaim(volunteerDecision, practice);
-  const claimNotice = claimLockMessage(volunteerDecision, practice);
+  const claimsAllowed = canClaim(volunteerDecision, practice, dispatchData?.approval);
+  const claimNotice = claimLockMessage(volunteerDecision, practice, dispatchData?.approval);
 
   const selectFarmer = id => {
     setFarmerId(id);
@@ -329,8 +330,9 @@ export default function App() {
     try {
       const next = await updateDispatch(runMeta.run_id, volunteerId, body);
       setDispatchData(next);
-      const labels = { donate: "Donation recorded", reassign: "Reassigned", pickup: "Picked up", deliver: "Delivered", verify: "Shelter receipt recorded" };
-      setActionNote(labels[body.action] + " · " + body.bundle_id);
+      const labels = { donate: "Donation recorded", reassign: "Reassigned", pickup: "Picked up", deliver: "Delivered", verify: "Shelter receipt recorded",
+        hold: "Claims held until you approve the pickup plan", approve: "Pickup plan approved; volunteers can reserve bundles" };
+      setActionNote(labels[body.action] + (body.bundle_id ? " · " + body.bundle_id : ""));
       setTraceVersion(v => v + 1);
     } catch (err) {
       if (err.status === 409) await loadRunState(runMeta.run_id, currentTick.iso, farmerId);
@@ -395,7 +397,7 @@ export default function App() {
             onClick={() => { if (storyOn) setStoryOn(false); else { setStoryOn(true); goToBeat(0); } }}>
             {storyOn ? "Story mode on" : "Story mode"}
           </button>
-          <span className="badge">LOCAL REPLAY</span>
+          <span className="badge">{DEPLOYMENT === "aws" ? "AWS DEMO · SYNTHETIC DATA" : "LOCAL REPLAY"}</span>
           <button type="button" onClick={() => initDemoRun(`${practice ? "practice" : "forecast"}-${Date.now()}`)}
             disabled={loading || actionBusy}>
             Reset demo

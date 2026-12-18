@@ -14,8 +14,14 @@ Parameters:
   AllowedOrigins:
     Type: CommaDelimitedList
     Default: 'http://localhost:5173,http://127.0.0.1:5173'
+  HostWebsite:
+    Type: String
+    AllowedValues: ['false', 'true']
+    Default: 'false'
+    Description: Public demo website (CloudFront + S3) and its unauthenticated, throttled replay API. Synthetic data only.
 
 Conditions:
+  Hosted: !Equals [!Ref HostWebsite, 'true']
   ScheduleLive: !And
     - !Equals [!Ref EnableNightlyCheck, 'true']
     - !Equals [!Ref ForecastMode, live]
@@ -76,6 +82,10 @@ Resources:
       KeySchema:
         - {AttributeName: pk, KeyType: HASH}
         - {AttributeName: sk, KeyType: RANGE}
+      # Hosted demo runs and sessions set expires_at; other items never do.
+      TimeToLiveSpecification:
+        AttributeName: expires_at
+        Enabled: true
 
   FunctionLogs:
     Type: AWS::Logs::LogGroup
@@ -470,6 +480,154 @@ Resources:
                 - Name: FunctionName
                   Value: !Ref ClaimBundleFunction
 
+  # ---- Hosted demo website (HostWebsite=true) -------------------------------------------
+  HostedRole:
+    Type: AWS::IAM::Role
+    Condition: Hosted
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      ManagedPolicyArns: [!Ref FunctionLogPolicy]
+      Policies:
+        - PolicyName: HostedReplay
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:Query,
+                         dynamodb:BatchWriteItem, dynamodb:ConditionCheckItem]
+                Resource: !GetAtt PehleStateTable.Arn
+              - Effect: Allow
+                Action: dynamodb:TransactWriteItems
+                Resource: '*'
+              - Effect: Allow
+                Action: [s3:GetObject, s3:PutObject]
+                Resource: !Sub '${PehleArtifactsBucket.Arn}/runs/*/forecasts/*'
+
+  HostedApi:
+    Type: AWS::Serverless::HttpApi
+    Condition: Hosted
+    Properties:
+      # No CORS: the website reaches this API through CloudFront on the same origin.
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 20
+        ThrottlingRateLimit: 10
+
+  HostedFunction:
+    Type: AWS::Serverless::Function
+    Condition: Hosted
+    Metadata: {BuildMethod: makefile}
+    Properties:
+      Handler: lambdas.hosted.handler
+      Role: !GetAtt HostedRole.Arn
+      Timeout: 29
+      MemorySize: 512
+      Environment:
+        Variables:
+          PEHLE_TABLE: !Ref PehleStateTable
+          PEHLE_S3_BUCKET: !Ref PehleArtifactsBucket
+      Events:
+        Replay:
+          Type: HttpApi
+          Properties: {ApiId: !Ref HostedApi, Path: '/{proxy+}', Method: ANY}
+
+  SiteBucket:
+    Type: AWS::S3::Bucket
+    Condition: Hosted
+    Properties:
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+
+  SiteOriginAccess:
+    Type: AWS::CloudFront::OriginAccessControl
+    Condition: Hosted
+    Properties:
+      OriginAccessControlConfig:
+        Name: !Sub '${AWS::StackName}-site'
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+
+  SiteDistribution:
+    Type: AWS::CloudFront::Distribution
+    Condition: Hosted
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Comment: Pehle demo website (synthetic data)
+        DefaultRootObject: index.html
+        HttpVersion: http2
+        PriceClass: PriceClass_200
+        Origins:
+          - Id: site
+            DomainName: !GetAtt SiteBucket.RegionalDomainName
+            OriginAccessControlId: !GetAtt SiteOriginAccess.Id
+            S3OriginConfig: {OriginAccessIdentity: ''}
+          - Id: api
+            DomainName: !Sub '${HostedApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}'
+            CustomOriginConfig: {OriginProtocolPolicy: https-only, OriginSSLProtocols: [TLSv1.2]}
+        DefaultCacheBehavior:
+          TargetOriginId: site
+          ViewerProtocolPolicy: redirect-to-https
+          Compress: true
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6  # Managed-CachingOptimized
+        CacheBehaviors:
+          - PathPattern: /v1/*
+            TargetOriginId: api
+            ViewerProtocolPolicy: https-only
+            AllowedMethods: [GET, HEAD, OPTIONS, PUT, POST, PATCH, DELETE]
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad  # Managed-CachingDisabled
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac  # Managed-AllViewerExceptHostHeader
+          - PathPattern: /local/*
+            TargetOriginId: api
+            ViewerProtocolPolicy: https-only
+            AllowedMethods: [GET, HEAD, OPTIONS, PUT, POST, PATCH, DELETE]
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad  # Managed-CachingDisabled
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac  # Managed-AllViewerExceptHostHeader
+          - PathPattern: /runs/*
+            TargetOriginId: api
+            ViewerProtocolPolicy: https-only
+            AllowedMethods: [GET, HEAD, OPTIONS, PUT, POST, PATCH, DELETE]
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad  # Managed-CachingDisabled
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac  # Managed-AllViewerExceptHostHeader
+
+  SiteBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Condition: Hosted
+    Properties:
+      Bucket: !Ref SiteBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: cloudfront.amazonaws.com}
+            Action: s3:GetObject
+            Resource: !Sub '${SiteBucket.Arn}/*'
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub 'arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${SiteDistribution}'
+          - Effect: Deny
+            Principal: '*'
+            Action: 's3:*'
+            Resource: [!GetAtt SiteBucket.Arn, !Sub '${SiteBucket.Arn}/*']
+            Condition:
+              Bool:
+                aws:SecureTransport: 'false'
+
 Outputs:
   ArtifactsBucketName:
     Value: !Ref PehleArtifactsBucket
@@ -481,3 +639,12 @@ Outputs:
     Value: !Sub 'https://${PehleApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/v1/preview'
   LogGroup:
     Value: !Ref FunctionLogs
+  SiteUrl:
+    Condition: Hosted
+    Value: !Sub 'https://${SiteDistribution.DomainName}'
+  SiteBucketName:
+    Condition: Hosted
+    Value: !Ref SiteBucket
+  SiteDistributionId:
+    Condition: Hosted
+    Value: !Ref SiteDistribution

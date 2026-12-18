@@ -13,7 +13,7 @@ from typing import Any
 from .escalation import changes
 from .forecast_alerts import (FIELDS, FORECAST, PRACTICE, alert_events, cleared, create_alerts,
                               dashboard_counts, farmer_decision, not_alerted_farmers, scope)
-from .fulfillment import claim_open, history, transition, StaleDispatch
+from .fulfillment import awaiting_approval, claim_open, history, transition, StaleDispatch
 from .storage import ENTITIES, Run, request_key, token, utc
 
 DATA = Path(__file__).resolve().parents[2] / "data"
@@ -444,6 +444,7 @@ class RunStore:
             "simulated": meta["simulated"],
             "state": "SCRIPTED",
             "events": history(self._collection(run, "AUDIT")),
+            "approval": (self.items.get((run.key("APPROVAL")["pk"], run.key("APPROVAL")["sk"])) or {}).get("status"),
             "bundles": [
                 {
                     "bundle_id": b["bundle_id"],
@@ -501,6 +502,9 @@ class RunStore:
         existing_claim = self.items.get((claim_key["pk"], claim_key["sk"]))
         if bundle["status"] not in ("claimed", "available") or bundle.get("reassigned"):
             raise ConflictError("STATE_CHANGED", "Bundle already assigned or delivered.")
+        approval_key = run.key("APPROVAL")
+        if existing_claim is None and awaiting_approval(self.items.get((approval_key["pk"], approval_key["sk"]))):
+            raise ConflictError("AWAITING_APPROVAL", "The coordinator has not approved the pickup plan yet.")
         if bundle["status"] == "claimed":
             if existing_claim is not None and existing_claim["volunteer_id"] == volunteer_id:
                 return {

@@ -184,6 +184,38 @@ class ApiTests(unittest.TestCase):
         last = verified["events"][-1]
         self.assertEqual((last["event"], last["actor"], last["shelter_id"]), ("verified", "C1", "S2"))
 
+    def test_optional_approval_gate(self):
+        store = self.app.store
+        meta, _ = store.create_or_get_run("C1", "community.demo", "gate")
+        rid = meta["run_id"]
+
+        def dispatch(actor, status, action):
+            result, _, payload = _req(self.app, "PUT", f"/v1/runs/{rid}/dispatch",
+                actor_id=actor, role="coordinator" if actor == "C1" else "volunteer", body={"action": action})
+            self.assertEqual(result, status, payload)
+            return payload
+
+        def claim(actor, bundle, status):
+            result, _, payload = _req(self.app, "PUT", f"/v1/runs/{rid}/bundles/{bundle}/claim",
+                role="volunteer", actor_id=actor, body={"volunteer_id": actor})
+            self.assertEqual(result, status, payload)
+            return payload
+
+        self.assertIsNone(store.get_dispatch(rid)["approval"])  # off by default
+        first = claim("V1", "B1", 200)
+        dispatch("V1", 403, "hold")
+        self.assertEqual(dispatch("C1", 200, "hold")["approval"], "awaiting_approval")
+        dispatch("C1", 409, "hold")
+        self.assertEqual(claim("V2", "B2", 409)["error"]["code"], "AWAITING_APPROVAL")
+        self.assertEqual(claim("V1", "B1", 200), first)  # a repeat of an earlier claim still returns it
+        approved = dispatch("C1", 200, "approve")
+        self.assertEqual(approved["approval"], "approved")
+        gate = [e for e in approved["events"] if e["entity_id"] == "plan"]
+        self.assertEqual(sorted(e["event"] for e in gate), ["approval_required", "plan_approved"])
+        self.assertTrue(all(e["actor"] == "C1" for e in gate))
+        dispatch("C1", 409, "approve")
+        claim("V2", "B2", 200)
+
     def test_forecast_mode_is_separate_from_practice(self):
         _, _, meta = _req(self.app, "POST", "/v1/runs", role="coordinator", actor_id="C1",
                           body={"scenario": "community.forecast", "request_id": "auto"})

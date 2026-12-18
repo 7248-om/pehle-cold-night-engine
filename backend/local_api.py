@@ -8,7 +8,8 @@ from uuid import uuid4
 
 from botocore.exceptions import ClientError
 
-from pehle_engine.fulfillment import claim_open, conditional_put, history, transition, StaleDispatch
+from pehle_engine.fulfillment import (awaiting_approval, claim_open, conditional_put, history,
+                                     transition, StaleDispatch)
 from pehle_engine.presentation import decision_view
 from pehle_engine.storage import Run, request_key, token
 from pehle_engine.forecast_alerts import (FORECAST, PRACTICE, alert_events, dashboard_counts,
@@ -67,9 +68,16 @@ class LocalAPI:
             key = run.key(role, **{role.lower() + "_id": actor})
             if self.get(key):
                 credential = token_urlsafe(32)
-                self.sessions["Bearer " + credential] = (run, role, actor)
+                self.remember("Bearer " + credential, run, role, actor)
                 return {"token": credential, "run_id": run.run_id, "role": role, "actor": actor}
         missing()
+
+    def remember(self, authorization, run, role, actor):
+        self.sessions[authorization] = (run, role, actor)
+
+    def lookup(self, authorization):
+        """Return (run, role, actor) for a bearer value, or None."""
+        return self.sessions.get(authorization)
 
     def get(self, key):
         return self.demo.table.get_item(Key=key, ConsistentRead=True).get("Item")
@@ -135,8 +143,10 @@ class LocalAPI:
             "zones": ("ZONE", "zone_id", "name", "lat", "lon", "people_needing_shelter", "vulnerability_score"),
             "shelters": ("SHELTER", "shelter_id", "zone_id", "beds_total", "beds_occupied", "blankets_available"),
         }
+        approval = self.get(run.key("APPROVAL"))
         return {"as_of": meta["as_of"], "state": "SCRIPTED", "simulated": True,
                 "events": history(self.demo.rows(run, "AUDIT")),
+                "approval": approval["status"] if approval else None,
                 **{k: [pick(row, *cols) for row in self.demo.rows(run, kind)]
                    for k, (kind, *cols) in fields.items()}}
 
@@ -165,6 +175,8 @@ class LocalAPI:
             missing()
         if bundle.get("reassigned") or bundle["status"] not in ("available", "claimed"):
             raise Problem(409, "STATE_CHANGED", "Bundle already assigned or delivered.")
+        if not self.get(run.key("CLAIM", bundle_id=bundle_id)) and awaiting_approval(self.get(run.key("APPROVAL"))):
+            raise Problem(409, "AWAITING_APPROVAL", "The coordinator has not approved the pickup plan yet.")
         meta = self.demo.metadata(run)
         if bundle["status"] == "available" and not claim_open(meta, bundle):
             raise Problem(409, "WINDOW_CLOSED", "The destination pickup window is not open.")
@@ -187,9 +199,10 @@ class LocalAPI:
                 "claimed_at": timestamp(row["claimed_at"]).isoformat()}
 
     def request(self, method, path, authorization, body=None):
-        if authorization not in self.sessions:
+        found = self.lookup(authorization)
+        if not found:
             raise Problem(401, "UNAUTHENTICATED", "Select a local demo profile.")
-        run, role, actor = self.sessions[authorization]
+        run, role, actor = found
         coordinator = role == "COORDINATOR"
         url = urlsplit(path)
         if method == "POST" and url.path == "/v1/runs" and not url.query:

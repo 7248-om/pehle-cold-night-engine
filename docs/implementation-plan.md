@@ -78,7 +78,12 @@ Updated 18 Dec 2026. **Start here if you are picking up work.** Sections 1–13 
 | N08 Hindi labels (draft) | "हिंदी (draft)" switch on the coordinator dashboard, call list and next actions; rule-made reasons stay English | `coordLabels.js`, `CommunityDashboard.jsx` |
 | N09 Offline queue | "Offline (simulated)" switch on the farmer phone queues Done taps; Sync replays them and the idempotent API keeps one record | `FarmerPhone.jsx`, `offlineQueue.js` |
 
-Known gaps in done work: the night report does not count cleared alerts or resolved conflicts (no record exists to count); older screens still use inline styles; no automated accessibility scan; the script has not been timed aloud. The N08 Hindi is unreviewed. H4 ran before N04–N11, T3.2–T6.4 were added (18 Dec): each was checked in the browser on its own,; the golden path was re-run once on `362bdbd` and matched (see the verification checklist).
+| T6.5 Approval gate | Optional hold/approve for volunteer claims, off by default | `fulfillment.py`, `Fulfillment.jsx`, `claimGate.js` |
+| T8.1 Browser test | Playwright golden path, phone check and axe scan | `frontend/e2e/golden.spec.js` |
+| T9.2 SAM build | `sam build` and `sam validate --lint` output | [sam-build.txt](evidence/sam-build.txt) |
+| Hosted mode (for T9.3) | Same replay router on real DynamoDB/S3 via Lambda, CloudFront site, `VITE_DEPLOYMENT=aws` labels | `hosted_app.py`, `infra/template.yaml`, [aws-deploy.md](aws-deploy.md) |
+
+Known gaps in done work: the night report does not count cleared alerts or resolved conflicts (no record exists to count); older screens still use inline styles; no automated accessibility scan; the script has not been timed aloud. The N08 Hindi is unreviewed. H4 ran before N04–N11, T3.2–T6.4 were added (18 Dec): each was checked in the browser on its own,; the golden path was re-run once on `362bdbd` and matched (see the verification checklist). The local Moto server slows down after many resets in one session: restart it before recording.
 
 ### 0.3 How to pick up a task
 
@@ -128,8 +133,8 @@ Priority: **Must** = needed to submit · **Should** = clear improvement, do befo
 | N02 | Presenter keyboard shortcuts | Done | 1 h | | |
 | N03 | Glossary pop-ups for hard terms | Done | 1.5 h | | |
 | T6.3 | Schematic zone map | Done | 4 h | | |
-| T9.2 | `sam build` evidence (no deploy) | Could | 1 h | SAM CLI installed | |
-| T8.1 | Automated browser test with Playwright | Could | 3 h | Needs OK (download) | |
+| T9.2 | `sam build` evidence (no deploy) | Done | 1 h | SAM CLI installed | SAM CLI 1.175.0; build and lint output in `docs/evidence/sam-build.txt` |
+| T8.1 | Automated browser test with Playwright | Done | 3 h | OK given 18 Dec | `npm run e2e` in `frontend/`: golden path, phone width, axe on each tab. 7/7 twice in a row on a fresh API |
 | N04 | Coordinator call list, printable | Done | 1.5 h | | |
 | N05 | "Adapt Pehle to your village" guide | Done | 2 h | | |
 | N06 | Download the night log | Done | 1.5 h | | |
@@ -139,8 +144,8 @@ Priority: **Must** = needed to submit · **Should** = clear improvement, do befo
 | N10 | Neighbour check-in suggestion (I13) | Done | 2 h | | |
 | N11 | "What if the cutoff were different?" table | Done | 2 h | | |
 | T3.2, T3.3, T4.2, T5.2, T6.4 | Original optional tasks (section 7) | Done | 1–3 h each | | T3.3 is the lighter option: a panel plus `showcase.py`, not a second replay |
-| T6.5 | Coordinator approval gate | Could, not started | 3 h | Team OK | Adds an "Awaiting approval" step before every dispatch in both backends, which changes the verified golden path. Do it only after recording, or not at all before the freeze |
-| T4.4, T9.3 | Real Polly and real AWS deployment | Blocked | | Credentials, cost, team OK | |
+| T6.5 | Coordinator approval gate | Done | 3 h | | Optional and off by default, so the golden path is unchanged: **Hold claims for my approval**, then **Approve pickup plan**, once per night, audited, both backends |
+| T4.4, T9.3 | Real Polly and hosted AWS website | Ready, waiting for credentials | 1 h once keys exist | AWS access key (profile `pehle`), team OK | Code, template, scripts and runbook done: [aws-deploy.md](aws-deploy.md). Not deployed yet. Nothing may say "deployed on AWS" until the smoke test has passed |
 
 ### 0.5 Task cards: must do before submitting
 

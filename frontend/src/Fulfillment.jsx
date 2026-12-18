@@ -2,12 +2,13 @@ import React from "react";
 import { canClaim, claimLockMessage } from "./claimGate.js";
 
 const volunteers = { V1: "Isha", V2: "Kabir" };
-const labels = { donated: "Donated", claimed: "Assigned", reassigned: "Reassigned", picked_up: "Picked up", delivered: "Delivered", verified: "Receipt recorded" };
+const labels = { donated: "Donated", claimed: "Assigned", reassigned: "Reassigned", picked_up: "Picked up", delivered: "Delivered", verified: "Receipt recorded",
+  approval_required: "Claims held for approval", plan_approved: "Pickup plan approved" };
 
 export default function Fulfillment({ data, actor, busy, submit, volunteerDecision = null, practice = false }) {
   const coordinator = actor === "C1";
-  const claimsOpen = canClaim(volunteerDecision, practice);
-  const lockMessage = claimLockMessage(volunteerDecision, practice);
+  const claimsOpen = canClaim(volunteerDecision, practice, data.approval);
+  const lockMessage = claimLockMessage(volunteerDecision, practice, data.approval);
   const points = data.points ?? data.collection_points;
   const zone = id => data.zones.find(z => z.zone_id === id)?.name;
   const destinations = data.zones.map(z => <option key={z.zone_id} value={z.zone_id}>{z.name}</option>);
@@ -24,6 +25,17 @@ export default function Fulfillment({ data, actor, busy, submit, volunteerDecisi
   return (
     <section className="fulfill">
       <h3>{coordinator ? "Coordinate deliveries" : "Your pickups"}</h3>
+      {coordinator && (
+        <div className="approval-gate" data-state={data.approval ?? "off"}>
+          {data.approval === "awaiting_approval" ? <>
+            <p role="status"><strong>Claims on hold.</strong> Volunteers cannot reserve bundles until you approve the pickup plan.</p>
+            <button disabled={busy} onClick={() => submit({ action: "approve" })}>Approve pickup plan</button>
+          </> : data.approval === "approved" ? <p>✓ Pickup plan approved. Volunteers can reserve bundles.</p> : <>
+            <p>Optional: hold new claims until you approve the pickup plan. Can be used once per night.</p>
+            <button disabled={busy} onClick={() => submit({ action: "hold" })}>Hold claims for my approval</button>
+          </>}
+        </div>
+      )}
       {coordinator && <form onSubmit={e => {
         const values = formData(e);
         submit({ ...values, quantity: Number(values.quantity), action: "donate", bundle_id: "D" + next });

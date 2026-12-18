@@ -65,6 +65,8 @@ Use `PUT /v1/runs/{run_id}/dispatch` with a JSON object containing the action an
 | pickup | Assigned volunteer | revision | Moves a claimed bundle into transit. |
 | deliver | Assigned volunteer | revision | Credits the destination shelter once and closes the bundle. |
 | verify | Coordinator | revision | Records that the destination shelter reported receiving a delivered bundle. Status becomes `verified`; the audit entry names the shelter. Stock and shelter counts do not change again. |
+| hold | Coordinator | — | Optional approval gate (T6.5), off by default. Once per night: new claims return 409 `AWAITING_APPROVAL` until approved. A repeat of an earlier claim still returns it. |
+| approve | Coordinator | — | Reopens claims after `hold`. Once per night. Both steps are audit events on entity `plan`. |
 
 Use the current bundle revision or zero if absent. Duplicate donations, stale revisions and out-of-order handoffs return 409. The original claim remains in history. The replay uses one shelter per zone and shows reassignment notices in the volunteer view. Switch roles within the same replay to inspect the shared state. Separate tabs do not receive push notifications. Reset creates a new run and restarting the local API clears in-memory data.
 
@@ -73,6 +75,8 @@ Use the current bundle revision or zero if absent. Duplicate donations, stale re
 The browser starts a fresh run with `scenario=community.forecast`. Both stores skip the seeded alerts and confirmations. Each farmer uses the decision for their zone, crop and growth stage. The first open window supplies the send time and Hindi review deadline. A later clearance stops follow-up on unanswered alerts. Confirmations and prior sends stay recorded. One alert per farmer per night prevents duplicate notifications.
 
 The default synthetic night generates eight alerts for ten farmers. The dashboard's `total` counts alerts awaiting confirmation plus confirmed alerts. `community_size` counts everyone screened. A farmer without a trigger gets no alert record. Previews do not write state.
+
+Dispatch responses include `approval`: `null` (gate not used), `"awaiting_approval"` or `"approved"`.
 
 The dashboard also returns `alert_events`, one row per farmer alert that has not been cleared: `alert_id`, `farmer_id`, `name`, `zone`, `status`, and the IST times `send_time`, `reminded_at`, `notified_at` (flagged for follow-up) and `confirmed_at`. A step that has not happened is `null`. Both the Moto-backed and lightweight APIs build it with the same function. These are in-app replay events, not delivered messages.
 

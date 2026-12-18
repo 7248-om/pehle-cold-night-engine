@@ -9,12 +9,43 @@ class StaleDispatch(Exception):
 
 def history(rows):
     return [{k: v for k, v in row.items() if k not in ("pk", "sk")}
-            for row in rows if row["event"] in ("claimed", "donated", "reassigned", "picked_up", "delivered", "verified")]
+            for row in rows if row["event"] in ("claimed", "donated", "reassigned", "picked_up", "delivered",
+                                                "verified", "approval_required", "plan_approved")]
+
+
+AWAITING = "awaiting_approval"
+
+
+def awaiting_approval(record):
+    """True while the coordinator has asked to approve the pickup plan and has not yet (T6.5)."""
+    return bool(record) and record.get("status") == AWAITING
+
+
+def approval_gate(run, get, role, actor, action, at):
+    """Optional gate, off by default: 'hold' stops new claims once; 'approve' reopens them once."""
+    if role != "coordinator":
+        raise PermissionError("Only the coordinator can hold or approve the pickup plan.")
+    key = run.key("APPROVAL")
+    old = get(key)
+    if action == "hold":
+        if old:
+            raise StaleDispatch("Approval was already switched on for this night. Refresh dispatch.")
+        record, expected, event = dict(key, status=AWAITING, held_by=actor, held_at=utc(at)), None, "approval_required"
+    else:
+        if not awaiting_approval(old):
+            raise StaleDispatch("Nothing is waiting for approval. Refresh dispatch.")
+        record = {**old, "status": "approved", "approved_by": actor, "approved_at": utc(at)}
+        expected, event = {"status": AWAITING}, "plan_approved"
+    audit = run.item("AUDIT", dict(timestamp=utc(at), event_id=f"{event}.plan", event=event,
+                                   actor=actor, entity_id="plan", revision=0))
+    return [(record, expected), (audit, None)]
 
 
 def transition(run, get, shelters, role, actor, body, at):
     """Return (new record, expected old fields) pairs for one atomic commit."""
     action = body.get("action")
+    if action in ("hold", "approve"):
+        return approval_gate(run, get, role, actor, action, at)
     if action not in ("donate", "reassign", "pickup", "deliver", "verify"):
         raise ValueError("Unknown dispatch action")
     # verify: the coordinator records that the destination shelter reported receiving the bundle.

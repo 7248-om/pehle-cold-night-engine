@@ -66,3 +66,17 @@ assert api.handler({"httpMethod": "GET", "rawPath": "/v1/preview"})["statusCode"
 assert run_cycle.handler({})["status"] == "ok"
 """], cwd=dest, env={**os.environ, "PYTHONPATH": "", "FORECAST_SOURCE_MODE": "snapshot",
                      "REPLAY_CLOCK_ISO": ""}, check=True)
+
+    def test_hosted_template_is_optional_and_public_only_where_intended(self):
+        text = (BACKEND.parent / "infra/template.yaml").read_text()
+        hosted = ["HostedRole", "HostedApi", "HostedFunction", "SiteBucket", "SiteOriginAccess",
+                  "SiteDistribution", "SiteBucketPolicy"]
+        for name in hosted:
+            self.assertIn("Condition: Hosted", text.split(f"\n  {name}:\n", 1)[1][:80], name)
+        self.assertIn("Default: 'false'", text.split("HostWebsite:", 1)[1][:120])
+        api = text.split("\n  HostedApi:\n", 1)[1].split("\n  HostedFunction:", 1)[0]
+        self.assertNotIn("Auth", api)
+        self.assertIn("ThrottlingRateLimit", api)
+        self.assertIn("AttributeName: expires_at", text)
+        self.assertIn("BlockPublicPolicy: true", text.split("\n  SiteBucket:\n", 1)[1][:600])
+

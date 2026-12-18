@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from "react";
 import { fetchTrace, traceAvailable } from "./apiClient.js";
 import { summarizeTrace } from "./traceSummary.js";
+import { DEPLOYMENT, REGION } from "./deployment.js";
 
-// Shows the AWS SDK calls the local Moto server made since the previous update.
+// Shows the AWS SDK calls the backend made since the previous update: Moto locally, real AWS when hosted.
 export default function AwsTrace({ version }) {
   const [open, setOpen] = useState(false);
   const [groups, setGroups] = useState(null);
@@ -32,7 +33,7 @@ export default function AwsTrace({ version }) {
         if (open) { last.current = null; setGroups(null); }
         setOpen(!open);
       }}>
-        {open ? "Hide AWS calls" : "Show AWS calls"} · Boto3 → Moto
+        {open ? "Hide AWS calls" : "Show AWS calls"} · {DEPLOYMENT === "aws" ? "Boto3 → DynamoDB, S3" : "Boto3 → Moto"}
       </button>
       {open && (
         <div aria-live="polite">
@@ -41,7 +42,7 @@ export default function AwsTrace({ version }) {
             : !groups ? <p>Take an action or change the time to see the calls it makes.</p>
             : groups.length === 0 ? <p>No AWS calls since the previous update.</p>
             : <>
-              <p className="aws-trace-head">Calls since the previous update · emulated locally by Moto, not AWS cloud</p>
+              <p className="aws-trace-head">{DEPLOYMENT === "aws" ? `Calls since the previous update · Amazon DynamoDB and S3 in ${REGION}, as seen by the Lambda container that answered` : "Calls since the previous update · emulated locally by Moto, not AWS cloud"}</p>
               <ul>
                 {groups.map(g => (
                   <li key={g.service + g.operation} data-write={g.write}>
