@@ -57,3 +57,10 @@ def run_schedule(window, profile, night):
     start = max(low, window.first - profile.lead_h)
     stop = min(high, max(start + profile.min_run_h, window.last + 1 + profile.buffer_h))
     return RunSchedule(min(start, stop - profile.min_run_h), stop)
+
+
+def agreement(curves, hours, threshold, exposure, conservative):
+    margins = [max(.5, (max(col) - min(col)) / 2) if conservative else 0
+               for col in zip(*curves, strict=True)]
+    hits = sum(bool(frost_windows(hours, curve, threshold, margins, exposure)) for curve in curves)
+    return margins, round(1000 * hits / len(curves)), f"{hits} of {len(curves)} models"
