@@ -28,6 +28,8 @@ All rows below use `pk = RUN#R1` in the example. Each sort key segment after the
 | `META` | Owner, scenario, night, clock, revision, state, rules version and cost policy | Get before authorizing any run access |
 | `FARMER#F07` | Zone, display name, crop, stage, language | Get for decisions and ownership checks. Query FARMER for the coordinator roster |
 | `COORDINATOR#C1` | Display name, role and assigned zones | Get by authenticated principal |
+| `FARM#farm-F07`, `FIELD#farm-F07#A` | Owner, zone and cooling settings. Crop, position, costs and area per field | Get the farm for ownership. Query FIELD for the nightly check |
+| `NIGHT#farm-F07#2026-01-14` | Field checks per capture, the alert, state times and revision | Get for the alert screen. Replaced only when the stored revision matches |
 | `CROP#potato#green_foliage` | Boundary, exposure duration, evidence, template and weights | Get by farmer crop and stage |
 | `ZONE#agra-khandauli-01` | Location, population and forecast zone | Query ZONE for map. All demo zones use the same weather location |
 | `FORECAST#agra-khandauli-01#T` | Source, fetch and issue times, simulation flag, immutable S3 object key and checksum | Latest capture at or before clock for forecast zone |

@@ -16,8 +16,8 @@
 
 Open [story mode](http://localhost:5173/?story=1) for a guided tour, or follow these steps yourself. The hosted demo and the videos still show an earlier version with shelter and blanket dispatch, which has since been removed.
 
-1. Start on the Market replay at 21:15 IST. One of three models reaches the demo crop boundary. This crosses Sita’s 20% review cutoff.
-2. On **Overview**, choose **Open farmer phone**. Read or play the Hindi message and tap **Done**. In **Community**, confirmations increase from zero to one out of eight alerts. This records acknowledgment only.
+1. The app opens on **Message** at 21:15 IST. The 21:00 check found two of Sita’s three fields at risk and sent one alert. Tap **Open message** to read it and see why.
+2. Open **More → Farmer phones** and tap **Done**. In **Village list**, confirmations increase from zero to one out of eight alerts. This records acknowledgment only.
 3. Move to midnight and open **Village list**. Seven unanswered alerts are flagged for a call.
 4. Move to 05:00 IST. **The night so far** timeline shows the alert sends, reminders, flags and confirmations. The **Morning report** lists who replied and who still needs a visit.
 
@@ -27,7 +27,7 @@ Other views:
 
 - **सरल / Simple** and **बड़ा / 125%** on the farmer phone toggle an icon-first card and 125% text scale; the full view also includes a collapsed **SMS template preview** showing UCS-2 segment counts and a DLT note (no SMS is sent). The icons have not been tested with farmers.
 - **Community** starts with ranked next actions for the coordinator (including same-zone confirmed neighbour check-in suggestions when available) and lists screened unalerted wheat farmers in **Why not alerted?**.
-- Links such as `http://localhost:5173/?at=03:00&tab=community` open a given time and screen (`overview`, `forecast`, `fields`, `farmer`, `community`, `report`; older `cost-loss` and `dashboard` links still work). Earlier times in an existing run open as read-only previews.
+- Links such as `http://localhost:5173/?at=03:00&tab=community` open a given time and screen (`alert`, `overview`, `forecast`, `fields`, `farmer`, `community`, `report`; older `cost-loss` and `dashboard` links still work). Earlier times in an existing run open as read-only previews.
 - The farmer phone has a collapsed **keypad menu** (1 = Done, 2 = hear again) and an **Offline (simulated)** switch: Done taps queue on the phone and **Sync** sends them, recorded once. No network or phone call is involved.
 - **Community** also has a printable **call list** (names and zones only), the night's **alert load**, and a **हिंदी (draft)** switch. The Hindi has not been reviewed by a fluent speaker.
 - **Forecast & cutoffs** has an **Explore further** section with **What if the cutoff were different?**, **Three crops, one night** (mustard is a demo placeholder) and **Does it cry wolf on a mild night?**, which points to a saved December forecast that crosses no cutoff.

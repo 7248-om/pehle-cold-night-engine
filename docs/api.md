@@ -52,9 +52,20 @@ Use `timing_state` for the action button. Only OPEN is actionable, from start in
 
 Timed responses also include `single_rule` for an illustrative comparison: `{"first_trigger": "<ISO time or null>", "boundary_c": 1.5}`. It marks the first capture in which any model's 2 m air temperature reaches the zone boundary, as if one cold alarm ignored the crop. Pehle never acts on it. In the January replay it fires at 21:00. The December capture gives `null`. Untimed results omit it.
 
+## Farm alert
+
+Sita's farm has three fields, so her alert comes from those fields and not from one crop profile. Only F07 can call these routes.
+
+| Route | Behaviour |
+| --- | --- |
+| `GET /v1/runs/{run_id}/farms/farm-F07/night` | The night's state, forecast time and age, checked fields and the alert. Add `as_of` for an earlier time. That view is read-only. |
+| `PUT /v1/runs/{run_id}/farms/farm-F07/alert/opened` | Send `{}`. Records the first opening. A repeat returns the saved record. Opening stops the 22:00 reminder and the midnight flag. |
+
+Errors are 403 for another farm, 503 `NO_FORECAST` before the first capture and 409 `WRONG_STATE` when there is no alert to open. See [the flow](../FLOW.md#3-contracts-between-stages) for the response shape.
+
 ## Forecast-driven alerts
 
-The browser starts a fresh run with `scenario=community.forecast`. The store skips the seeded alerts and confirmations. Each farmer uses the decision for their zone, crop and growth stage. The first open window supplies the send time and Hindi review deadline. A later clearance stops follow-up on unanswered alerts. Confirmations and prior sends stay recorded. One alert per farmer per night prevents duplicate notifications.
+The browser starts a fresh run with `scenario=community.forecast`. The store skips the seeded alerts and confirmations. Each farmer without listed fields uses the decision for their zone, crop and growth stage. The first open window supplies the send time and Hindi review deadline. A later clearance stops follow-up on unanswered alerts. Confirmations and prior sends stay recorded. One alert per farmer per night prevents duplicate notifications.
 
 The default synthetic night generates eight alerts for ten farmers. The dashboard's `total` counts alerts awaiting confirmation plus confirmed alerts. `community_size` counts everyone screened. A farmer without a trigger gets no alert record. Previews do not write state.
 

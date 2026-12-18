@@ -2,8 +2,9 @@
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
-const PRIMARY_TABS = ["Today", "My field", "Message", "More"];
+const PRIMARY_TABS = ["Message", "My field", "Today", "More"];
 const OFFICIAL_CARDS = [
+  { name: "Farmer phones", heading: /Farmer message/ },
   { name: "Weather & danger levels", heading: /Weather & danger levels/ },
   { name: "Village list", heading: /Village list/ },
   { name: "Morning report", heading: /Morning report/ },
@@ -35,6 +36,7 @@ async function time(page, chip) {
 
 async function freshRun(page, lang = "en") {
   await page.goto(lang === "hi" ? "/" : "/?lang=en");
+  await page.getByRole("button", { name: /Sign in as Sita|सीता के रूप में/ }).click();
   await expect(clock(page)).toBeVisible({ timeout: 30_000 });
   await openDemoDrawer(page);
   await page.getByRole("button", { name: /Reset demo|Start a new run/ }).first().click();
@@ -54,6 +56,7 @@ test("golden path: danger banner, Hindi message Done, midnight follow-up, mornin
   await freshRun(page);
 
   // 9:15 PM · danger banner visible, farmer open
+  await tab(page, "Today");
   await expect(page.locator(".danger-banner")).toContainText(/Be ready|ध्यान रखें/);
   const decision = name => page.getByRole("article", { name: `${name} decision` });
   await expect(decision("farmer")).toContainText("Open now");
@@ -61,7 +64,7 @@ test("golden path: danger banner, Hindi message Done, midnight follow-up, mornin
   // Done on the farmer phone moves Village list from 0/8 to 1/8
   await openOfficial(page, "Village list");
   await expect(page.locator(".community-summary")).toContainText("0 / 8");
-  await tab(page, "Message");
+  await openOfficial(page, "Farmer phones");
   await page.locator(".farmer-phone").getByRole("button", { name: /Done/i }).first().click();
   await expect(page.locator(".farmer-phone").getByRole("button", { name: /Confirmed/i })).toBeDisabled();
   await openOfficial(page, "Village list");
@@ -76,6 +79,56 @@ test("golden path: danger banner, Hindi message Done, midnight follow-up, mornin
   await openOfficial(page, "Morning report");
   await expect(page.getByText("The night so far")).toBeVisible();
   await expect(page.getByText("1 of 8 confirmed")).toBeVisible();
+});
+
+test("stage 1: the alert arrives, is opened once, and earlier times show history @phone", async ({ page }, testInfo) => {
+  if (testInfo.project.name === "phone") await page.setViewportSize({ width: 360, height: 800 });
+  await freshRun(page, "hi");
+  const card = page.locator(".alert-card");
+  await expect(card).toHaveAttribute("data-phase", "new");
+  await expect(card).toContainText("आलू और सरसों");
+  await card.getByRole("button", { name: "संदेश खोलें" }).click();
+  await expect(card).toHaveAttribute("data-phase", "open");
+  await expect(card).toContainText("रात ग्यारह बजे से पहले");
+  await expect(card).toContainText("15 मिनट पुराना");
+  await expect(card).toContainText("नकली डेटा");
+  await expect(card).toContainText("सीमा: डेमो मान");
+  await page.getByRole("group", { name: "Language" }).getByRole("button", { name: "English" }).click();
+  await expect(card).toContainText("You opened this at 9:15 PM");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+
+  // Opening stops the 10 PM reminder, survives a reload, and a newer forecast adds no second alert.
+  await at(page, "00:00", "12:00 AM");
+  await page.reload();
+  await expect(card).toContainText("You opened this at 9:15 PM", { timeout: 30_000 });
+  await expect(card).not.toContainText("Reminded");
+
+  // An earlier time shows what had happened by then, and cannot be changed.
+  await at(page, "21:00", "9:00 PM");
+  await expect(card).toHaveAttribute("data-phase", "new");
+  await expect(card.getByRole("button", { name: "Open message" })).toBeDisabled();
+  await at(page, "00:00", "12:00 AM");
+  await card.getByRole("button", { name: /See what to do/ }).click();
+  await expect(page.locator(".fp-hero")).toBeVisible();
+});
+
+test("demo sign-in comes first and sign out returns to it", async ({ page }) => {
+  await page.goto("/?lang=en");
+  await expect(page.getByRole("heading", { name: "Sign in to Pehle" })).toBeVisible();
+  await expect(page.getByText("Simulated data").or(page.getByText(/simulated data/))).toBeVisible();
+  await page.getByRole("button", { name: "Sign in as Sita" }).click();
+  await expect(clock(page)).toBeVisible({ timeout: 30_000 });
+  await page.reload();
+  await expect(clock(page)).toBeVisible({ timeout: 30_000 });
+  await tab(page, "More");
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByRole("heading", { name: "Sign in to Pehle" })).toBeVisible();
+});
+
+test("an unopened alert shows its 10 PM reminder", async ({ page }) => {
+  await freshRun(page);
+  await at(page, "22:00", "10:00 PM");
+  await expect(page.locator(".alert-card")).toContainText("Reminded · 10:00 PM");
 });
 
 test("weather & danger levels ladder shows when the farmer alert started", async ({ page }) => {
@@ -94,7 +147,7 @@ test("story mode moves through beats with the keyboard and never writes", async 
   await expect(rail).toContainText("1. Is there frost risk tonight?");
   await page.locator("body").press("ArrowRight");
   await expect(rail).toContainText("2. Sita’s Hindi advisory");
-  await expect(page.getByRole("navigation", { name: "Screens" }).getByRole("button", { name: /Message/ })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("navigation", { name: "Screens" }).getByRole("button", { name: /More/ })).toHaveAttribute("aria-current", "page");
   await expect(page.locator(".farmer-phone").getByRole("button", { name: /Done/i })).toBeEnabled();
   await rail.getByRole("button", { name: "6. Dawn" }).click();
   await expect(clock(page)).toContainText("5:00 AM", { timeout: 30_000 });
@@ -105,8 +158,8 @@ test("story mode moves through beats with the keyboard and never writes", async 
 test("Done works on a 360px phone screen without sideways scrolling @phone", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   await freshRun(page, "hi");
-  await expect(page.locator(".danger-banner")).toContainText("ध्यान रखें");
-  await tab(page, "संदेश");
+  await tab(page, "और");
+  await page.getByRole("button", { name: /किसानों के फ़ोन/ }).click();
   const done = page.locator(".farmer-phone").getByRole("button", { name: /हो गया/ }).first();
   await expect(done).toBeVisible();
   const box = await done.boundingBox();
@@ -114,7 +167,6 @@ test("Done works on a 360px phone screen without sideways scrolling @phone", asy
   await done.click();
   await expect(page.locator(".farmer-phone").getByRole("button", { name: /पुष्टि दर्ज/ })).toBeDisabled({ timeout: 30_000 });
   await page.getByRole("group", { name: "Language" }).getByRole("button", { name: "English" }).click();
-  await expect(page.locator(".danger-banner")).toContainText("Be ready");
   await openOfficial(page, "Village list");
   await expect(page.locator(".community-summary")).toContainText("1 / 8");
   const width = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -123,13 +175,14 @@ test("Done works on a 360px phone screen without sideways scrolling @phone", asy
 
 test("language toggle switches cleanly between Hindi and English modes", async ({ page }) => {
   await freshRun(page, "hi");
+  await tab(page, "आज");
   await expect(page.getByRole("heading", { name: "आज रात क्या करना है?" })).toBeVisible();
   await page.getByRole("group", { name: "Language" }).getByRole("button", { name: "English" }).click();
   await expect(page.getByRole("heading", { name: "What to do tonight" })).toBeVisible();
   await tab(page, "My field");
-  await expect(page.locator(".field-hero")).toContainText("Cover potato tonight");
+  await expect(page.locator(".fp-card").first()).toContainText("Cover the crop");
   await page.getByRole("group", { name: "Language" }).getByRole("button", { name: /हिन्दी/ }).click();
-  await expect(page.locator(".field-hero")).toContainText("आज रात आलू ढकें");
+  await expect(page.locator(".fp-card").first()).toContainText("फसल ढकें");
 });
 
 test("all 4 primary tabs and official screens fit without sideways scrolling @phone @tablet", async ({ page }, testInfo) => {
@@ -149,18 +202,25 @@ test("all 4 primary tabs and official screens fit without sideways scrolling @ph
   }
 });
 
-test("field plan shows plain outcome first and keeps Details collapsible @phone", async ({ page }, testInfo) => {
+test("field plan gives one answer per field and follows the resources @phone", async ({ page }, testInfo) => {
   if (testInfo.project.name === "phone") await page.setViewportSize({ width: 360, height: 800 });
   await freshRun(page);
   await tab(page, "My field");
   const panel = page.locator('[data-story-focus="fields"]');
-  await expect(panel.locator(".field-hero")).toContainText(/Cover potato tonight/);
-  await panel.locator("summary", { hasText: /Details/ }).click();
+  const potato = panel.locator(".fp-card").first();
+  await expect(potato).toContainText("Cover the crop");
+  await expect(potato).not.toContainText("Run the pump");
+  await panel.locator("summary", { hasText: /See the numbers/ }).click();
   await expect(panel).toContainText("3 of 3 models");
   await time(page, "00:00");
   await expect(panel).toContainText("4 of 4 models");
-  await panel.getByText("+1 crew h").click();
-  await expect(panel).toContainText("4 of 7 crew hours");
+  await panel.getByRole("button", { name: /More: Work hours/ }).click();
+  await expect(panel).toContainText("4 of 7 hours");
+  for (let n = 4; n <= 6; n++) {
+    await panel.getByRole("button", { name: /More: Pump hours/ }).click();
+    await expect(panel).toContainText(`of ${n} hours`);
+  }
+  await expect(panel).toContainText("a plan for 2 of 2 fields");
   await panel.getByLabel(/Play safe/).check();
   await expect(panel).toContainText("7 h");
   await panel.getByText("Show as table").click();
