@@ -120,7 +120,9 @@ export default function App() {
       const farmer = decRes.decisions.find(d => d.audience === "farmer");
       const quiet = !practice && (!farmer?.first_crossing || !farmer.action_window);
       const [alertRes, dashRes, dispRes] = decRes.read_only ? [null, null, null] : await Promise.all([
-        quiet ? null : fetchAlert(runId, selectedFarmer.replace(/^F/, "A"), selectedFarmer),
+        // Forecast-driven runs create an alert only inside an open window, so 404 means none was sent.
+        quiet ? null : fetchAlert(runId, selectedFarmer.replace(/^F/, "A"), selectedFarmer)
+          .catch(err => { if (!practice && err.status === 404) return null; throw err; }),
         fetchDashboard(runId, asOfIso),
         fetchDispatch(runId, asOfIso),
       ]);
@@ -569,7 +571,9 @@ export default function App() {
               <div role="status">
                 <h3>No alert sent · {FARMER_PROFILES.find(f => f.farmerId === farmerId)?.label}</h3>
                 <p lang="hi">अभी कोई चेतावनी नहीं है।</p>
-                <p>The crop rule has not opened an action window. No confirmation or follow-up is needed.</p>
+                <p>{decisionsData.decisions.find(d => d.audience === "farmer")?.first_crossing
+                  ? "The crop rule crossed, but its review window closed before the replay created an alert."
+                  : "The crop rule has not opened an action window."} No confirmation or follow-up is needed.</p>
               </div>
             ) : (
               <p>{loading ? "Loading…" : "Unavailable for this replay time."}</p>

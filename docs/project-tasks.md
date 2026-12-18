@@ -78,6 +78,8 @@ Run the full suite from `backend/` with `python3 -m unittest discover -s tests -
 ## 6. Verify, deploy and submit
 
 - [ ] **28** Run unit, API and end-to-end tests. Exercise stale forecasts, failed audio, duplicate requests, delayed confirmations, concurrent claims and reset. Check mobile layout, Hindi rendering and keyboard controls.
+  - [x] 17 Dec 2026, improvement branch: 65 backend unit, 27 Moto integration and 12 frontend tests pass. The Vite build and SDK walkthrough succeed. A local browser check covered the crop decision panel, Geeta's no-alert phone and the 0/8 dashboard at 375 px, with no console errors.
+  - [ ] Stale forecasts, failed audio, keyboard-only use and a full reset in the browser still need a manual pass.
 - [ ] **29** Publish the frontend on Amplify, configure the demo API and smoke-test from a fresh browser. Review access, secrets, consent, retention and costs. Document setup, reset and teardown.
 - [ ] **30** Update personas, architecture diagram and [demo script](../content/demo_script.md). Identify real AWS operations, stored data, simulated users, history, time and delivery. Describe limitations and avoid claims of field validation.
 - [ ] **31** Freeze features before recording. Rehearse a 2:50 walkthrough covering problem, setup, replay, Hindi audio, Done, dashboard, competing claims, AWS architecture and next steps. Save a backup recording.

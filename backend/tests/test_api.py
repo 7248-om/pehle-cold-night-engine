@@ -6,11 +6,12 @@ import json
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 BACKEND = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(BACKEND), str(BACKEND / "src")]
 
-from lambdas import api  # noqa: E402
+from lambdas import api, evaluate_night  # noqa: E402
 from pehle_engine.api_service import PehleApiApp  # noqa: E402
 from pehle_engine.run_store import RunStore  # noqa: E402
 from pehle_engine.storage import Run  # noqa: E402
@@ -188,6 +189,38 @@ class ApiTests(unittest.TestCase):
         self.assertIn("रात एक बजे", alert["text"])
         _, _, dash = _req(self.app, "GET", path + "/dashboard", role="coordinator", actor_id="C1")
         self.assertEqual((dash["confirmed"], dash["total"], dash["community_size"]), (0, 8, 10))
+
+    def test_forecast_clearance_stops_follow_up_without_reissuing(self):
+        """Lite store mirror of the Moto clock test: clear unanswered, keep confirmed."""
+        store = self.app.store
+        _, _, meta = _req(self.app, "POST", "/v1/runs", role="coordinator", actor_id="C1",
+                          body={"scenario": "community.forecast", "request_id": "clear"})
+        run_id, path = meta["run_id"], "/v1/runs/" + meta["run_id"]
+        self.assertEqual(_req(self.app, "PUT", path + "/alerts/A07/confirmation", role="farmer",
+                              actor_id="F07", body={"farmer_id": "F07"})[0], 200)
+
+        real = evaluate_night.handler
+
+        def warmer(event, *args, **kwargs):
+            result = real(event, *args, **kwargs)
+            if event["as_of"] >= "2026-01-15":
+                for decision in result["decisions"]:
+                    if decision["audience"] == "farmer" and decision["first_crossing"]:
+                        decision.update(should_alert=False, timing_state="CLEARED")
+            return result
+
+        with patch.object(evaluate_night, "handler", warmer):
+            store.advance_clock(run_id, "2026-01-15T00:00:00+05:30")
+            store.advance_clock(run_id, "2026-01-15T03:00:00+05:30")
+        alerts = {a["farmer_id"]: a for a in store._collection(Run(run_id), "ALERT")}
+        self.assertEqual(len(alerts), 8)
+        self.assertEqual(alerts["F07"]["status"], "CONFIRMED")
+        self.assertEqual(alerts["F08"]["status"], "CLEARED")
+        self.assertNotIn("notified_at", alerts["F08"])
+        _, _, dash = _req(self.app, "GET", path + "/dashboard", role="coordinator", actor_id="C1")
+        self.assertEqual((dash["confirmed"], dash["total"], dash["follow_up"]), (1, 1, []))
+        _, _, cleared = _req(self.app, "GET", path + "/alerts/A08", role="farmer", actor_id="F08")
+        self.assertEqual(cleared["status"], "CLEARED")
 
     def test_validation_and_role_denials(self):
         _, _, run = _req(
