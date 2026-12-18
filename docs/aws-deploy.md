@@ -60,3 +60,9 @@ After expiry the Lambda returns HTTP 410 for both the site and API. Requests can
 ```sh
 AWS_REGION=ap-southeast-2 AWS_PROFILE=pehle PEHLE_STACK=pehle-direct ./scripts/aws-teardown.sh
 ```
+
+To preview the direct deployment cleanup without deleting anything, run this read-only check first. Expect stack pehle-direct in Sydney and the ArtifactsBucketName output. The command without --dry-run permanently removes the replay. The SAM upload bucket is managed separately.
+
+```sh
+AWS_REGION=ap-southeast-2 AWS_PROFILE=pehle PEHLE_STACK=pehle-direct ./scripts/aws-teardown.sh --dry-run
+```
