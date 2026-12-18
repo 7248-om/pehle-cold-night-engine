@@ -3,7 +3,7 @@ import { Button, Icon, Section, StatusChip } from "../ui/index.jsx";
 import { LangToggle, useLang } from "../langContext.jsx";
 
 export default function MoreScreen({
-  dashboard, onGo, storyOn, onToggleStory, onOpenDemo,
+  dashboard, onGo, onSignOut, storyOn, onToggleStory, onOpenDemo,
 }) {
   const { t } = useLang();
   const sent = dashboard ? (dashboard.sent_total ?? dashboard.total ?? 0) : 0;
@@ -58,6 +58,10 @@ export default function MoreScreen({
             <span>{t("cardReportSub")}</span>
           </button>
         </div>
+      </Section>
+
+      <Section title={t("accountTitle")}>
+        <Button variant="secondary" onClick={onSignOut}>{t("signOut")}</Button>
       </Section>
 
       <Section title={t("demoToolsSection")}>

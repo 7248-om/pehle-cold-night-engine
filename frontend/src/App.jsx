@@ -15,6 +15,7 @@ import PrimaryNav from "./shell/PrimaryNav.jsx";
 import PresenterRail from "./shell/PresenterRail.jsx";
 import DangerBanner from "./ui/DangerBanner.jsx";
 import { Button, Disclosure, ErrorPanel, Icon } from "./ui/index.jsx";
+import LoginScreen from "./screens/LoginScreen.jsx";
 import AlertScreen from "./screens/AlertScreen.jsx";
 import OverviewScreen from "./screens/OverviewScreen.jsx";
 import ForecastScreen from "./screens/ForecastScreen.jsx";
@@ -48,6 +49,7 @@ function storyRequested() {
   }
 }
 
+const LOGIN_KEY = "pehle.demo.login";
 const replayKey = "pehle.alerts.v2";
 
 function resumeRequest() {
@@ -75,6 +77,19 @@ export default function App() {
   const [dashboardData, setDashboardData] = useState(null);
 
   const [nightData, setNightData] = useState(null);
+  const [signedIn, setSignedIn] = useState(() => {
+    try { return sessionStorage.getItem(LOGIN_KEY) === FARM.farmerId; } catch { return false; }
+  });
+  const signIn = () => {
+    try { sessionStorage.setItem(LOGIN_KEY, FARM.farmerId); } catch { /* the tab still works for now */ }
+    setActiveTab(linked.tab ?? "alert");
+    setSignedIn(true);
+  };
+  const signOut = () => {
+    try { sessionStorage.removeItem(LOGIN_KEY); } catch { /* ignore */ }
+    setStoryOn(false);
+    setSignedIn(false);
+  };
 
   const [loading, setLoading] = useState(false);
   const [actionBusy, setActionBusy] = useState(false);
@@ -335,12 +350,16 @@ export default function App() {
     screen = <CommunityScreen dashboard={dashboardData} forecast={decisionsData} practice={practice}
       loading={loading} lang={uiLang} onLang={setUiLang} asOf={formatTime12(decisionsData?.as_of || currentTick.iso)} />;
   } else if (activeTab === "more") {
-    screen = <MoreScreen dashboard={dashboardData} onGo={goTo}
+    screen = <MoreScreen dashboard={dashboardData} onGo={goTo} onSignOut={signOut}
       storyOn={storyOn} onToggleStory={() => { if (storyOn) setStoryOn(false); else { setStoryOn(true); goToBeat(0); } }}
       onOpenDemo={() => { setDrawerOpen(true); window.scrollTo?.({ top: 0 }); }} />;
   } else {
     screen = <ReportScreen forecast={decisionsData} dashboard={dashboardData} practice={practice}
       atEnd={atEnd} busy={actionBusy} onDawn={() => setTickIndex(REPLAY_TICKS.length - 1)} />;
+  }
+
+  if (!signedIn) {
+    return <LanguageProvider value={{ lang: uiLang, setLang: setUiLang }}><LoginScreen onSignIn={signIn} /></LanguageProvider>;
   }
 
   const isFarmerScreen = activeTab === "overview" || activeTab === "fields";
