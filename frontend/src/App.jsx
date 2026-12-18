@@ -94,7 +94,7 @@ function resumeRequest() {
   } catch {
     // Storage can be disabled in private browsing.
   }
-  return `forecast-${Date.now()}`;
+  return `forecast-${crypto.randomUUID()}`;
 }
 
 export default function App() {
@@ -388,7 +388,7 @@ export default function App() {
         <div className="controls">
           <label>Alerts{" "}
             <select aria-label="Alerts" value={practice ? "practice" : "forecast"} disabled={loading || actionBusy}
-              onChange={e => initDemoRun(`${e.target.value}-${Date.now()}`)}>
+              onChange={e => initDemoRun(`${e.target.value}-${crypto.randomUUID()}`)}>
               <option value="forecast">Forecast-driven</option>
               <option value="practice">Scripted practice</option>
             </select>
@@ -398,7 +398,7 @@ export default function App() {
             {storyOn ? "Story mode on" : "Story mode"}
           </button>
           <span className="badge">{DEPLOYMENT === "aws" ? "AWS DEMO · SYNTHETIC DATA" : "LOCAL REPLAY"}</span>
-          <button type="button" onClick={() => initDemoRun(`${practice ? "practice" : "forecast"}-${Date.now()}`)}
+          <button type="button" onClick={() => initDemoRun(`${practice ? "practice" : "forecast"}-${crypto.randomUUID()}`)}
             disabled={loading || actionBusy}>
             Reset demo
           </button>
@@ -479,7 +479,7 @@ export default function App() {
             )}
             {notice.action === "restart" && (
               <button type="button" disabled={loading}
-                onClick={() => initDemoRun(`${practice ? "practice" : "forecast"}-${Date.now()}`)}>
+                onClick={() => initDemoRun(`${practice ? "practice" : "forecast"}-${crypto.randomUUID()}`)}>
                 Start a new run
               </button>
             )}
