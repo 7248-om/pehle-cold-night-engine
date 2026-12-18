@@ -236,9 +236,13 @@ export default function App() {
     []
   );
 
+  // The night starts at the first sign-in, because starting it can message a real phone.
+  const started = useRef(false);
   useEffect(() => {
+    if (!signedIn || started.current) return;
+    started.current = true;
     initDemoRun(initialRequest);
-  }, [initDemoRun, initialRequest]);
+  }, [signedIn, initDemoRun, initialRequest]);
 
   // Follow a WhatsApp message until WhatsApp accepts or refuses it.
   useEffect(() => {

@@ -15,6 +15,7 @@ export default defineConfig({
   ],
   webServer: [
     { command: "../backend/.venv/bin/python ../backend/local_demo.py", url: "http://127.0.0.1:8765/local/status",
+      env: { ...process.env, PEHLE_WHATSAPP: "off" },
       reuseExistingServer: true, timeout: 60_000 },
     { command: "npx vite --port 5173 --strictPort", url: "http://localhost:5173", reuseExistingServer: true },
   ],

@@ -34,6 +34,12 @@ async function time(page, chip) {
   await page.locator(`#demo-drawer [data-tick="${chip}"]`).click();
 }
 
+// These tests start many nights. Refuse to run against a server that messages a real phone.
+test.beforeAll(async ({ request }) => {
+  const status = await (await request.get("/local/status")).json();
+  if (status.sends_messages) throw new Error("WhatsApp is on. Stop the demo server, then run the tests again.");
+});
+
 async function freshRun(page, lang = "en") {
   await page.goto(lang === "hi" ? "/" : "/?lang=en");
   await page.getByRole("button", { name: /Sign in as Sita|सीता के रूप में/ }).click();
@@ -123,6 +129,19 @@ test("demo sign-in comes first and sign out returns to it", async ({ page }) => 
   await tab(page, "More");
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByRole("heading", { name: "Sign in to Pehle" })).toBeVisible();
+});
+
+test("the alert screen follows a WhatsApp message until it is accepted", async ({ page }) => {
+  let reads = 0;
+  await page.route("**/farms/farm-F07/night?*", async route => {
+    const response = await route.fetch();
+    const status = ++reads > 2 ? "accepted" : "sending";
+    await route.fulfill({ response, json: { ...await response.json(),
+      message: { channel: "whatsapp", status, reason: null, pending: status === "sending" } } });
+  });
+  await page.goto("/?lang=en");
+  await page.getByRole("button", { name: "Sign in as Sita" }).click();
+  await expect(page.locator(".alert-card")).toContainText("WhatsApp accepted the message.", { timeout: 30_000 });
 });
 
 test("an unopened alert shows its 10 PM reminder", async ({ page }) => {
