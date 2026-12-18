@@ -174,6 +174,15 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(result["stock"][0]["quantity"], 5)
         self.assertEqual(result["shelters"][1]["blankets_available"], 9)
         self.assertEqual(len(result["events"]), 4)
+        # The coordinator records the shelter's receipt; stock and shelter counts do not change again.
+        change("V2", 403, "verify", 3)
+        verified = change("C1", 200, "verify", 3)
+        change("C1", 409, "verify", 3)
+        self.assertEqual(verified["bundles"][0]["status"], "verified")
+        self.assertEqual(verified["shelters"][1]["blankets_available"], 9)
+        self.assertEqual(verified["stock"][0]["quantity"], 5)
+        last = verified["events"][-1]
+        self.assertEqual((last["event"], last["actor"], last["shelter_id"]), ("verified", "C1", "S2"))
 
     def test_forecast_mode_is_separate_from_practice(self):
         _, _, meta = _req(self.app, "POST", "/v1/runs", role="coordinator", actor_id="C1",

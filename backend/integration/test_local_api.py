@@ -172,6 +172,15 @@ class LocalApiTests(unittest.TestCase):
                               ["donated", "claimed", "reassigned", "picked_up", "delivered"])
         for actor in ("V1", "V2", "C1"):
             self.assertEqual(self.example("dispatch", actor), result)
+        # Shelter receipt, recorded by the coordinator in one DynamoDB transaction.
+        update("V2", 403, action="verify", bundle_id="D1", revision=4)
+        verified = update("C1", 200, action="verify", bundle_id="D1", revision=4)
+        update("C1", 409, action="verify", bundle_id="D1", revision=4)
+        self.assertEqual(verified["bundles"][-1]["status"], "verified")
+        self.assertEqual(verified["shelters"][1]["blankets_available"], 7)
+        self.assertEqual(verified["stock"][0]["quantity"], 10)
+        last, = [e for e in verified["events"] if e["event"] == "verified"]
+        self.assertEqual((last["event"], last["actor"], last["shelter_id"]), ("verified", "C1", "S2"))
 
     def test_claim_retry_and_reroute(self):
         before = self.example("dispatch", "V1")

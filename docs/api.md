@@ -64,6 +64,7 @@ Use `PUT /v1/runs/{run_id}/dispatch` with a JSON object containing the action an
 | reassign | Coordinator | revision, volunteer_id, destination_zone_id | Changes the owner or route before pickup and records both sides of the change. |
 | pickup | Assigned volunteer | revision | Moves a claimed bundle into transit. |
 | deliver | Assigned volunteer | revision | Credits the destination shelter once and closes the bundle. |
+| verify | Coordinator | revision | Records that the destination shelter reported receiving a delivered bundle. Status becomes `verified`; the audit entry names the shelter. Stock and shelter counts do not change again. |
 
 Use the current bundle revision or zero if absent. Duplicate donations, stale revisions and out-of-order handoffs return 409. The original claim remains in history. The replay uses one shelter per zone and shows reassignment notices in the volunteer view. Switch roles within the same replay to inspect the shared state. Separate tabs do not receive push notifications. Reset creates a new run and restarting the local API clears in-memory data.
 

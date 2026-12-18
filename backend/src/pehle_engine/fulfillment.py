@@ -9,15 +9,16 @@ class StaleDispatch(Exception):
 
 def history(rows):
     return [{k: v for k, v in row.items() if k not in ("pk", "sk")}
-            for row in rows if row["event"] in ("claimed", "donated", "reassigned", "picked_up", "delivered")]
+            for row in rows if row["event"] in ("claimed", "donated", "reassigned", "picked_up", "delivered", "verified")]
 
 
 def transition(run, get, shelters, role, actor, body, at):
     """Return (new record, expected old fields) pairs for one atomic commit."""
     action = body.get("action")
-    if action not in ("donate", "reassign", "pickup", "deliver"):
+    if action not in ("donate", "reassign", "pickup", "deliver", "verify"):
         raise ValueError("Unknown dispatch action")
-    coordinator = action in ("donate", "reassign")
+    # verify: the coordinator records that the destination shelter reported receiving the bundle.
+    coordinator = action in ("donate", "reassign", "verify")
     if role != ("coordinator" if coordinator else "volunteer"):
         raise PermissionError("This role cannot perform that action.")
     bid = token(body.get("bundle_id"))
@@ -43,13 +44,16 @@ def transition(run, get, shelters, role, actor, body, at):
         expected = None
         event = "donated"
     else:
-        if not old or old["status"] != ("picked_up" if action == "deliver" else "claimed"):
+        required = {"deliver": "picked_up", "verify": "delivered"}.get(action, "claimed")
+        if not old or old["status"] != required:
             raise StaleDispatch("Bundle state changed. Refresh dispatch.")
         if type(body.get("revision")) is not int or body["revision"] != old.get("revision", 0):
             raise StaleDispatch("Assignment changed. Refresh dispatch.")
         expected = {k: old.get(k) for k in ("status", "revision", "volunteer_id")}
         bundle = dict(old)
-        if coordinator:
+        if action == "verify":
+            bundle["status"] = event = "verified"
+        elif coordinator:
             target = token(body.get("volunteer_id"))
             zone = token(body.get("destination_zone_id"))
             if not get(run.key("VOLUNTEER", volunteer_id=target)):
@@ -69,6 +73,8 @@ def transition(run, get, shelters, role, actor, body, at):
     shelter = next((s for s in shelters if s["zone_id"] == bundle["destination_zone_id"]), None)
     if not shelter:
         raise ValueError("Destination needs a shelter")
+    if action == "verify":
+        details["shelter_id"] = shelter["shelter_id"]
     if action == "deliver":
         available = shelter["blankets_available"]
         changes.append(({**shelter, "blankets_available": available + bundle["quantity"]},
