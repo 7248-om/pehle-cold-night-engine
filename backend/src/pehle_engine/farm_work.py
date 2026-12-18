@@ -1,5 +1,6 @@
 """Versioned farmer inputs and actions for the synthetic night."""
 from datetime import timedelta
+from .hindi import task_hi
 from .fields import integer, load_field_fixture
 from .field_plan import build_field_plan
 from .timing import timestamp
@@ -84,8 +85,10 @@ def change(action, body, row, at, capture):
     for option in plan["chosen"]:
         field = fields[option["field_id"]]
         run = field["run"] if option["action"] == "irrigate" else None
-        tasks.append(dict(benefit=option["benefit_inr"], field_id=field["field_id"], crop=field["crop"], action=option["action"],
-                          by=run["start"] if run else field["cover_by"], stop=run["stop"] if run else None,
+        by = run["start"] if run else field["cover_by"]
+        stop = run["stop"] if run else None
+        tasks.append(dict(text_hi=task_hi(field["crop"], by, stop), benefit=option["benefit_inr"], field_id=field["field_id"], crop=field["crop"], action=option["action"],
+                          by=by, stop=stop,
                           crew_minutes=option["crew_h"] * 60, pump_minutes=option["pump_h"] * 60))
     return dict(state="action_done" if fixed and len(tasks) == len(fixed) else "schedule_generated", resources=limits, conservative=body["conservative"],
                 plan_id=f"P{row['revision']+1}", forecast_fetched_at=data["forecast_fetched_at"],

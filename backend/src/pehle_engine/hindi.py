@@ -45,3 +45,17 @@ def farm_alert_en(crops, deadline):
 SCRIPTS = {crop: demo_alert(crop, stage) for crop, stage in STAGES}
 SCRIPTS["test"] = ("यह एक परीक्षण है। सुबह तीन बजे से पाँच बजे के बीच "
                    "तापमान दो डिग्री सेल्सियस हो सकता है।")
+
+
+def task_hi(crop, by, stop=None):
+    """Spoken times for Sita's whole-hour replay tasks only."""
+    from .timing import timestamp
+
+    def clock(value):
+        h = timestamp(value).hour
+        return ("सुबह " if 4 <= h <= 8 else "रात ") + HOURS[h % 12] + " बजे"
+
+    action = (f"{clock(by)} से {clock(stop)} तक पंप चलाने" if stop
+              else f"{clock(by)} तक फसल ढकने")
+    return (f"सीता जी, यह एक अभ्यास है। {CROPS[crop]} के खेत में {action} की योजना है। "
+            "असली खेत के लिए स्थानीय कृषि विशेषज्ञ से सलाह लें।")

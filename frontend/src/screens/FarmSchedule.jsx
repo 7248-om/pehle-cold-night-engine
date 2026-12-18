@@ -1,3 +1,4 @@
+import HindiAudio from "../HindiAudio.jsx";
 import React, { useEffect, useRef, useState } from "react";
 import { writeFarmStep } from "../apiClient.js";
 import { FARM } from "../replayConfig.js";
@@ -111,6 +112,8 @@ export default function FarmSchedule({ night, runId, onSaved, locked }) {
             {!done && Date.parse(night.now) > Date.parse(task.by) && <p>{t("fieldDo_late")}</p>}
             <p>{task.stop ? formatTime12(task.by) + " – " + formatTime12(task.stop)
               : say("By ", "समय सीमा ") + formatTime12(task.by)} IST</p>
+            {!done && !night.outdated && task.text_hi && Date.parse(night.now) <= Date.parse(task.by) &&
+              <HindiAudio key={task.text_hi} text={task.text_hi} schedule />}
             {done ? <b>✓ {formatTime12(done)}</b> : waiting ? <p>{say("Confirm after the run ends.", "पंप बंद होने के बाद पुष्टि करें।")}</p>
               : <Button disabled={disabled} onClick={() => save("done", { field_id: task.field_id })}>{say("I completed this", "मैंने यह काम किया")}</Button>}
           </article>;
