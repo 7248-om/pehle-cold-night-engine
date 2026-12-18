@@ -273,3 +273,26 @@ test("saved work survives reload and morning completion @phone", async ({ page }
   await expect(work).toContainText("✓");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
 });
+
+test("saved schedule plays offline and syncs a completion on reconnect", async ({page, context}) => {
+  test.skip(!process.env.PEHLE_OFFLINE_TEST, "Production build with a service worker");
+  await freshRun(page);
+  const click = name => page.getByRole("button", {name}).click();
+  await click("Open message");
+  await click(/See what to do/);
+  await click("Save resources");
+  await click("Make plan");
+  await expect(page.locator(".farm-work")).toContainText("Saved schedule");
+  await page.waitForFunction(async () => navigator.serviceWorker.controller &&
+    !!(await caches.match("/")) && !!(await caches.match(document.querySelector(".farm-work audio").src)));
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.getByText("Offline schedule")).toBeVisible();
+  await page.locator("audio").evaluate(el => el.play());
+  await click("Record offline");
+  await expect(page.getByText("Waiting to sync")).toBeVisible();
+  await context.setOffline(false);
+  await expect(clock(page)).toBeVisible({timeout:30000});
+  await tab(page, "My field");
+  await expect(page.locator(".farm-work")).toContainText("✓");
+});

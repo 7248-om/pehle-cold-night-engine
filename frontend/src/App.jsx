@@ -1,3 +1,4 @@
+import { rememberPlan } from "./OfflineFarm.jsx";
 import FieldPlanScreen from "./screens/FieldPlanScreen.jsx";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import AwsTrace from "./AwsTrace.jsx";
@@ -86,7 +87,7 @@ export default function App() {
     setSignedIn(true);
   };
   const signOut = () => {
-    try { sessionStorage.removeItem(LOGIN_KEY); } catch { /* ignore */ }
+    try { sessionStorage.removeItem(LOGIN_KEY); sessionStorage.removeItem("pehle.offline.schedule"); } catch { /* ignore */ }
     setStoryOn(false);
     setSignedIn(false);
   };
@@ -254,6 +255,10 @@ export default function App() {
       if (tapQueue.length) setActionNote("Browser storage unavailable. Sync before refreshing.");
     }
   }, [tapQueue, runMeta?.run_id]);
+
+  useEffect(() => {
+    if (signedIn && runMeta?.run_id) rememberPlan(runMeta.run_id, nightData, uiLang);
+  }, [runMeta?.run_id, nightData, signedIn, uiLang]);
 
   const handleOpenAlert = async () => {
     if (!runMeta?.run_id || confirming.current) return;
