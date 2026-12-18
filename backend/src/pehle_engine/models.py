@@ -16,6 +16,7 @@ class HourlyForecast:
     dew_point_c: float
     cloud_cover_pct: float
     wind_speed_kmh: float
+    interpolated: bool = False
 
 
 @dataclass(frozen=True)
