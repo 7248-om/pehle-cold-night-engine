@@ -176,7 +176,7 @@ class LocalAPI:
             if set(args) - {"as_of"} or any(len(v) != 1 for v in args.values()):
                 invalid("Only as_of is accepted.")
             return 200, self.night(run, meta, farm, args.get("as_of", [None])[0])
-        steps = {"resources": "PUT", "plan": "POST", "done": "PUT"}
+        steps = {"resources": "PUT", "plan": "POST", "done": "PUT", "observations": "PUT"}
         if action in steps and method == steps[action] and not query:
             key = run.key("NIGHT", farm_id=farm_id, night=meta["night"])
             row = self.get(key)

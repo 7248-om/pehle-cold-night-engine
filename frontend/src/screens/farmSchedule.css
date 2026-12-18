@@ -8,3 +8,4 @@
 .farm-work .farm-comparison { background: var(--night); color: var(--on-night); border-radius: var(--radius); padding: var(--s4); }
 .farm-comparison p { color: var(--on-night-muted); margin-block: .6rem; }
 .farm-work fieldset > button { justify-self: start; }
+.farm-work select { display: block; margin-top: .35rem; width: 100%; min-height: 46px; padding: .5rem; font: inherit; border-radius: .5rem; background: white; color: #142f2a; }

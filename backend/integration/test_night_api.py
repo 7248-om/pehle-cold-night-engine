@@ -203,6 +203,16 @@ class NightApiTests(unittest.TestCase):
         self.assertEqual(self.get()["completed"], result["completed"])
 
 
+    def test_morning_review_without_a_schedule(self):
+        values = {"A": "clear", "B": "changes", "C": "unseen"}
+        body = dict(revision=self.open()["revision"], observations=values)
+        self.assertEqual(self.refused(lambda: self.step("observations", body))[0], 400)
+        advance(self.demo, self.run_, "2026-01-15T08:00:00+05:30")
+        body["revision"] = self.get()["revision"]
+        self.step("observations", body)
+        self.assertEqual(self.get()["observations"], values)
+        self.assertNotIn("observations", self.get("?as_of=2026-01-15T05:00:00%2B05:30"))
+
     def test_partial_replan_reserves_completed_work(self):
         inputs = self.inputs(self.open()["revision"])
         saved = self.step("resources", inputs | {"people": 5, "cloth_fields": 2})

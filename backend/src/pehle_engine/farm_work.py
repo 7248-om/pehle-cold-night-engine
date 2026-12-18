@@ -43,6 +43,15 @@ def resources(body, night):
 
 def change(action, body, row, at, capture):
     previous = row.get("work", [{}])[-1]
+    if action == "observations":
+        if timestamp(at).hour != 8 or set(body) != {"revision", "observations"}:
+            raise ValueError("Use the morning review.")
+        values = body["observations"]
+        fields = {field.field_id for field in load_field_fixture()["fields"]}
+        if (not isinstance(values, dict) or set(values) != fields or
+                any(v not in ("unseen", "clear", "changes", "unsure") for v in values.values())):
+            raise ValueError("Choose an observation for every field.")
+        return dict(previous, observations=values, observed_at=at)
     if action == "done":
         if "tasks" not in previous or set(body) != {"revision", "field_id"}:
             raise ValueError("Choose a scheduled field.")
@@ -54,6 +63,8 @@ def change(action, body, row, at, capture):
         completed = {**previous["completed"], body["field_id"]: at}
         state = "action_done" if len(completed) == len(previous["tasks"]) else "schedule_generated"
         return dict(previous, completed=completed, state=state)
+    if timestamp(at).hour == 8:
+        raise ValueError("Planning has ended for this night.")
     if previous.get("completed") and action == "resources":
         raise ValueError("Keep the schedule after work has been recorded.")
     if action == "resources":

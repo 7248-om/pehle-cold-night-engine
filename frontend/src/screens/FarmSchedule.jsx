@@ -127,6 +127,25 @@ export default function FarmSchedule({ night, runId, onSaved, locked }) {
         </details>
       </>}
     </> : <p>{say("No saved resources.", "संसाधन सहेजे नहीं गए।")}</p>}
+    {closed && <form onSubmit={e => {
+      e.preventDefault();
+      save("observations", { observations: Object.fromEntries(new FormData(e.currentTarget)) });
+    }}>
+      <fieldset disabled={disabled}>
+        <legend>{say("What did you see?", "आपने क्या देखा?")}</legend>
+        <p>{say("Record visible changes only. This does not diagnose frost damage.", "केवल दिखाई देने वाले बदलाव लिखें। यह पाले से नुकसान का निदान नहीं है।")}</p>
+        {night.fields.map(f => <label key={f.field_id}>{f.field_id} · {CROP_META[f.crop]?.[lang]}
+          <select name={f.field_id} defaultValue={night.observations?.[f.field_id] ?? "unseen"}>
+            <option value="unseen">{say("Not checked", "जाँच नहीं की")}</option>
+            <option value="clear">{say("No visible changes", "कोई बदलाव नहीं दिखा")}</option>
+            <option value="changes">{say("Visible changes", "बदलाव दिखे")}</option>
+            <option value="unsure">{say("Unsure", "पक्का नहीं")}</option>
+          </select>
+        </label>)}
+        <Button type="submit" variant="primary">{say("Save observations", "अवलोकन सहेजें")}</Button>
+        {night.observed_at && <p role="status">✓ {say("Observations recorded", "अवलोकन दर्ज हुए")} · {formatTime12(night.observed_at)}</p>}
+      </fieldset>
+    </form>}
     <p className="small">{t("alertAdvisory")} {t("fieldForecastEnds")}</p>
   </section>;
 }
