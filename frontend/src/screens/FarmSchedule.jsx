@@ -93,12 +93,12 @@ export default function FarmSchedule({ night, runId, onSaved, locked }) {
         })}
         <p>{say("Illustrative benefit", "अनुमानित लाभ")} · {money(night.benefit)} → {money(night.proposal.benefit)}</p>
       </section>}
-      {!closed && !recorded && <>
+      {!closed && night.state !== "action_done" && <>
         <label><input type="checkbox" checked={safe} disabled={disabled} onChange={e => setSafe(e.target.checked)}/> {t("playSafe")}</label>
         <Button variant="primary" disabled={disabled} onClick={() => save("plan", { conservative: safe })}>
           {night.plan_id ? say("Recalculate plan", "योजना फिर बनाएँ") : say("Make plan", "योजना बनाएँ")}
         </Button>
-        <Button disabled={disabled} onClick={() => edit(true)}>{say("Edit resources", "संसाधन बदलें")}</Button>
+        {!recorded && <Button disabled={disabled} onClick={() => edit(true)}>{say("Edit resources", "संसाधन बदलें")}</Button>}
       </>}
       {night.tasks && <>
         <h3>{say("Saved schedule", "सहेजी गई योजना")} · {recorded}/{night.tasks.length}</h3>

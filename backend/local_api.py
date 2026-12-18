@@ -159,7 +159,7 @@ class LocalAPI:
         night = native(row)
         alert = (night["alert"] and self.get(run.key("ALERT", alert_id=night["alert"]["alert_id"]))) or {}
         view = night_view(night, alert, now, cursor, capture)
-        if (view.get("outdated") and not view.get("completed") and not view["read_only"]
+        if (view.get("outdated") and view["state"] != "action_done" and not view["read_only"]
                 and now.hour != 8):
             preview = change("plan", {"revision": view["revision"], "conservative": view["conservative"]},
                              night, now.isoformat(), capture)

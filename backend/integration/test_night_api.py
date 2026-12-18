@@ -203,6 +203,18 @@ class NightApiTests(unittest.TestCase):
         self.assertEqual(self.get()["completed"], result["completed"])
 
 
+    def test_partial_replan_reserves_completed_work(self):
+        inputs = self.inputs(self.open()["revision"])
+        saved = self.step("resources", inputs | {"people": 5, "cloth_fields": 2})
+        plan = self.step("plan", dict(revision=saved["revision"], conservative=False))
+        self.assertEqual(len(plan["tasks"]), 2)
+        result = self.step("done", dict(revision=plan["revision"], field_id="A"))
+        revised = self.step("plan", dict(revision=result["revision"], conservative=True))
+        self.assertEqual(revised["completed"], result["completed"])
+        self.assertEqual([t for t in revised["tasks"] if t["field_id"] == "A"],
+                         [t for t in plan["tasks"] if t["field_id"] == "A"])
+        self.assertLessEqual(sum(t["crew_minutes"] for t in revised["tasks"]), 600)
+
     def test_pump_completion_requires_finished_run(self):
         inputs = self.inputs(self.open()["revision"])
         saved = self.step("resources", inputs | {"cloth_fields": 0, "pump": [

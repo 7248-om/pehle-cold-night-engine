@@ -53,7 +53,7 @@ def change(action, body, row, at, capture):
         completed = {**previous["completed"], body["field_id"]: at}
         state = "action_done" if len(completed) == len(previous["tasks"]) else "schedule_generated"
         return dict(previous, completed=completed, state=state)
-    if previous.get("completed"):
+    if previous.get("completed") and action == "resources":
         raise ValueError("Keep the schedule after work has been recorded.")
     if action == "resources":
         return dict(state="resources_entered", resources=resources(body, row["night"]))
@@ -62,20 +62,33 @@ def change(action, body, row, at, capture):
     if type(body["conservative"]) is not bool:
         raise ValueError("Choose a margin.")
     limits = previous["resources"]
-    data = build_field_plan(load_field_fixture(), [capture], at, body["conservative"],
-                            {"crew_hours": limits["crew_minutes"] // 60,
-                             "pump_hours": limits["pump_minutes"] // 60}, limits)
+    completed = previous.get("completed", {})
+    fixed = [task for task in previous.get("tasks", []) if task["field_id"] in completed]
+    fixture = load_field_fixture()
+    fixture["fields"] = [f for f in fixture["fields"] if f.field_id not in completed]
+    remaining = dict(limits)
+    for task in fixed:
+        remaining["crew_minutes"] -= task["crew_minutes"]
+        remaining["pump_minutes"] -= task["pump_minutes"]
+        if remaining["cloth_fields"] is not None and task["action"] == "cover":
+            remaining["cloth_fields"] -= 1
+        if remaining["diesel_l"] is not None:
+            remaining["diesel_l"] -= task["pump_minutes"] // 60 * fixture["actions"]["irrigate"].rate_l_per_h
+    data = build_field_plan(fixture, [capture], at, body["conservative"],
+                            {"crew_hours": remaining["crew_minutes"] // 60,
+                             "pump_hours": remaining["pump_minutes"] // 60}, remaining)
     plan = data["plan"]
     fields = {f["field_id"]: f for f in data["fields"]}
-    tasks = []
+    tasks = list(fixed)
+    carried = sum(task["benefit"] for task in fixed)
     for option in plan["chosen"]:
         field = fields[option["field_id"]]
         run = field["run"] if option["action"] == "irrigate" else None
-        tasks.append(dict(field_id=field["field_id"], crop=field["crop"], action=option["action"],
+        tasks.append(dict(benefit=option["benefit_inr"], field_id=field["field_id"], crop=field["crop"], action=option["action"],
                           by=run["start"] if run else field["cover_by"], stop=run["stop"] if run else None,
                           crew_minutes=option["crew_h"] * 60, pump_minutes=option["pump_h"] * 60))
-    return dict(state="schedule_generated", resources=limits, conservative=body["conservative"],
+    return dict(state="action_done" if fixed and len(tasks) == len(fixed) else "schedule_generated", resources=limits, conservative=body["conservative"],
                 plan_id=f"P{row['revision']+1}", forecast_fetched_at=data["forecast_fetched_at"],
                 tasks=sorted(tasks, key=lambda t: t["by"]), skipped=plan["skipped"],
-                benefit=plan["total_benefit_inr"], greedy=plan["greedy"]["total_benefit_inr"],
-                completed={})
+                benefit=carried + plan["total_benefit_inr"], greedy=carried + plan["greedy"]["total_benefit_inr"],
+                completed=completed)
