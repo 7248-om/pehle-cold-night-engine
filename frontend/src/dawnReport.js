@@ -1,7 +1,7 @@
 import { blanketPlan } from "./blanketPlan.js";
 
 const AUDIENCES = { farmer: "Farmer crop advice", shelter: "Shelter supplies", volunteer: "Volunteer blankets" };
-const CLAIMED = new Set(["claimed", "picked_up", "delivered"]);
+const CLAIMED = new Set(["claimed", "picked_up", "delivered", "verified"]);
 const parse = iso => Date.parse(String(iso).replace(/(\.\d{3})\d+/, "$1"));
 
 // Minutes from send to confirmation for each confirmed alert, smallest first.

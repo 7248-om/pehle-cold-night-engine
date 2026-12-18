@@ -247,3 +247,7 @@ main button { min-width: 44px; }
 .network-row { margin-top: .5rem; }
 .network-queue { display: flex; justify-content: space-between; align-items: center; gap: .5rem; flex-wrap: wrap; padding: .6rem 1rem; background: #fef3c7; color: #78350f; font-weight: 600; }
 .network-queue button { min-height: 44px; padding: .3rem .9rem; border-radius: 10px; border: 0; background: #78350f; color: #fff; font-weight: 700; cursor: pointer; }
+
+/* Shelter receipt (T6.4) */
+.fulfill .receipt { padding: .5rem 0; border-top: 1px solid #e2e8f0; }
+.fulfill .receipt button { min-height: 44px; }

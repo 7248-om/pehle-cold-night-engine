@@ -61,5 +61,5 @@ export function zoneMap(dispatch, plan, { width = 600, height = 320, vertical = 
   return { zones: placed, points, arrows };
 }
 
-export const STATUS_WORDS = { available: "planned", claimed: "reserved", picked_up: "picked up", delivered: "delivered" };
+export const STATUS_WORDS = { available: "planned", claimed: "reserved", picked_up: "picked up", delivered: "delivered", verified: "received" };
 export const routeLabel = route => route.bundles.map(b => `${b.id} ${STATUS_WORDS[b.status] ?? b.status}`).join(", ");

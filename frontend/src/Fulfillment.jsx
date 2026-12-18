@@ -2,7 +2,7 @@ import React from "react";
 import { canClaim, claimLockMessage } from "./claimGate.js";
 
 const volunteers = { V1: "Isha", V2: "Kabir" };
-const labels = { donated: "Donated", claimed: "Assigned", reassigned: "Reassigned", picked_up: "Picked up", delivered: "Delivered" };
+const labels = { donated: "Donated", claimed: "Assigned", reassigned: "Reassigned", picked_up: "Picked up", delivered: "Delivered", verified: "Receipt recorded" };
 
 export default function Fulfillment({ data, actor, busy, submit, volunteerDecision = null, practice = false }) {
   const coordinator = actor === "C1";
@@ -56,6 +56,19 @@ export default function Fulfillment({ data, actor, busy, submit, volunteerDecisi
               {b.status === "claimed" ? "Pick up" : "Deliver"} {b.bundle_id}
             </button>}
         </div>)}
+      {coordinator && data.bundles.filter(b => ["delivered", "verified"].includes(b.status)).map(b => {
+        const shelterZone = zone(b.destination_zone_id);
+        return (
+          <div key={b.bundle_id + "-receipt-" + b.revision} className="receipt">
+            <p><strong>{b.bundle_id} · {b.quantity} blankets</strong> · delivered to {shelterZone} shelter by {volunteers[b.volunteer_id]}</p>
+            {b.status === "verified"
+              ? <strong>✓ Shelter receipt recorded</strong>
+              : <button disabled={busy} onClick={() => submit({ bundle_id: b.bundle_id, revision: b.revision ?? 0, action: "verify" })}>
+                  Record shelter receipt for {b.bundle_id}
+                </button>}
+          </div>
+        );
+      })}
       <details>
         <summary>Dispatch history · {events.length} events</summary>
         <ol>{events.map(e => <li key={e.event_id}>
