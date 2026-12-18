@@ -20,3 +20,12 @@ def interpolate_hourly(series):
                                       value("temp_2m_c"), value("dew_point_c"),
                                       value("cloud_cover_pct"), value("wind_speed_kmh"), True))
     return out + series[-1:]
+
+
+def field_temperature(hour, field, pooling):
+    calm = max(0, 1 - hour.wind_speed_kmh / pooling["w0_kmh"])
+    clear = 1 - hour.cloud_cover_pct / 100
+    pool = pooling["d_max_c"] * field.depression * calm * clear
+    rad = compute_radiative_adjustment(hour)
+    return dict(air_c=hour.temp_2m_c, radiative_c=rad, pooling_c=round(pool, 2),
+                field_c=round(hour.temp_2m_c - rad - pool, 2))
