@@ -41,3 +41,7 @@ For the demo, a spread of **2.5°C or more** sets the nightly rating to WATCH be
 | −2.25°C and +0.25°C | 2.50°C | WATCH |
 
 WATCH flags uncertainty. Cost-loss decisions still compare each audience’s event score with its threshold. For each active decision, the engine tests warming every hourly air temperature and dew point together in 0.5°C increments up to 5°C. Wind, cloud and dew-point gap stay fixed. It reports the first tested change that clears the alert, or states that the alert persists. These hypothetical scenarios do not predict a change in weather. Uniform warming can clear an alert while disagreement keeps the rating at WATCH.
+
+## Field plan action profiles
+
+Both profiles in [fields.demo.json](../backend/data/fields.demo.json) have source **placeholder**. The assumed 50% irrigation and 80% cover effects, lead and buffer times, pump rate and minimum duration have no local trial evidence. See the [full input table](field-plan.md). Crop references do not establish these assumptions.

@@ -95,3 +95,9 @@ In forecast mode both API adapters check the destination zone’s volunteer wind
 Dashboard `sent_total` includes alerts that subsequently cleared. The dawn report uses this historical count while the active dashboard denominator excludes cleared alerts.
 
 The simulated offline switch queues confirmation taps in this browser tab, scoped to the current replay. Sync retains failed taps until the server acknowledges their alert. Reset starts a different run. Switching runs, closing the tab or restarting the server cannot be used to resume queued work.
+
+## Field plan
+
+`GET /v1/runs/{run_id}/field-plan` reads a simulated plan without changing the replay. Coordinators and F07 can request an ISO timestamp in `as_of` (defaults to run clock) and `conservative=true` or `false` (default). Only coordinators can set `crew_hours` and `pump_hours` independently to whole numbers from 0 through 24. Encode a timezone plus sign as %2B.
+
+Example query for midnight IST is `?as_of=2026-01-15T00:00:00%2B05:30&crew_hours=7&pump_hours=6`. Before the first capture, expect `status=no_forecast`. Otherwise `status=ok` includes forecast time, hourly fields, windows, schedules, chosen and skipped options under `plan`, greedy comparison, sensitivity, assumptions and input hash. See [calculation and limitations](field-plan.md).

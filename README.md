@@ -6,6 +6,12 @@
 
 [Open the Sydney demo](https://825wnn933i.execute-api.ap-southeast-2.amazonaws.com) · [Run locally](#quick-start) · [Decision rule](docs/cost-loss.md) · [Adapt to your village](docs/adapt.md) · [Demo script](content/demo_script.md) · [Project checklist](docs/project-tasks.md) · [Competition review](docs/competition-review.md)
 
+## Field plan
+
+[Open Sita’s farm at midnight](https://825wnn933i.execute-api.ap-southeast-2.amazonaws.com/?tab=fields&at=00:00). Add three pump hours and one crew hour to include mustard alongside potatoes. Switch on **Conservative margin** to see why the longer run no longer fits. These [illustrative calculations](docs/field-plan.md) dispatch no actions.
+
+![Midnight Field plan with forecast chart and crew and pump constraints](docs/evidence/field-plan.png)
+
 ## What to try
 
 Open [story mode](http://localhost:5173/?story=1) for a seven-step guided tour, or follow these steps yourself:
@@ -22,7 +28,7 @@ Other views:
 
 - **सरल / Simple** and **बड़ा / 125%** on the farmer phone toggle an icon-first card and 125% text scale; the full view also includes a collapsed **SMS template preview** showing UCS-2 segment counts and a DLT note (no SMS is sent). The icons have not been tested with farmers.
 - **Community** starts with ranked next actions for the coordinator (including same-zone confirmed neighbour check-in suggestions when available) and lists screened unalerted wheat farmers in **Why not alerted?**.
-- Links such as `http://localhost:5173/?at=03:00&tab=dispatch` open a given time and screen (`overview`, `forecast`, `farmer`, `community`, `dispatch`, `report`; older `cost-loss` and `dashboard` links still work). Earlier times in an existing run open as read-only previews.
+- Links such as `http://localhost:5173/?at=03:00&tab=dispatch` open a given time and screen (`overview`, `forecast`, `fields`, `farmer`, `community`, `dispatch`, `report`; older `cost-loss` and `dashboard` links still work). Earlier times in an existing run open as read-only previews.
 - The farmer phone has a collapsed **keypad menu** (1 = Done, 2 = hear again) and an **Offline (simulated)** switch: Done taps queue on the phone and **Sync** sends them, recorded once. No network or phone call is involved.
 - **Community** also has a printable **call list** (names and zones only), the night's **alert load**, and a **हिंदी (draft)** switch. The Hindi has not been reviewed by a fluent speaker.
 - **Forecast & cutoffs** has an **Explore further** section with **What if the cutoff were different?**, **Three crops, one night** (mustard is a demo placeholder) and **Does it cry wolf on a mild night?**, which points to a saved December forecast that crosses no cutoff.
