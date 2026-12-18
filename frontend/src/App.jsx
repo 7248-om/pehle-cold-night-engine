@@ -2,6 +2,7 @@ import CropEvidence from "./CropEvidence.jsx";
 import AwsTrace from "./AwsTrace.jsx";
 import Counterfactual from "./Counterfactual.jsx";
 import WhatIfCutoffs from "./WhatIfCutoffs.jsx";
+import CropCompare from "./CropCompare.jsx";
 import DawnReport from "./DawnReport.jsx";
 import HowItRuns from "./HowItRuns.jsx";
 import NextActions from "./NextActions.jsx";
@@ -457,6 +458,7 @@ export default function App() {
           <NightOverview forecast={decisionsData} onSelect={setActiveTab} busy={actionBusy} />
           <Counterfactual forecast={decisionsData} />
           <WhatIfCutoffs runId={runMeta?.run_id} farmerId={farmerId} current={decisionsData} />
+          <CropCompare runId={runMeta?.run_id} asOf={decisionsData.as_of} />
           {!practice && <NightTimeline forecast={decisionsData} dashboard={dashboardData} dispatch={dispatchData} />}
           {tickIndex === REPLAY_TICKS.length - 1 && !practice && dashboardData && dispatchData && (
             <DawnReport forecast={decisionsData} dashboard={dashboardData} dispatch={dispatchData} />

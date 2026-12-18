@@ -211,3 +211,17 @@ main button { min-width: 44px; }
 .what-if td, .what-if th { padding: .4rem .3rem; border-bottom: 1px solid #e2e8f0; text-align: left; }
 .what-if .what-if-current { font-weight: 700; background: #fef3c7; }
 .what-if small { color: #475569; }
+
+/* Three crops, one night (T3.2) */
+.crop-compare summary { cursor: pointer; }
+.crop-compare-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: .75rem; margin: .5rem 0; }
+.crop-compare section { padding: .75rem; border-radius: 10px; border: 1px solid #e2e8f0; background: #fff; }
+.crop-compare section[data-alert=true] { border-color: #15803d; }
+.crop-compare h4 { margin: 0; text-transform: capitalize; }
+.crop-compare h4 small, .crop-compare dd small { font-weight: 400; color: #475569; }
+.crop-compare .crop-who { margin: .2rem 0 .5rem; font-size: .85rem; color: #475569; }
+.crop-compare dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: .2rem .6rem; font-size: .88rem; }
+.crop-compare dt { color: #475569; }
+.crop-compare dd { margin: 0; font-weight: 600; }
+.crop-compare .crop-decision { margin: .6rem 0 0; font-weight: 700; }
+.crop-compare section[data-alert=true] .crop-decision { color: #166534; }
