@@ -1,5 +1,6 @@
 import React from "react";
 import "./community.css";
+import { alertLoad } from "./alertLoad.js";
 
 const stages = {
   FLAGGED: { rank: 0, hint: "Check in directly" },
@@ -7,6 +8,7 @@ const stages = {
   PENDING: { rank: 2, hint: "Awaiting first reply" },
 };
 const outcomes = { false_alarm: "False alarm", correct_alert: "Correct alert" };
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const day = new Intl.DateTimeFormat("en-IN", {
   day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata",
 });
@@ -14,6 +16,7 @@ const day = new Intl.DateTimeFormat("en-IN", {
 export default function CommunityDashboard({ data }) {
   const { confirmed, total, follow_up: queue, history, not_alerted: notAlerted = [] } = data;
   const flagged = queue.filter(row => row.status === "FLAGGED");
+  const load = alertLoad(data.alert_events ?? [], history ?? []);
   const sorted = [...queue].sort((a, b) => stages[a.status].rank - stages[b.status].rank);
   return (
     <div className="community">
@@ -55,6 +58,13 @@ export default function CommunityDashboard({ data }) {
         <section>
           <h3>Simulated alert history</h3>
           <p>Fictional outcomes for the demo. A farmer’s reply only confirms they reviewed the advice.</p>
+          {data.forecast_driven && load.alerts > 0 && (
+            <p className="alert-load">
+              <strong>Alert load tonight:</strong> at most {plural(load.maxAlertsPerFarmer, "alert")} and {plural(load.maxMessagesPerFarmer - load.maxAlertsPerFarmer, "reminder")} per farmer
+              ({load.alerts} alerts, {load.reminders} reminders). Each farmer gets one alert per night, however often the forecast updates.
+              {load.pastNights > 0 && <> Past record (simulated): {load.pastFalseAlarms} false {load.pastFalseAlarms === 1 ? "alarm" : "alarms"} in {load.pastNights} alert nights. Too many false alarms teach people to ignore alerts.</>}
+            </p>
+          )}
           <ul>
             {history.map((row, index) => (
               <li className="community-line" key={row.night + index}>
