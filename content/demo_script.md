@@ -9,23 +9,23 @@
 
 ## Script
 
-Each row is one story step. Press **Next →** to move on. The narration is 265 words, about 1:50 of speech at 140–150 words a minute. The rest of each slot is clicking and pauses.
+Each row is one story step. Press **Next →**, or the → key, to move on. The narration is 279 words, about 1:55 of speech at 140–150 words a minute. The rest of each slot is clicking and pauses.
 
 | Time | Story step and what to click | Narration |
 | --- | --- | --- |
 | 0:00–0:20 | **1. Who acts first?** Point at the three action cards, then the comparison table | "On a frost night, a farmer, a shelter and volunteers need different lead times. One cold-night rule would alert all of them at nine. Pehle uses the same simulated forecast but gives each action its own cutoff, so the farmer starts at nine, the shelter at midnight and volunteers at three." |
 | 0:20–0:35 | Stay on step 1. Point at the scores | "The farmer acts when the model-agreement score is above twenty percent, shelters above thirty-five, volunteers above half. These are demo cutoffs and agreement scores, not frost probabilities." |
 | 0:35–1:00 | **2. Sita's Hindi advisory**. Tap **सरल / Simple**, play the audio, tap **हो गया** | "Sita gets her advisory in Hindi. The simple view puts the audio first, a clock for the deadline and one big button. She taps Done. That records that she saw it. It is not proof her crop was protected." |
-| 1:00–1:20 | **3. Follow-up at midnight**. Point at the next actions list | "By midnight seven farmers haven't replied after a reminder. Pehle ranks who to visit first, by zone vulnerability, and says why for each line." |
-| 1:20–1:35 | **4. Blanket shortage** | "Shelters need twenty-seven blankets. Stock covers fifteen. Twelve are still missing, and the plan keeps that gap visible instead of hiding it." |
-| 1:35–2:05 | **5. Two volunteers, one bundle**. Open **Show AWS calls**, then press **Race Isha and Kabir for B1** | "At three, two volunteers try to reserve the same bundle. One DynamoDB transaction commits the reservation, the stock change and the receipt together. That's Boto3 against Moto, running locally. The other volunteer gets a clear message and is offered B2 instead." |
+| 1:00–1:20 | **3. Follow-up at midnight**. Point at the next actions list, then **Why not alerted?** | "By midnight seven farmers haven't replied after a reminder. Pehle ranks who to visit first and says why. Two wheat growers were never alerted, because no model reached their crop's boundary." |
+| 1:20–1:35 | **4. Blanket shortage**. Point at the locked claim buttons | "Shelters need twenty-seven blankets. Stock covers fifteen. Twelve are still missing, and that gap stays visible. Volunteers can't claim yet; their window opens at three." |
+| 1:35–2:05 | **5. Two volunteers, one bundle**. Open **Show AWS calls**, then press **Race Isha and Kabir for B1** | "At three, two volunteers try to reserve the same bundle. One DynamoDB transaction commits the reservation, the stock change and the receipt together. That's Boto3 against Moto, running locally. The other volunteer is told why and offered B2, the next bundle, going to North fields." |
 | 2:05–2:30 | **6. Dawn**. Scroll through the timeline and night report, then open **How it runs** | "By dawn the timeline shows the whole night, and the report lists who replied, who still needs a visit and the blanket shortfall. All simulated. How it runs shows what is emulated locally and what the SAM template defines for AWS. Nothing is deployed." |
 | 2:30–2:45 | Stay on the night report's pilot questions | "Next we'd test the advisory and the icons with Hindi-speaking growers, and the cutoffs with shelter coordinators." |
 
 ## If something goes wrong
 
 - **No Hindi audio:** the simple view shows the full Hindi text instead. Say: "This device has no Hindi voice, so the message is shown as text."
-- **A different volunteer wins the race:** read the names from the message on screen. Say: "*Name* reserved it first, so *the other name* is offered B2." Don't assume Isha wins.
+- **A different volunteer wins the race:** read the names from the message on screen. Say: "*Name* reserved it first, so *the other name* is offered B2." Don't assume Isha wins. If B2 is already taken, read the bundle and zone from the message.
 - **The server stops:** the banner says the server can't be reached. Restart `./scripts/demo.sh`, press **Start a new run**, then jump back with the story step buttons. Any step can be opened directly.
 - **The app won't load at all:** play the backup take, or step through `docs/evidence/` screenshots with the same narration. Then run `backend/showcase.py` in the terminal as the AWS SDK proof.
 
