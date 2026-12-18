@@ -4,6 +4,7 @@ import Counterfactual from "./Counterfactual.jsx";
 import WhatIfCutoffs from "./WhatIfCutoffs.jsx";
 import CropCompare from "./CropCompare.jsx";
 import ZoneMap from "./ZoneMap.jsx";
+import { enqueueTap, replayQueue, syncSummary } from "./offlineQueue.js";
 import DawnReport from "./DawnReport.jsx";
 import HowItRuns from "./HowItRuns.jsx";
 import NextActions from "./NextActions.jsx";
@@ -111,6 +112,9 @@ export default function App() {
   const [actionBusy, setActionBusy] = useState(false);
   const [error, setError] = useState(null);
   const [reroute, setReroute] = useState(null);
+  // Simulated network switch for the farmer phone (N09). Off queues Done taps until Sync.
+  const [offline, setOffline] = useState(false);
+  const [tapQueue, setTapQueue] = useState([]);
   const [actionNote, setActionNote] = useState("");
   const [storyOn, setStoryOn] = useState(storyRequested);
   const [storyIndex, setStoryIndex] = useState(0);
@@ -210,6 +214,8 @@ export default function App() {
       setLoading(true);
       setError(null);
       setActionNote("");
+      setTapQueue([]);
+      setOffline(false);
       try {
         const scenario = reqId.startsWith("practice-") ? "community.demo" : "community.forecast";
         const meta = await startRun(reqId, scenario);
@@ -254,6 +260,11 @@ export default function App() {
   }, [runMeta?.run_id, currentTick.iso, farmerId, loadRunState]);
 
   const handleConfirmDone = async () => {
+    if (offline && runMeta?.run_id && alertData && alertData.status !== "CONFIRMED") {
+      setTapQueue(q => enqueueTap(q, { alertId: alertData.alert_id, farmerId: alertData.farmer_id, tappedAt: currentTick.iso }));
+      setActionNote(`Network off (simulated): Done for ${alertData.alert_id} is queued on the phone.`);
+      return;
+    }
     if (!runMeta?.run_id || !alertData || alertData.status === "CONFIRMED" || confirming.current) return;
     confirming.current = true;
     setActionBusy(true);
@@ -264,6 +275,27 @@ export default function App() {
       await loadRunState(runMeta.run_id, currentTick.iso, farmerId);
     } catch (err) {
       setError({ status: err.status, code: err.code, message: err.message, retryable: err.retryable });
+    } finally {
+      confirming.current = false;
+      setActionBusy(false);
+    }
+  };
+
+  const handleSync = async () => {
+    if (!runMeta?.run_id || !tapQueue.length || confirming.current) return;
+    confirming.current = true;
+    setActionBusy(true);
+    setOffline(false);
+    try {
+      const results = await replayQueue(tapQueue, t => confirmAlert(runMeta.run_id, t.alertId, t.farmerId));
+      const s = syncSummary(results);
+      setTapQueue([]);
+      setActionNote(`Synced ${s.sent} of ${s.taps} queued ${s.taps === 1 ? "tap" : "taps"}: ` +
+        `${s.confirmations} ${s.confirmations === 1 ? "confirmation" : "confirmations"} recorded` +
+        (s.confirmedAt ? ` at ${formatIst(s.confirmedAt)}` : "") +
+        (s.taps > s.confirmations && s.deduplicated ? ". Repeat taps returned the same record, so nothing was counted twice." : ".") +
+        (s.failed ? ` ${s.failed} failed; tap Done again.` : ""));
+      await loadRunState(runMeta.run_id, currentTick.iso, farmerId);
     } finally {
       confirming.current = false;
       setActionBusy(false);
@@ -613,7 +645,9 @@ export default function App() {
             ) : alertData ? (
               <FarmerPhone key={alertData.alert_id} alert={alertData} forecast={decisionsData}
                 communityTotal={dashboardData?.community_size ?? dashboardData?.total} communityConfirmed={dashboardData?.confirmed}
-                busy={loading || actionBusy} onDone={handleConfirmDone} />
+                busy={loading || actionBusy} onDone={handleConfirmDone}
+                network={{ offline, queued: tapQueue.filter(t => t.alertId === alertData.alert_id).length,
+                  setOffline, onSync: handleSync }} />
             ) : !practice && decisionsData && !decisionsData.read_only && !error ? (
               <div role="status">
                 <h3>No alert sent · {FARMER_PROFILES.find(f => f.farmerId === farmerId)?.label}</h3>

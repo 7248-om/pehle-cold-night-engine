@@ -14,7 +14,7 @@ function percent(value) {
   return (value * 100).toLocaleString("hi-IN", { maximumFractionDigits: 2 }) + "%";
 }
 
-export default function FarmerPhone({ alert, forecast, communityTotal, communityConfirmed, busy, onDone }) {
+export default function FarmerPhone({ alert, forecast, communityTotal, communityConfirmed, busy, onDone, network }) {
   const farmer = forecast.decisions.find(d => d.audience === "farmer");
   const confirmed = alert.status === "CONFIRMED";
   const others = communityTotal - 1;
@@ -50,7 +50,21 @@ export default function FarmerPhone({ alert, forecast, communityTotal, community
         </div>
         <h3 style={{ margin: "0.3rem 0", fontSize: "1.3em" }}>{alert.farmer_name} · पाले की आशंका</h3>
         <span>{confirmed ? "पुष्टि दर्ज हो गई" : "पुष्टि बाकी है"}</span>
+        {network && !confirmed && (
+          <div className="network-row">
+            <button type="button" className="simple-toggle" aria-pressed={network.offline}
+              onClick={() => network.setOffline(!network.offline)}>
+              {network.offline ? "नेटवर्क बंद" : "नेटवर्क चालू"} <span lang="en">· {network.offline ? "Offline" : "Online"} (simulated)</span>
+            </button>
+          </div>
+        )}
       </header>
+      {network?.queued > 0 && (
+        <div className="network-queue" role="status">
+          <span>{network.queued} पुष्टि फ़ोन में रुकी है <span lang="en">· {network.queued} queued, not sent</span></span>
+          <button type="button" onClick={network.onSync} disabled={busy}>भेजें <span lang="en">· Sync</span></button>
+        </div>
+      )}
       {simple ? (
         <SimpleCard alert={alert} busy={busy} confirmed={confirmed} expired={expired}
           onDone={onDone} onFull={() => setSimple(false)} />

@@ -242,3 +242,8 @@ main button { min-width: 44px; }
 .zone-map h3 small { font-weight: 400; color: #475569; }
 .zone-map svg { display: block; max-width: 100%; height: auto; }
 .zone-map-key { margin: .5rem 0 0; font-size: .82rem; color: #475569; }
+
+/* Simulated offline queue (N09) */
+.network-row { margin-top: .5rem; }
+.network-queue { display: flex; justify-content: space-between; align-items: center; gap: .5rem; flex-wrap: wrap; padding: .6rem 1rem; background: #fef3c7; color: #78350f; font-weight: 600; }
+.network-queue button { min-height: 44px; padding: .3rem .9rem; border-radius: 10px; border: 0; background: #78350f; color: #fff; font-weight: 700; cursor: pointer; }
