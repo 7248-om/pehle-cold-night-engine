@@ -238,9 +238,24 @@ export default function App() {
     []
   );
 
+  // The night starts at the first sign-in, because starting it can message a real phone.
+  const started = useRef(false);
   useEffect(() => {
+    if (!signedIn || started.current) return;
+    started.current = true;
     initDemoRun(initialRequest);
-  }, [initDemoRun, initialRequest]);
+  }, [signedIn, initDemoRun, initialRequest]);
+
+  // Follow a WhatsApp message until WhatsApp accepts or refuses it.
+  useEffect(() => {
+    if (!nightData?.message?.pending || !runMeta?.run_id) return;
+    let stale = false;
+    const timer = setTimeout(() => {
+      fetchNight(runMeta.run_id, { ...FARM, asOf: currentTick.iso })
+        .then(next => { if (!stale) setNightData(next); }).catch(() => {});
+    }, 2000);
+    return () => { stale = true; clearTimeout(timer); };
+  }, [nightData, runMeta?.run_id, currentTick.iso]);
 
   useEffect(() => {
     if (!runMeta?.run_id) return;

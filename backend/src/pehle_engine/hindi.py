@@ -25,14 +25,19 @@ CROPS = {"potato": "आलू", "mustard": "सरसों", "wheat": "गे�
 HOURS = ("बारह", "एक", "दो", "तीन", "चार", "पाँच", "छह", "सात", "आठ", "नौ", "दस", "ग्यारह")
 
 
-def farm_alert_hi(crops, deadline):
-    """Whole hours only, written as words so every voice reads them the same way."""
+def farm_alert_parts(crops, deadline):
+    """The crops and the deadline. Whole hours only, as words so every voice reads them the same way."""
     names = [CROPS[c] for c in crops]
     listed = " और ".join(filter(None, [", ".join(names[:-1]), names[-1]]))
     when = "अभी"
     if deadline:
         part = "सुबह" if 4 <= deadline.hour < 12 else "रात"
         when = f"{part} {HOURS[deadline.hour % 12]} बजे से पहले"
+    return listed, when
+
+
+def farm_alert_hi(crops, deadline):
+    listed, when = farm_alert_parts(crops, deadline)
     return f"यह एक अभ्यास है। आज रात आपके {listed} के खेत में पाला लग सकता है। {when} देखें कि क्या करना है।"
 
 

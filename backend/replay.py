@@ -23,10 +23,10 @@ def native(value):
 def check_farms(demo, run, meta, snapshots, now, crops, alerted):
     """The scheduled 21:00 check, repeated for each newer capture.
 
-    Returns the writes, the farmers it covers and the farms whose risk has passed.
+    Returns the writes, the farmers it covers, the farms whose risk has passed and the new alerts.
     """
     rules = {(r["crop"], r["stage"]): r for r in crops}
-    writes, covered, passed = [], set(), set()
+    writes, covered, passed, sent = [], set(), set(), []
     for farm in demo.rows(run, "FARM"):
         farmer_id = farm["farmer_id"]
         covered.add(farmer_id)
@@ -45,9 +45,10 @@ def check_farms(demo, run, meta, snapshots, now, crops, alerted):
             writes.append(save_night(run, record, saved and saved["revision"]))
         if night["alert"] and farmer_id not in alerted:
             writes.extend(farm_alert(run, night, farm["zone_id"], farmer_id, now))
+            sent.append(night["alert"])
         if night["alert"] and not any(f["at_risk"] for f in night["checks"][-1]["fields"]):
             passed.add(farmer_id)
-    return writes, covered, passed
+    return writes, covered, passed, sent
 
 
 def advance(demo, run, as_of, farmer_id="F07"):
@@ -117,7 +118,7 @@ def advance(demo, run, as_of, farmer_id="F07"):
         alerts = list(demo.rows(run, "ALERT"))
         alerted = {a["farmer_id"] for a in alerts}
         # Farms with their own fields are checked field by field. Everyone else uses a crop profile.
-        writes, covered, passed = check_farms(demo, run, meta, snapshots, now, crops, alerted)
+        writes, covered, passed, sent = check_farms(demo, run, meta, snapshots, now, crops, alerted)
         pending.extend(writes)
         if meta["scenario"] == FORECAST:
             pending.extend(create_alerts(run, farmers.values(), decisions, alerted | covered, now, meta["night"]))
@@ -137,6 +138,10 @@ def advance(demo, run, as_of, farmer_id="F07"):
                                           ":now": now.isoformat()},
         }})
         demo.client.transact_write_items(TransactItems=transact_items(demo.table.name, pending))
+        # After the commit, so a retry can never send twice. The scripted practice run never sends.
+        if demo.on_alert and meta["scenario"] == FORECAST:
+            for alert in sent:
+                demo.on_alert(run, alert)
     result.update(run_id=run.run_id, farmer_id=farmer_id, as_of=now.isoformat(),
                   age_minutes=int((now - captures[-1][0]).total_seconds() // 60),
                   read_only=preview, cursor=(cursor if preview else now).isoformat())

@@ -20,8 +20,8 @@ test("every step has a known status and nothing claims to be live", () => {
   }
 });
 
-test("steps marked emulated or defined name a resource; only 'not built' may name none", () => {
-  for (const s of STEPS) assert.equal(s.resources.length === 0, s.status === "none", s.step);
+test("only optional or not-built steps name no AWS resource", () => {
+  for (const s of STEPS) assert.equal(s.resources.length === 0, ["none", "optional"].includes(s.status), s.step);
 });
 
 test("the hosted build marks only parts that run on AWS, using hosted resources", async () => {
@@ -34,6 +34,7 @@ test("the hosted build marks only parts that run on AWS, using hosted resources"
     assert.ok(s.resources.includes("HostedFunction"), s.step);
     for (const name of s.resources) assert.ok(resources.has(name), name);
   }
+  assert.equal(hosted.find(s => s.step === "Messages to real people").status, "none");
   for (const step of ["Night check starts", "Reminders and flags", "Hindi voice", "Messages to real people"]) {
     assert.notEqual(hosted.find(s => s.step === step).status, "aws", step);
   }

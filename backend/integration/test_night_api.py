@@ -1,12 +1,15 @@
 """Stage 1 over the API: notification, opening it once, reminders and previews."""
 import sys
 import unittest
+from contextlib import redirect_stdout
+from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from local_demo import LocalAPI, Run, advance, offline_stack
 from local_api import Problem
+from whatsapp import WhatsApp
 
 BASE = "/v1/runs/night/farms/farm-F07/"
 
@@ -149,6 +152,29 @@ class NightApiTests(unittest.TestCase):
             self.assertTrue(self.get()["alert"]["risk_passed"])
             self.assertFalse(self.get("?as_of=2026-01-14T21:15:00%2B05:30")["alert"]["risk_passed"])
         self.assertEqual(self.alert()["status"], "CLEARED")
+
+    def test_whatsapp_gets_the_alert_once_per_night_and_shows_its_status(self):
+        self.assertNotIn("message", self.get())
+        calls = []
+
+        def call(path, body=None):
+            calls.append(body)
+            return {"messages": [{"id": "wamid.1"}]}
+        self.demo.use_messenger(WhatsApp("token", "111", "222", "910000012345",
+                                         call=call, start=lambda work: work()))
+        with redirect_stdout(StringIO()):
+            self.demo.seed(Run("practice"), "community.demo")
+            self.assertEqual(calls, [])
+            self.demo.seed(Run("real"), "community.forecast")
+            for clock in ("15T00:00", "14T21:15", "15T05:00"):
+                advance(self.demo, Run("real"), f"2026-01-{clock}:00+05:30")
+        self.assertEqual(len(calls), 1)
+        auth = "Bearer " + self.api.session(Run("real"), "F07")["token"]
+        night = self.api.request("GET", "/v1/runs/real/farms/farm-F07/night", auth)[1]
+        for value in calls[0]["template"]["components"][0]["parameters"]:
+            self.assertIn(value["text"], night["alert"]["text_hi"])
+        self.assertEqual(night["message"],
+                         {"channel": "whatsapp", "status": "accepted", "reason": None, "pending": False})
 
 
 

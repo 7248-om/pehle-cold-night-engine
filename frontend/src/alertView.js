@@ -28,3 +28,12 @@ export function captureText(iso, lang) {
   }).format(new Date(iso));
   return `${day}, ${formatTime12(iso)}`;
 }
+
+const FAILED_KEYS = { not_allowed: "waNotAllowed", window: "waWindow", keys: "waKeys", setup: "waKeys", limit: "waLimit" };
+
+// What to say about the WhatsApp message, or null when this demo does not send one.
+export function messageNote(message) {
+  if (!message) return null;
+  if (message.status === "failed") return { tone: "warn", key: FAILED_KEYS[message.reason] ?? "waFailed" };
+  return { tone: "info", key: message.status === "accepted" ? "waAccepted" : "waSending" };
+}

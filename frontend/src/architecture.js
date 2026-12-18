@@ -6,6 +6,7 @@ export const STATUS = {
   emulated: "Emulated locally · Moto",
   local: "Runs locally",
   defined: "Defined in SAM · not deployed",
+  optional: "Optional · off by default",
   none: "Not built",
 };
 
@@ -54,10 +55,10 @@ export const STEPS = [
   },
   {
     step: "Messages to real people",
-    demo: "In-app only; nothing is sent",
+    demo: "One WhatsApp alert to one phone you own, through Meta's WhatsApp Cloud API. Off until .env switches it on",
     aws: "No SMS or notification service in the template",
     resources: [],
-    status: "none",
+    status: "optional",
   },
 ];
 
@@ -75,9 +76,11 @@ const HOSTED = {
     demo: "Boto3 DynamoDB transactions from HostedFunction, through API Gateway",
     resources: ["PehleStateTable", "HostedApi", "HostedFunction"],
   },
+  // The hosted website has no sender.
+  "Messages to real people": { demo: "In-app only; nothing is sent", status: "none" },
 };
 
 export function stepsFor(deployment) {
   if (deployment !== "aws") return STEPS;
-  return STEPS.map(s => HOSTED[s.step] ? { ...s, ...HOSTED[s.step], status: "aws" } : s);
+  return STEPS.map(s => HOSTED[s.step] ? { ...s, status: "aws", ...HOSTED[s.step] } : s);
 }
