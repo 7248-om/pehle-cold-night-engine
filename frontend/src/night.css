@@ -108,8 +108,8 @@
 
 /* Printing the night report prints only the report: everything that neither holds it nor sits inside it is removed. */
 @media print {
-  body:has(.dawn) :not(:has(.dawn)):not(.dawn):not(.dawn *) { display: none !important; }
-  body:has(.dawn) :has(.dawn) { margin: 0 !important; padding: 0 !important; border: 0 !important; background: none !important; box-shadow: none !important; max-width: none !important; }
+  body:not([data-print]):has(.dawn) :not(:has(.dawn)):not(.dawn):not(.dawn *) { display: none !important; }
+  body:not([data-print]):has(.dawn) :has(.dawn) { margin: 0 !important; padding: 0 !important; border: 0 !important; background: none !important; box-shadow: none !important; max-width: none !important; }
   .dawn { margin: 0; border: 0; background: #fff; }
   .dawn dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .dawn-actions, .dawn-print { display: none !important; }
@@ -184,3 +184,23 @@ main button { min-width: 44px; }
 .revision-diff li[data-flipped=true] { border-color: #0f766e; background: #f0fdfa; }
 .revision-status { font-weight: 700; color: #475569; font-size: .78rem; }
 .revision-diff li[data-flipped=true] .revision-status { color: #0f766e; }
+
+/* Coordinator call list (N04): on screen a collapsible table, on paper the only thing printed. */
+.call-list { margin-bottom: 1rem; padding: 1rem 1.25rem; border-radius: 12px; border: 1px solid #fecdd3; background: #fff1f2; }
+.call-list-head { display: flex; justify-content: space-between; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.call-list h3 { margin: 0; }
+.call-list-buttons { display: flex; gap: .5rem; flex-wrap: wrap; }
+.call-list button { padding: .4rem .9rem; border-radius: 8px; border: 1px solid #be123c; background: #fff; color: #9f1239; font-weight: 700; cursor: pointer; }
+.call-list-meta { margin: .6rem 0; font-size: .85rem; color: #475569; }
+.call-list table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.call-list th, .call-list td { text-align: left; padding: .45rem .4rem; border-bottom: 1px solid #fecdd3; vertical-align: top; }
+.call-list td small { color: #475569; }
+@media (max-width: 520px) { .call-list th:nth-child(4), .call-list td:nth-child(4) { display: none; } }
+@media print {
+  body[data-print=calls] :not(:has(.call-list)):not(.call-list):not(.call-list *) { display: none !important; }
+  body[data-print=calls] :has(.call-list) { margin: 0 !important; padding: 0 !important; border: 0 !important; background: none !important; box-shadow: none !important; max-width: none !important; }
+  body[data-print=calls] .call-list { border: 0; background: #fff; }
+  body[data-print=calls] .call-list-buttons { display: none !important; }
+  body[data-print=calls] .call-list td, body[data-print=calls] .call-list th { border-bottom: 1px solid #94a3b8; padding: .6rem .4rem; }
+  body[data-print=calls] .call-list th:nth-child(4), body[data-print=calls] .call-list td:nth-child(4) { display: table-cell; }
+}

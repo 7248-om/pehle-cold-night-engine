@@ -4,6 +4,7 @@ import Counterfactual from "./Counterfactual.jsx";
 import DawnReport from "./DawnReport.jsx";
 import HowItRuns from "./HowItRuns.jsx";
 import NextActions from "./NextActions.jsx";
+import CallList from "./CallList.jsx";
 import NightTimeline from "./NightTimeline.jsx";
 import StoryBar from "./StoryBar.jsx";
 import { errorNotice, freshness } from "./serviceNotice.js";
@@ -628,6 +629,7 @@ export default function App() {
             {dashboardData ? (
               <>
                 {!practice && <NextActions dashboard={dashboardData} dispatch={dispatchData} forecast={decisionsData} />}
+                {!practice && <CallList dashboard={dashboardData} dispatch={dispatchData} asOf={formatIst(decisionsData?.as_of || currentTick.iso)} />}
                 <CommunityDashboard data={dashboardData} />
               </>
             ) : (
