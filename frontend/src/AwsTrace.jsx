@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { fetchTrace, traceAvailable } from "./apiClient.js";
+import { fetchTrace } from "./apiClient.js";
 import { summarizeTrace } from "./traceSummary.js";
 import { DEPLOYMENT, REGION } from "./deployment.js";
 
@@ -12,7 +12,7 @@ export default function AwsTrace({ version }) {
   const last = useRef(null);
 
   useEffect(() => {
-    if (!open || !traceAvailable) return undefined;
+    if (!open) return undefined;
     let live = true;
     const first = last.current === null;
     fetchTrace(first ? 0 : last.current).then(data => {
@@ -37,8 +37,7 @@ export default function AwsTrace({ version }) {
       </button>
       {open && (
         <div aria-live="polite">
-          {!traceAvailable ? <p>The SDK trace is available with the Moto-backed local server only.</p>
-            : error ? <p role="alert">Trace unavailable: {error}</p>
+          {error ? <p role="alert">Trace unavailable: {error}</p>
             : !groups ? <p>Take an action or change the time to see the calls it makes.</p>
             : groups.length === 0 ? <p>No AWS calls since the previous update.</p>
             : <>

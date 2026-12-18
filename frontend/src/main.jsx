@@ -4,7 +4,6 @@ import App from "./App.jsx";
 import "./styles/tokens.css";
 import "./night.css";
 import "./community.css";
-import "./zones.css";
 import "./styles/app.css";
 import "./styles/base.css";
 
