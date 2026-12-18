@@ -35,3 +35,7 @@ test("forecast age turns stale after three hours", () => {
   assert.equal(freshness(undefined).level, "unknown");
   assert.equal(freshness(-5).level, "unknown");
 });
+
+test("expired saved replay offers a new run", () => {
+  assert.equal(errorNotice({ code: "REPLAY_EXPIRED" }).action, "restart");
+});

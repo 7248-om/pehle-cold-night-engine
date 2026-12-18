@@ -7,10 +7,11 @@ const NOTICES = {
   STORAGE_UNAVAILABLE: ["Storage is busy", "Nothing was lost. Retry the request."],
   FORECAST_UNAVAILABLE: ["No forecast yet at this time", "Move the clock to 21:00 IST or later."],
   CONFLICT: ["Someone else got there first", null],
+  REPLAY_EXPIRED: ["This replay has expired", "Start a new run to continue."],
   UNAUTHENTICATED: ["The local server restarted", "Its in-memory replay was cleared. Start a new run."],
 };
 // Errors that mean the run itself is gone, so retrying the same request cannot help.
-const LOST_RUN = new Set(["UNAUTHENTICATED"]);
+const LOST_RUN = new Set(["UNAUTHENTICATED", "REPLAY_EXPIRED"]);
 
 export function errorNotice(error) {
   if (!error) return null;

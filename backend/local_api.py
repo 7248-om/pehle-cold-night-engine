@@ -2,6 +2,7 @@
 
 from datetime import timedelta
 import re
+import time
 from secrets import token_urlsafe
 from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
@@ -94,9 +95,17 @@ class LocalAPI:
             # The local HTTPServer serializes requests. Store the mapping after successful seeding.
             run = Run(uuid4().hex)
             self.demo.seed(run, body["scenario"])
-            self.demo.table.put_item(Item={**key, "run_id": run.run_id},
+            record = {**key, "run_id": run.run_id}
+            if self.demo.ttl_seconds:
+                record["expires_at"] = self.demo.metadata(run)["expires_at"]
+            self.demo.table.put_item(Item=record,
                                      ConditionExpression="attribute_not_exists(pk)")
-        status = self.demo.status(run)
+        try:
+            if mapping and mapping.get("expires_at", float("inf")) <= time.time():
+                raise KeyError(run.run_id)
+            status = self.demo.status(run)
+        except KeyError:
+            raise Problem(410, "REPLAY_EXPIRED", "Start a new replay.") from None
         at = timestamp(status["forecast_at"])
         status.update(forecast_at=at.isoformat(),
                       age_minutes=int((timestamp(status["as_of"]) - at).total_seconds() // 60))

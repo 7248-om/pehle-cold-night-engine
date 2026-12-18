@@ -56,6 +56,16 @@ class HostedTests(unittest.TestCase):
         self.assertNotEqual(meta["run_id"], "R1")
         return token, meta["run_id"]
 
+    def test_resume_after_replay_cleanup(self):
+        from pehle_engine.storage import request_key
+        token, run_id = self.start()
+        mapping = self.server.api.get(request_key("C1", "visitor-1"))
+        self.assertEqual(mapping["expires_at"], self.demo.metadata(Run(run_id))["expires_at"])
+        self.demo.table.delete_item(Key=Run(run_id).meta)
+        result = self.call(410, "POST", "/v1/runs", token,
+                           {"scenario": "community.forecast", "request_id": "visitor-1"})
+        self.assertEqual(result["error"]["code"], "REPLAY_EXPIRED")
+
     def test_visitor_gets_own_run_and_the_lobby_stays_untouched(self):
         lobby_token, run_id = self.start()
         self.call(403, "GET", "/v1/runs/R1/dashboard", lobby_token)
