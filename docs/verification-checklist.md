@@ -85,5 +85,13 @@ Each commit was checked out on its own with `git archive` and passed the backend
 - [x] T6.4: claim → pick up → deliver → **Record shelter receipt for B1**; history shows "Receipt recorded by C1"; map shows "B1 received". Both API suites test 403 for volunteers and 409 on repeat.
 - [x] N08: every Hindi string sits inside `lang="hi"`; the draft banner shows. Not reviewed by a Hindi speaker.
 - [x] N09: offline, two Done taps → "2 queued", dashboard stays 0/8; Sync → 1/8 and "Repeat taps returned the same record".
-- [ ] T6.5 approval gate: not built (changes the golden path).
+
+### Later on 18 Dec (`next-steps` after `80a1442`)
+
+- [x] T6.5 approval gate, off by default: hold → race button locked with "Waiting for the coordinator to approve the pickup plan." → approve → race works; history shows both steps by C1. Both API suites test 403 for volunteers, 409 on a second hold/approve, and that an earlier claim still repeats.
+- [x] T8.1 `npm run e2e` (Playwright 1.x, Chromium headless shell): 7 passed, then 7 passed again, about 29 s each, with a freshly started API. Axe found no serious or critical WCAG A/AA violations on the four tabs at 03:00.
+- [x] Found while testing: an API that had served about 30 runs in one session stalled on "Loading replay tick" in a second test pass. **Restart the local API right before recording.**
+- [x] T9.2 `sam build` and `sam validate --lint` pass with SAM CLI 1.175.0 (`docs/evidence/sam-build.txt`).
+- [x] Hosted adapter tested against Moto (`backend/integration/test_hosted.py`): own run per visitor, locked lobby, sessions shared across two simulated containers, TTL on seeded rows, and the package imports without Moto.
+- [ ] T9.3 deploy and T4.4 Polly: waiting for AWS credentials. Not deployed.
 
