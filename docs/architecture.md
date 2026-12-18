@@ -15,7 +15,7 @@ flowchart LR
     Polly[Amazon Polly Kajal] -->|Before deployment| Site
 ```
 
-A volunteer reservation updates the bundle and stock in one transaction. If two volunteers select the same bundle, the second can choose a different bundle. The hosted endpoint expires at midnight IST as 21 December begins. Infrastructure teardown is a separate operation.
+The deployed version predates the removal of shelter and blanket dispatch. The hosted endpoint expires at midnight IST as 21 December begins. Infrastructure teardown is a separate operation.
 
 ## Local replay and optional full template
 
@@ -25,12 +25,11 @@ The table describes the offline path and the separate [full template](../infra/t
 |---|---|---|---|
 | 1. Night check starts | Replay clock you move by hand | 21:00 IST schedule → NightWorkflow (Step Functions); schedule disabled by default | Defined in SAM · not deployed |
 | 2. Forecast snapshot saved and read | Boto3 S3 calls to Moto | PehleArtifactsBucket (S3) | Emulated locally · Moto |
-| 3. Decide who acts and when | Pehle Python engine on this computer | EvaluateNightFunction (Lambda) with the same engine code | Runs locally |
-| 4. Alerts, Done taps and the dashboard | Boto3 DynamoDB transactions to Moto | PehleStateTable (DynamoDB) behind PehleApi and ApiFunction | Emulated locally · Moto |
+| 3. Decide if and when to alert | Pehle Python engine on this computer | EvaluateNightFunction (Lambda) with the same engine code | Runs locally |
+| 4. Alerts, Done taps and the dashboard | Boto3 DynamoDB transactions to Moto | PehleStateTable (DynamoDB) behind HostedApi and HostedFunction | Emulated locally · Moto |
 | 5. Reminders and flags | Escalation rules applied on each clock move | AlertEscalation (Step Functions) | Defined in SAM · not deployed |
 | 6. Hindi voice | The device's own Hindi voice, if it has one | VoiceFunction → Amazon Polly; never run against AWS | Defined in SAM · not deployed |
-| 7. Volunteer reserves a bundle | Conditional DynamoDB transaction to Moto | ClaimBundleFunction stub; PehleStateTable writes planned | Emulated locally · Moto |
-| 8. Messages to real people | In-app only; nothing is sent | No SMS or notification service in the template | Not built |
+| 7. Messages to real people | In-app only; nothing is sent | No SMS or notification service in the template | Not built |
 
 The sections below describe the intended end-to-end system.
 
@@ -39,14 +38,14 @@ The sections below describe the intended end-to-end system.
 | Layer | AWS Service | Role |
 | --- | --- | --- |
 | Scheduling | **EventBridge** (Scheduler or rules) | Runs the forecast check on a schedule (e.g., 9 PM). In the demo, a replay clock sends simulated time to the same code path. |
-| Compute | **Lambda** | Fetches forecasts, scores radiative frost risk, computes uncertainty band, applies cost-loss thresholds, builds alerts and dispatch plans. |
-| Data | **DynamoDB** | Stores crops, farmers, zones, shelters, stock, claims, alerts, confirmations, and audit logs. |
+| Compute | **Lambda** | Fetches forecasts, scores radiative frost risk, computes uncertainty band, applies cost-loss thresholds, builds alerts. |
+| Data | **DynamoDB** | Stores crops, farmers, zones, alerts, confirmations, and audit logs. |
 | Storage | **S3** | Stores forecast snapshots (so the demo never depends on a live API) and Amazon Polly audio files. |
 | Voice | **Amazon Polly** | Generates Hindi voice messages (verify available Hindi voices in region and test number/time pronunciation). |
 | Workflow | **Step Functions** | Escalation loop: send alert -> wait N min -> re-nudge -> wait M min -> flag on dashboard & notify coordinator. |
 | Notifications | **SNS** | Production delivery channel (simulated in demo; India SMS requires sender registration). |
 | API | **API Gateway** | REST/HTTP endpoints for frontend (optional if Amplify functions are used). |
-| Frontend | **AWS Amplify** | Hosts farmer phone mock, community dashboard, cost-loss screen, and dispatch map. |
+| Frontend | **AWS Amplify** | Hosts farmer phone mock, community dashboard, and cost-loss screen. |
 | Optional | **Strands Agents (Bedrock)** | Rephrases alert templates into natural plain Hindi (not required for core decision logic). |
 
 ## 2. End-to-End Data Flow
@@ -55,11 +54,11 @@ The sections below describe the intended end-to-end system.
 EventBridge (or replay clock)
   -> Lambda: fetch forecast (live Open-Meteo API or S3 snapshot)
   -> Lambda: risk score + uncertainty band + cost-loss decision
-  -> DynamoDB: write alerts (with idempotency key), zone scores, dispatch plan
+  -> DynamoDB: write alerts (with idempotency key), decisions
   -> Polly -> S3: synthesize Hindi voice alert
   -> Step Functions: nudge / wait / re-nudge / flag
-  -> Amplify frontend: phone mock, community dashboard, cost-loss view, dispatch map
-  -> Farmer taps "Done" / Volunteer claims bundle -> DynamoDB update -> dashboard refresh
+  -> Amplify frontend: phone mock, community dashboard, cost-loss view
+  -> Farmer taps "Done" -> DynamoDB update -> dashboard refresh
 ```
 
 ## 3. Live vs. Simulated (Demo Honesty Matrix)

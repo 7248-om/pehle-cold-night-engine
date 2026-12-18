@@ -4,12 +4,8 @@ Synthetic January forecast | processed twice → one stored farmer alert
 Forecast-driven community replay
 10 farmers screened | 8 alerts | 2 below threshold
 Sita reviewed the advisory | 0 → 1 confirmations out of 8
-Market | farmer     | first crossing 21:00 IST
-Market | shelter    | first crossing 00:00 IST
-Market | volunteer  | first crossing 03:00 IST
-B1 reserved by V1 | V2 gets HTTP 409 and an offer of B2
-Market hall | 10 → 5 blankets | one reservation
+Market | farmer | first crossing 21:00 IST
 PutObject × 3
 GetObject × 9
-TransactWriteItems × 6
+TransactWriteItems × 5
 PASS | Simulated night · local SDK calls · no cloud deployment

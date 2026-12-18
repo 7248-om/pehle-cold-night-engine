@@ -1,5 +1,7 @@
 # Shelter priorities in the simulated replay
 
+> **Retired.** Shelter and blanket dispatch was removed on 18 December 2026. This page is kept as a record of how it worked.
+
 Open **Dispatch**. The demo ranks local needs before transfers. The score is an illustrative planning aid with no field validation.
 
 For each zone, assume each expected new arrival needs one bed and one blanket. Sum free beds across local shelters, counting at least zero free beds per shelter. Separately sum available on-site blankets. Subtract each supply from arrivals and clamp each shortage at zero. Collection stock and claimed bundles remain separate until delivery. Surplus in one zone cannot automatically cover another.

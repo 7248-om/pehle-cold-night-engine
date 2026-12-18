@@ -1,5 +1,7 @@
 # Pehle · पहले
 
+> **Out of date:** this describes the version hosted in Sydney, including shelter and blanket dispatch. That feature has been removed from the code. Rewrite before submitting the new flow.
+
 [Watch the 2:13 demo with Field plan](https://github.com/7248-om/pehle-cold-night-engine/blob/main/content/Pehle-field-plan.mp4) · [Original 1:43 demo](https://github.com/7248-om/pehle-cold-night-engine/blob/main/content/Pehle-demo.mp4) · [Verification results](https://github.com/7248-om/pehle-cold-night-engine/blob/main/docs/evidence/hosted-replay.md)
 
 **Who should act first on a cold night?** A farmer can review an advisory quickly. A shelter needs time to prepare beds. Sending volunteers to move scarce supplies takes more coordination. A single minimum-temperature alert gives all three the same instruction at the same time.

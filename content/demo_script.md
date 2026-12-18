@@ -1,5 +1,7 @@
 # Pehle hosted walkthrough
 
+> **Out of date:** this describes the version hosted in Sydney, including shelter and blanket dispatch. That feature has been removed from the code. Rewrite before submitting the new flow.
+
 Use the [Sydney demo](https://825wnn933i.execute-api.ap-southeast-2.amazonaws.com) in a fresh browser tab through 20 December IST. After the event use the recording or run `./scripts/demo.sh` locally. Local storage is emulated. The video uses synthetic narration and an Amazon Polly Hindi alert.
 
 | Scene | Show | Point to explain |
