@@ -10,10 +10,10 @@ export function printOnly(target) {
   window.print();
 }
 
-export default function CallList({ dashboard, dispatch, asOf, lang = "en" }) {
+export default function CallList({ dashboard, asOf, lang = "en" }) {
   const t = (key, vars) => label(lang, key, vars);
   const [open, setOpen] = useState(false);
-  const rows = callList(dashboard, dispatch);
+  const rows = callList(dashboard);
   if (rows.length === 0) return null;
   return (
     <section className="call-list" aria-labelledby="call-list-title" lang={lang}>

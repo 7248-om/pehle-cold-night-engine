@@ -2,8 +2,8 @@ import React from "react";
 import { nextActions } from "./nextActions.js";
 import { label } from "./coordLabels.js";
 
-export default function NextActions({ dashboard, dispatch, forecast, lang = "en" }) {
-  const actions = nextActions({ dashboard, dispatch, forecast });
+export default function NextActions({ dashboard, lang = "en" }) {
+  const actions = nextActions({ dashboard });
   return (
     <section className="next-actions" aria-labelledby="next-actions-title" lang={lang}>
       <h3 id="next-actions-title">{label(lang, "nextActions")}</h3>

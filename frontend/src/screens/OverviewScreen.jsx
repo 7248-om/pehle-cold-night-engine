@@ -9,8 +9,8 @@ import { formatTime12 } from "../copy.js";
 import { percent } from "../format.js";
 import { useLang } from "../langContext.jsx";
 
-const GO_TAB = { farmer: ["farmer", "openMessage"], shelter: ["dispatch", "openHelp"], volunteer: ["dispatch", "sendHelpBtn"] };
-const WHY_KEY = { farmer: "whyFarmer", shelter: "whyShelter", volunteer: "whyVolunteer" };
+const GO_TAB = { farmer: ["farmer", "openMessage"] };
+const WHY_KEY = { farmer: "whyFarmer" };
 const STEP_STATE = {
   done: ["done", "stepDone"],
   active: ["open", "stepOpen"],
@@ -48,7 +48,7 @@ function DecisionCard({ d, onGo, busy, readOnly }) {
   );
 }
 
-export default function OverviewScreen({ forecast, dashboard, dispatch, practice, atEnd, busy, onGo, onFirstForecast }) {
+export default function OverviewScreen({ forecast, dashboard, practice, atEnd, busy, onGo, onFirstForecast }) {
   const { t } = useLang();
   if (!forecast) {
     return (
@@ -60,8 +60,8 @@ export default function OverviewScreen({ forecast, dashboard, dispatch, practice
       </Section>
     );
   }
-  const k = overviewKpis({ forecast, dashboard, dispatch });
-  const steps = journeySteps({ forecast, dashboard, dispatch, atEnd });
+  const k = overviewKpis({ dashboard });
+  const steps = journeySteps({ forecast, dashboard, atEnd });
   const farmerOpen = forecast.decisions.some(d => d.audience === "farmer" && d.timing_state === "OPEN");
   return (
     <>
@@ -91,9 +91,6 @@ export default function OverviewScreen({ forecast, dashboard, dispatch, practice
           <dl className="kpis">
             <Kpi label={t("kpiReplied")} value={`${k.confirmed} / ${k.sent}`} sub={t("kpiTappedDone")} />
             <Kpi label={t("kpiNeedCall")} value={k.flagged} sub={t("kpiNoReply")} tone={k.flagged ? "attention" : undefined} />
-            {k.blankets && <Kpi label={t("kpiBlankets")} value={`${k.blankets.covered} / ${k.blankets.needed}`}
-              sub={t("kpiStillNeeded", { n: k.blankets.unmet })} tone={k.blankets.unmet ? "attention" : undefined} />}
-            {k.bundles && <Kpi label={t("kpiHelpWay")} value={`${k.bundles.reserved} / ${k.bundles.total}`} sub={t("kpiBundles")} />}
           </dl>
         </Section>
       )}
@@ -112,7 +109,7 @@ export default function OverviewScreen({ forecast, dashboard, dispatch, practice
               );
             })}
           </ol>
-          {!practice && <NightTimeline forecast={forecast} dashboard={dashboard} dispatch={dispatch} />}
+          {!practice && <NightTimeline forecast={forecast} dashboard={dashboard} />}
         </div>
       </Disclosure>
     </>
