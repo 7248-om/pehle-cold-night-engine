@@ -1,6 +1,6 @@
 # Pehle · पहले
 
-[Watch or download the 1:43 narrated demo](https://raw.githubusercontent.com/7248-om/pehle-cold-night-engine/main/content/Pehle-demo.mp4) · [Verification results](https://github.com/7248-om/pehle-cold-night-engine/blob/main/docs/evidence/hosted-replay.md)
+[Watch or download the 1:43 narrated demo](https://github.com/7248-om/pehle-cold-night-engine/blob/main/content/Pehle-demo.mp4) · [Verification results](https://github.com/7248-om/pehle-cold-night-engine/blob/main/docs/evidence/hosted-replay.md)
 
 **Who should act first on a cold night?** A farmer can review an advisory quickly. A shelter needs time to prepare beds. Sending volunteers to move scarce supplies takes more coordination. A single minimum-temperature alert gives all three the same instruction at the same time.
 

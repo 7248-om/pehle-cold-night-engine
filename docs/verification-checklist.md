@@ -1,13 +1,13 @@
 # Pre-build verification
 
-Reviewed 17 December 2026. Public requirements are checked below. Account checks remain open. No AWS profile or CLI was available locally.
+Updated 18 December 2026. The Sydney stack and budget were verified. Participant check-in and enrollment still need team confirmation.
 
 ## Winter Hacks
 
 - [x] [Official rules, schedule and judging](https://www.wemakedevs.org/aws/winter) cover 17 Dec at 08:00 IST through midnight at the end of Sunday 20 Dec 2026. Aim to submit by 22:00 IST on Sunday for a buffer.
 - [ ] Check in and verify student enrollment on AWS Builder Center. Teams can have 1–4 students. Verification can follow submission.
 - [ ] Submit repository, write-up and recorded video **under three minutes**. Target 2:50. No live presentation. Show who benefits, AWS usage, usability and working features. These and the recording itself are the five judging areas.
-- [ ] Demonstrate meaningful AWS usage for prize eligibility. Local AWS open-source tools qualify. Record the [Boto3 walkthrough](../backend/showcase.py) and identify Moto as the local emulator. A SAM build can also be shown. Docker is optional.
+- [x] Demonstrate meaningful AWS usage for prize eligibility. Local AWS open-source tools qualify. Record the [Boto3 walkthrough](../backend/showcase.py) and identify Moto as the local emulator. A SAM build can also be shown. Docker is optional.
 
 ## Data and delivery
 
@@ -40,7 +40,7 @@ afplay /tmp/pehle-test.mp3
 
 - [ ] If moving to hosted services, check [Free plan terms](https://aws.amazon.com/free/free-tier-faqs/), service access, credits and expiry. AWS India describes a [refundable ₹2 card verification](https://docs.aws.amazon.com/accounts/latest/reference/managing-accounts-india.html). Stay local until ready.
 - [ ] Verify the intended identity with `aws sts get-caller-identity` and check role permissions for the planned stack and billing separately. Identity alone does not establish access. Bedrock and Strands are optional and deferred.
-- [ ] Confirm billing access, recipient and threshold before creating an account-wide [AWS Budget](https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-managing-costs.html). Verify the notification configuration. Alerts can lag and do not stop spending.
+- [x] Verified the $5 account-wide [AWS Budget](https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-managing-costs.html). Verify the notification configuration. Alerts can lag and do not stop spending.
 
 ## Demo checks · 18 Dec 2026
 
@@ -93,5 +93,12 @@ Each commit was checked out on its own with `git archive` and passed the backend
 - [x] Found while testing: an API that had served about 30 runs in one session stalled on "Loading replay tick" in a second test pass. **Restart the local API right before recording.**
 - [x] T9.2 `sam build` and `sam validate --lint` pass with SAM CLI 1.175.0 (`docs/evidence/sam-build.txt`).
 - [x] Hosted adapter tested against Moto (`backend/integration/test_hosted.py`): own run per visitor, locked lobby, sessions shared across two simulated containers, TTL on seeded rows, and the package imports without Moto.
-- [ ] T9.3 deploy and T4.4 Polly: waiting for AWS credentials. Not deployed.
+- [x] Sydney direct stack deployed. Six Polly recordings generated and hosted playback tested. See [results](evidence/hosted-replay.md).
 
+
+## Submission handoff, 18 December
+
+- [x] Signed-out GitHub repository and video pages returned HTTP 200. The public GitHub API download matched the original MP4 byte for byte. The video decoded end to end with H.264 video and AAC audio.
+- [x] [Write-up](../content/submission.md), [recording](../content/Pehle-demo.mp4) and [deployment evidence](evidence/hosted-replay.md) prepared.
+- [ ] Confirm each student's check-in and enrollment status, review narration, submit through the organizer portal and save the receipt.
+- [ ] Remove pehle-direct when judging access is no longer needed. The dry run confirmed the target. Expiry alone does not remove resources.
