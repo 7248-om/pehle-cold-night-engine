@@ -67,9 +67,16 @@ class LocalAPI:
             key = run.key(role, **{role.lower() + "_id": actor})
             if self.get(key):
                 credential = token_urlsafe(32)
-                self.sessions["Bearer " + credential] = (run, role, actor)
+                self.remember("Bearer " + credential, run, role, actor)
                 return {"token": credential, "run_id": run.run_id, "role": role, "actor": actor}
         missing()
+
+    def remember(self, authorization, run, role, actor):
+        self.sessions[authorization] = (run, role, actor)
+
+    def lookup(self, authorization):
+        """Return (run, role, actor) for a bearer value, or None."""
+        return self.sessions.get(authorization)
 
     def get(self, key):
         return self.demo.table.get_item(Key=key, ConsistentRead=True).get("Item")
@@ -179,9 +186,10 @@ class LocalAPI:
                 "claimed_at": timestamp(row["claimed_at"]).isoformat()}
 
     def request(self, method, path, authorization, body=None):
-        if authorization not in self.sessions:
+        found = self.lookup(authorization)
+        if not found:
             raise Problem(401, "UNAUTHENTICATED", "Select a local demo profile.")
-        run, role, actor = self.sessions[authorization]
+        run, role, actor = found
         coordinator = role == "COORDINATOR"
         url = urlsplit(path)
         if method == "POST" and url.path == "/v1/runs" and not url.query:
