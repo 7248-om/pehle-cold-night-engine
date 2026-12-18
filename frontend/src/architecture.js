@@ -1,6 +1,8 @@
 // How each part of the demo runs today, next to the AWS resource defined for it in infra/template.yaml.
-// Nothing here is deployed. A test checks every resource name exists in the template.
+// The local build deploys nothing. The hosted build (VITE_DEPLOYMENT=aws) swaps in HOSTED_STEPS for
+// the parts that really run on AWS. A test checks every resource name exists in the template.
 export const STATUS = {
+  aws: "Runs on AWS for this website",
   emulated: "Emulated locally · Moto",
   local: "Runs locally",
   defined: "Defined in SAM · not deployed",
@@ -65,3 +67,28 @@ export const STEPS = [
     status: "none",
   },
 ];
+
+// Only the parts the hosted website really uses on AWS change. Everything else keeps its local status.
+const HOSTED = {
+  "Forecast snapshot saved and read": {
+    demo: "Boto3 S3 calls from HostedFunction (Lambda) to Amazon S3",
+    resources: ["PehleArtifactsBucket", "HostedFunction"],
+  },
+  "Decide who acts and when": {
+    demo: "Same Pehle Python engine, inside HostedFunction (Lambda)",
+    resources: ["HostedFunction"],
+  },
+  "Alerts, Done taps and the dashboard": {
+    demo: "Boto3 DynamoDB transactions from HostedFunction, behind HostedApi and CloudFront",
+    resources: ["PehleStateTable", "HostedApi", "HostedFunction", "SiteDistribution"],
+  },
+  "Volunteer reserves a bundle": {
+    demo: "Conditional DynamoDB transaction from HostedFunction to Amazon DynamoDB",
+    resources: ["HostedFunction", "PehleStateTable"],
+  },
+};
+
+export function stepsFor(deployment) {
+  if (deployment !== "aws") return STEPS;
+  return STEPS.map(s => HOSTED[s.step] ? { ...s, ...HOSTED[s.step], status: "aws" } : s);
+}

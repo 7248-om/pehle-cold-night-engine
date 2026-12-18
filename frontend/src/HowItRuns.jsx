@@ -1,7 +1,9 @@
 import React from "react";
-import { STATUS, STEPS } from "./architecture.js";
+import { STATUS, stepsFor } from "./architecture.js";
+import { DEPLOYMENT, REGION } from "./deployment.js";
 
 export default function HowItRuns() {
+  const STEPS = stepsFor(DEPLOYMENT);
   const counts = Object.keys(STATUS).map(k => [k, STEPS.filter(s => s.status === k).length]).filter(([, n]) => n);
   return (
     <details className="how">
@@ -23,7 +25,9 @@ export default function HowItRuns() {
           </li>
         ))}
       </ol>
-      <p className="how-note">Nothing in this demo is deployed to AWS. The SAM template in infra/ can be validated and built locally.</p>
+      <p className="how-note">{DEPLOYMENT === "aws"
+        ? `This website runs on AWS in ${REGION}: CloudFront and S3 serve the page; API Gateway and one Lambda function run the replay on DynamoDB and S3. The data is the synthetic demo night. The schedule, Step Functions and messages to people are not switched on.`
+        : "Nothing in this demo is deployed to AWS. The SAM template in infra/ can be validated and built locally."}</p>
     </details>
   );
 }

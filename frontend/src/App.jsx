@@ -7,6 +7,7 @@ import WarmNight from "./WarmNight.jsx";
 import ZoneMap from "./ZoneMap.jsx";
 import { enqueueTap, replayQueue, syncSummary } from "./offlineQueue.js";
 import { LABELS, readLang, writeLang } from "./coordLabels.js";
+import { DEPLOYMENT } from "./deployment.js";
 import DawnReport from "./DawnReport.jsx";
 import HowItRuns from "./HowItRuns.jsx";
 import NextActions from "./NextActions.jsx";
@@ -381,7 +382,7 @@ export default function App() {
             onClick={() => { if (storyOn) setStoryOn(false); else { setStoryOn(true); goToBeat(0); } }}>
             {storyOn ? "Story mode on" : "Story mode"}
           </button>
-          <span className="badge">LOCAL REPLAY</span>
+          <span className="badge">{DEPLOYMENT === "aws" ? "AWS DEMO · SYNTHETIC DATA" : "LOCAL REPLAY"}</span>
           <button type="button" onClick={() => initDemoRun(`${practice ? "practice" : "forecast"}-${Date.now()}`)}
             disabled={loading || actionBusy}>
             Reset demo
