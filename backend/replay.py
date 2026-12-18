@@ -2,6 +2,7 @@
 
 import json
 from decimal import Decimal
+from datetime import timedelta
 
 from lambdas import evaluate_night, ingest_forecast
 from pehle_engine.escalation import updates
@@ -55,8 +56,8 @@ def advance(demo, run, as_of, farmer_id="F07"):
         raise ValueError("Replay is closed")
     now = timestamp(as_of)
     cursor = timestamp(meta["as_of"])
-    hours = night_hours(cursor)
-    if not hours[0] <= now <= hours[-1]:
+    hours = night_hours(timestamp(meta["night"] + "T21:00:00+05:30"))
+    if not hours[0] <= now <= hours[-1] and now != hours[-1] + timedelta(hours=3):
         raise ValueError("Choose a clock time within the synthetic forecast night")
     preview = now < cursor
     farmers = {row["farmer_id"]: row for row in demo.rows(run, "FARMER")}

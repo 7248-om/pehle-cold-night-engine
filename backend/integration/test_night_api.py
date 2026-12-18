@@ -185,3 +185,31 @@ class NightApiTests(unittest.TestCase):
         advance(self.demo, self.run_, "2026-01-15T00:00:00+05:30")
         self.assertTrue(self.get()["outdated"])
         self.assertFalse(self.get("?as_of=2026-01-14T21:15:00%2B05:30")["outdated"])
+
+    def test_done_is_separate_from_open_and_revision_guarded(self):
+        plan = self.make_schedule()
+        self.assertFalse(plan["completed"])
+        body = dict(revision=plan["revision"], field_id="A")
+        self.assertEqual(self.refused(lambda: self.step("done", body | {"field_id": "C"}))[0], 400)
+        result = self.step("done", body)
+        self.assertEqual(result["completed"]["A"], plan["now"])
+        self.assertEqual(self.refused(lambda: self.step("done", body))[0], 409)
+        self.assertEqual(self.get()["completed"], result["completed"])
+
+
+    def test_pump_completion_requires_finished_run(self):
+        inputs = self.inputs(self.open()["revision"])
+        saved = self.step("resources", inputs | {"cloth_fields": 0, "pump": [
+            {"from": "2026-01-14T21:00:00+05:30", "to": "2026-01-15T07:00:00+05:30"}]})
+        plan = self.step("plan", dict(revision=saved["revision"], conservative=False))
+        task = plan["tasks"][0]
+        body = dict(revision=plan["revision"], field_id=task["field_id"])
+        self.assertEqual(self.refused(lambda: self.step("done", body))[0], 400)
+        advance(self.demo, self.run_, "2026-01-15T08:00:00+05:30")
+        body["revision"] = self.get()["revision"]
+        self.assertEqual(self.step("done", body)["state"], "action_done")
+        self.assertFalse(self.get("?as_of=2026-01-15T05:00:00%2B05:30")["completed"])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -42,6 +42,17 @@ def resources(body, night):
 
 def change(action, body, row, at, capture):
     previous = row.get("work", [{}])[-1]
+    if action == "done":
+        if "tasks" not in previous or set(body) != {"revision", "field_id"}:
+            raise ValueError("Choose a scheduled field.")
+        task = next((t for t in previous["tasks"] if t["field_id"] == body["field_id"]), None)
+        if not task or body["field_id"] in previous["completed"]:
+            raise ValueError("Choose an unfinished field.")
+        if task["stop"] and timestamp(at) < timestamp(task["stop"]):
+            raise ValueError("The pump run has not finished.")
+        completed = {**previous["completed"], body["field_id"]: at}
+        state = "action_done" if len(completed) == len(previous["tasks"]) else "schedule_generated"
+        return dict(previous, completed=completed, state=state)
     if previous.get("completed"):
         raise ValueError("Keep the schedule after work has been recorded.")
     if action == "resources":
