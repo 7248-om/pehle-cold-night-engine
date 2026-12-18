@@ -1,45 +1,13 @@
-# Pehle hosted walkthrough
+# Pehle farmer walkthrough · local replay
 
-> **Out of date:** this describes the version hosted in Sydney, including shelter and blanket dispatch. That feature has been removed from the code. Rewrite before submitting the new flow.
+Start the local app using the README. Sign in as Sita. Choose English for narration or Hindi for the farmer walkthrough. Start a fresh forecast-driven demo at 9:15 PM.
 
-Use the [Sydney demo](https://825wnn933i.execute-api.ap-southeast-2.amazonaws.com) in a fresh browser tab through 20 December IST. After the event use the recording or run `./scripts/demo.sh` locally. Local storage is emulated. The video uses synthetic narration and an Amazon Polly Hindi alert.
-
-| Scene | Show | Point to explain |
-| --- | --- | --- |
-| Opening | Forecast-driven run, 21:15 IST, **Overview** decision cards | Three audiences use different action thresholds. |
-| Farmer | Open **Farmer phone** and play the recorded advisory | Sita reviews the Hindi practice message. |
-| Confirmation | Tap हो गया and open **Community** | One of eight confirmations is visible. The screen does not establish a crop outcome. |
-| Midnight | Jump to 00:00 and open **Dispatch** | Fifteen available blankets leave twelve outstanding. |
-| Reservation | At 03:00 race Isha and Kabir (**Dispatch · Act**) | B1 is reserved once. The second volunteer can choose B2. |
-| Dawn | At 05:00 open **Dawn report** | Show confirmations, unmet demand and reservations separately. |
-| AWS | Open **Show AWS calls** in the page footer | API Gateway and Lambda serve the replay. S3 holds snapshots and DynamoDB records state. The trace is per Lambda container. |
-
-## Submitting (H6)
-
-- Video: under three minutes, plays in a signed-out browser window.
-- Repository: public, opens while signed out, README quick start works.
-- Write-up: paste from [submission.md](submission.md); check every claim matches what the video shows.
-- Every team member's check-in and AWS Builder Center student verification is confirmed.
-- Submit before 22:00 IST Sunday 20 Dec and save the receipt (screenshot or email).
-
-## If something goes wrong
-
-- **No Hindi audio:** the phone shows the full Hindi text instead. Say: "This device has no Hindi voice, so the message is shown as text."
-- **A different volunteer wins the race:** read the names from the message on screen. Say: "*Name* reserved it first, so *the other name* is offered B2." Don't assume Isha wins. If B2 is already taken, read the bundle and zone from the message.
-- **The server stops:** the banner says the server can't be reached. Restart `./scripts/demo.sh`, press **Start a new run**, then jump back with the story step buttons. Any step can be opened directly.
-- **The app won't load at all:** play the backup take, or step through `docs/evidence/` screenshots with the same narration. Then run `backend/showcase.py` in the terminal as the AWS SDK proof.
-
-## Accuracy notes
-
-- In the app's race, the second volunteer reads B1 as taken and gets a 409 conflict before writing, so the AWS panel shows one `TransactWriteItems`. Don't say a transaction was cancelled on screen. The integration tests separately force two stale reads to check that DynamoDB rejects the second write.
-- The hosted recording uses a cached Amazon Polly clip. The offline demo may use device speech.
-- The simple-view icons have not been tested with farmers.
-
-## Extended cut · 01:43–02:13
-
-| Time | Screen and narration |
-|---|---|
-| 01:43 | Field plan at midnight. Sita can cover the potatoes. Three pump hours are too few for mustard. |
-| 01:51 | Add three pump hours and one crew hour. With six pump hours and seven crew hours the simulated plan includes both crops. |
-| 01:59 | Enable Conservative margin. The run extends to seven hours and the pump falls short again. |
-| 02:07 | Roadmap slide. Propose comparing the estimates with observations farmers choose to record after sunrise. |
+| Time | Show | Narration |
+|---|---|---|
+| 0:00–0:20 | Message | Sita has three fields and one pump. Tonight, two fields cross the demo alert threshold. What can she do before the cold arrives? |
+| 0:20–0:40 | Play the Hindi message. Open it and select See what to do. | Opening a warning records that Sita saw it. Field work is tracked separately. |
+| 0:40–1:05 | Show three people, two hours each and one pump from 1 to 7 AM. Save resources and select Make plan. | The planner considers work deadlines, pump availability and overlapping runs. Blank fuel and cover limits are unrestricted. |
+| 1:05–1:30 | Show potato cover and the estimated benefit comparison. | The default plan includes covering potatoes by 2 AM. Costs and expected effects are placeholders. |
+| 1:30–2:00 | In Demo, advance to midnight. Compare saved and proposed tasks. | The new forecast brings the preparation deadline forward. With three people and one hour remaining, four hours of preparation no longer fit. The updated simulation proposes irrigation. |
+| 2:00–2:20 | Recalculate, advance to 8 AM and confirm the simulated work. | The replay records completion separately. The forecast ends at 5 AM, so later conditions remain unknown. |
+| 2:20–2:40 | Return to 5 AM, then show AWS calls. | The earlier view hides the later completion. This local demo uses Boto3 with Moto to emulate DynamoDB and S3. |

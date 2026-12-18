@@ -1,25 +1,19 @@
 # Pehle · पहले
 
-[Watch the 2:13 demo with Field plan](https://github.com/7248-om/pehle-cold-night-engine/blob/main/content/Pehle-field-plan.mp4) · [Original 1:43 demo](https://github.com/7248-om/pehle-cold-night-engine/blob/main/content/Pehle-demo.mp4) · [Verification results](https://github.com/7248-om/pehle-cold-night-engine/blob/main/docs/evidence/hosted-replay.md)
+**One cold night, one farm.** Sita receives a frost warning in Hindi, enters tonight’s resources and compares possible work across three fields.
 
-**One cold night, one farm.** In a simulated Khandauli village, Sita gets a frost alert in Hindi, with time to review it before the cold hours. Pehle shows why the alert was sent and records who responded.
+[Run locally](#quick-start) · [Farmer walkthrough](content/demo_script.md) · [Planning assumptions](docs/field-plan.md) · [Decision rule](docs/cost-loss.md)
 
-[Open the Sydney demo](https://825wnn933i.execute-api.ap-southeast-2.amazonaws.com) · [Run locally](#quick-start) · [Decision rule](docs/cost-loss.md) · [Adapt to your village](docs/adapt.md) · [Demo script](content/demo_script.md) · [Project checklist](docs/project-tasks.md) · [Competition review](docs/competition-review.md)
+## Try the farmer workflow
 
-## Field plan
+1. Sign in as Sita at 9:15 PM. Open **Message → Open message → See what to do**.
+2. Keep three people, two hours each and pump availability from 1 to 7 AM. **Save resources**, then **Make plan**. Blank diesel and cover limits are unrestricted. Zero means none.
+3. Use **Demo** to advance to midnight. Compare the saved potato cover task with the new irrigation proposal. Select **Recalculate plan** to replace the schedule.
+4. Advance to 8 AM and record the simulated work. Return to 5 AM to check the earlier read-only view.
 
-[Open Sita’s farm at midnight](https://825wnn933i.execute-api.ap-southeast-2.amazonaws.com/?tab=fields&at=00:00). Add three pump hours and one crew hour to include mustard alongside potatoes. Switch on **Conservative margin** to see why the longer run no longer fits. These [illustrative calculations](docs/field-plan.md) dispatch no actions.
+The [previous hosted recording](content/Pehle-field-plan.mp4) and Sydney site show an older prototype. Use the local app for this workflow.
 
-![Midnight Field plan with forecast chart and crew and pump constraints](docs/evidence/field-plan.png)
-
-## What to try
-
-Open [story mode](http://localhost:5173/?story=1) for a guided tour, or follow these steps yourself. The hosted demo and the videos still show an earlier version with shelter and blanket dispatch, which has since been removed.
-
-1. The app opens on **Message** at 21:15 IST. The 21:00 check found two of Sita’s three fields at risk and sent one alert. Tap **Open message** to read it and see why.
-2. Open **More → Farmer phones** and tap **Done**. In **Village list**, confirmations increase from zero to one out of eight alerts. This records acknowledgment only.
-3. Move to midnight and open **Village list**. Seven unanswered alerts are flagged for a call.
-4. Move to 05:00 IST. **The night so far** timeline shows the alert sends, reminders, flags and confirmations. The **Morning report** lists who replied and who still needs a visit.
+## Village and planning tools
 
 The **Weather & danger levels** screen draws a cutoff ladder (the crop score at 21:00, 00:00 and 03:00 against its cutoff) and compares Pehle with one cold-night alarm that ignores the crop. In the page footer, **Show AWS calls** lists the DynamoDB and S3 operations behind each step, emulated locally by Moto. **How it runs** marks each step as emulated, local, defined in SAM but not deployed, or not built.
 
