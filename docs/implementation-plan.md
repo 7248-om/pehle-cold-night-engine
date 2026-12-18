@@ -105,10 +105,10 @@ Priority: **Must** = needed to submit · **Should** = clear improvement, do befo
 
 | ID | Task | Priority | Time | Needs | Owner |
 | --- | --- | --- | --- | --- | --- |
-| H1 | Open the PR and review the branch | Must | 1 h | | |
-| H2 | Time the demo script aloud | Must | 0.5 h | | |
-| H3 | Clean-clone test on a second laptop | Must | 0.5 h | | |
-| H4 | Manual golden-path check, twice (T8.4) | Must | 1 h | H3 | |
+| H1 | Open the PR and review the branch | Done, partly | 1 h | | PR #4 merged. Jaice's 51 commits reviewed 18 Dec; one regression fixed (`bdfda46`). A human click-through is still worth doing |
+| H2 | Time the demo script aloud | Must | 0.5 h | | Script updated for new features (279 words). Reading it aloud with a stopwatch is left |
+| H3 | Clean-clone test on a second laptop | Done, partly | 0.5 h | | Passed in an empty folder on one Mac; a second laptop is still to do |
+| H4 | Manual golden-path check, twice (T8.4) | Done | 1 h | H3 | Both runs matched. See [verification checklist](verification-checklist.md#demo-checks--18-dec-2026) |
 | H5 | Rehearse and record (T10.2) | Must | 4 h | H2, H4 | |
 | H6 | Submit (T10.3) | Must | 1 h | H5 | |
 | T6.1 | Lock volunteer claims until 03:00 | Done | 2 h | | |

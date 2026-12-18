@@ -41,3 +41,31 @@ afplay /tmp/pehle-test.mp3
 - [ ] If moving to hosted services, check [Free plan terms](https://aws.amazon.com/free/free-tier-faqs/), service access, credits and expiry. AWS India describes a [refundable ₹2 card verification](https://docs.aws.amazon.com/accounts/latest/reference/managing-accounts-india.html). Stay local until ready.
 - [ ] Verify the intended identity with `aws sts get-caller-identity` and check role permissions for the planned stack and billing separately. Identity alone does not establish access. Bedrock and Strands are optional and deferred.
 - [ ] Confirm billing access, recipient and threshold before creating an account-wide [AWS Budget](https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-managing-costs.html). Verify the notification configuration. Alerts can lag and do not stop spending.
+
+## Demo checks · 18 Dec 2026
+
+Run against `main` at `9a6b2a1`, plus the reroute fix in `bdfda46`.
+
+### H3 · Clean clone
+
+- [x] `git clone` from GitHub into an empty folder, then `./scripts/demo.sh`. It created `backend/.venv`, installed the backend and frontend packages, and started both servers with no manual steps. Python 3.14.7, Node 20.20.2, macOS.
+- [x] API answered `/local/status` with `READY`; the app opened at 21:15 IST.
+- [ ] Still to do: repeat on a teammate's laptop that has never run the project. The clean folder above shared this Mac's Python, Node and package caches.
+
+### H4 · Golden path, run twice
+
+Run 1 on a fresh run, run 2 after **Reset demo**. Both gave the same result at every step.
+
+| Step | Expected | Run 1 | Run 2 |
+| --- | --- | --- | --- |
+| 21:15 | Farmer window open; shelter and volunteer waiting | ✓ | ✓ |
+| Done | Sita taps हो गया; dashboard goes 0/8 → 1/8 confirmed | ✓ | ✓ |
+| 00:00 | 7 flagged; next actions with reasons; 15 of 27 covered, 12 still needed; claim buttons locked | ✓ | ✓ |
+| 03:00 | Race: Isha reserves B1, Kabir offered B2 with reason; Market hall 10 → 5; AWS panel shows `TransactWriteItems` | ✓ | ✓ |
+| 05:00 | Timeline shown; night report: 1 of 8 confirmed, replies 15 min after sending, 15 of 27 covered, 1 of 3 reserved | ✓ | ✓ |
+
+Also checked on the run: "What changed at 00:00" names Model D and the shelter crossing; **Why not alerted?** lists Pooja (F03) and Geeta (F09); glossary pop-ups open on click; → moves story steps; SMS preview, 125% text toggle and night-log download are present.
+
+Found and fixed: the reason B2 is offered was missing from the race message, because commit `bf58bc8` overwrote the change from `3f3f1ee`. Restored in `bdfda46`.
+
+Isha won both races. The race winner is not guaranteed; narrate whoever the message names.
