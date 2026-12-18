@@ -183,7 +183,13 @@ class NightApiTests(unittest.TestCase):
         self.assertFalse(plan["outdated"])
         self.assertEqual(plan["tasks"], self.get()["tasks"])
         advance(self.demo, self.run_, "2026-01-15T00:00:00+05:30")
-        self.assertTrue(self.get()["outdated"])
+        changed = self.get()
+        self.assertTrue(changed["outdated"])
+        self.assertEqual(changed["tasks"], plan["tasks"])
+        self.assertEqual(self.get()["revision"], changed["revision"])
+        updated = self.step("plan", dict(revision=changed["revision"], conservative=False))
+        self.assertEqual(updated["tasks"], changed["proposal"]["tasks"])
+        self.assertFalse(updated["outdated"])
         self.assertFalse(self.get("?as_of=2026-01-14T21:15:00%2B05:30")["outdated"])
 
     def test_done_is_separate_from_open_and_revision_guarded(self):

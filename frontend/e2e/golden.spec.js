@@ -109,7 +109,7 @@ test("stage 1: the alert arrives, is opened once, and earlier times show history
   await expect(card.getByRole("button", { name: "Open message" })).toBeDisabled();
   await at(page, "00:00", "12:00 AM");
   await card.getByRole("button", { name: /See what to do/ }).click();
-  await expect(page.locator(".fp-hero")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save resources" })).toBeVisible();
 });
 
 test("demo sign-in comes first and sign out returns to it", async ({ page }) => {
@@ -266,6 +266,7 @@ test("saved work survives reload and morning completion @phone", async ({ page }
   await expect(work).toContainText("Saved schedule");
   await at(page, "00:00", "12:00 AM");
   await expect(work).toContainText("Forecast changed");
+  await expect(work).toContainText("If you replan now");
   await at(page, "08:00", "8:00 AM");
   await expect(work).toContainText("Morning review");
   await work.getByRole("button", {name:"I completed this"}).first().click();

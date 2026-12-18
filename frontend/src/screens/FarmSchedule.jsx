@@ -24,7 +24,7 @@ export default function FarmSchedule({ night, runId, onSaved, locked }) {
   const [editing, edit] = useState(!limits);
   const [safe, setSafe] = useState(!!night.conservative);
   const recorded = Object.keys(night.completed ?? {}).length;
-  const window = limits?.pump[0];
+  const pumpWindow = limits?.pump[0];
   const closed = night.now.slice(11, 16) === "08:00";
   const disabled = locked || busy;
 
@@ -55,7 +55,7 @@ export default function FarmSchedule({ night, runId, onSaved, locked }) {
       cloth_fields: v.cloth === "" ? null : +v.cloth, diesel_l: v.fuel === "" ? null : +v.fuel });
   }
 
-  return <section className="card stack farm-work fp-hero" aria-busy={busy}>
+  return <section className="card stack farm-work" aria-busy={busy}>
     <span className="tag">{t("simulatedData")} · {formatTime12(night.forecast.fetched_at)} IST</span>
     <h2>{closed ? say("Morning review", "सुबह की समीक्षा") : say("Tonight’s work", "आज रात का काम")}</h2>
     {night.read_only && <p>{say("Earlier view · read only", "पुरानी जानकारी · केवल देखें")}</p>}
@@ -70,10 +70,10 @@ export default function FarmSchedule({ night, runId, onSaved, locked }) {
           <label>{say("Diesel (L)", "डीज़ल (लीटर)")}<input name="fuel" type="number" min="0" max="1000" defaultValue={limits?.diesel_l ?? ""}/></label>
         </div>
         <p>{say("Leave covers or diesel blank for no limit. Zero means none.", "सीमा न हो तो खाली छोड़ें। शून्य मतलब उपलब्ध नहीं।")}</p>
-        <label><input name="pump" type="checkbox" defaultChecked={!limits || !!window}/> {say("One pump available · 9 PM to 7 AM IST", "एक पंप उपलब्ध · रात 9 से सुबह 7 बजे")}</label>
+        <label><input name="pump" type="checkbox" defaultChecked={!limits || !!pumpWindow}/> {say("One pump available · 9 PM to 7 AM IST", "एक पंप उपलब्ध · रात 9 से सुबह 7 बजे")}</label>
         <div className="farm-inputs">
-          <label>{say("Available from", "कब से")}<input name="from" type="time" required defaultValue={window?.from.slice(11,16) ?? "01:00"}/></label>
-          <label>{say("Until", "कब तक")}<input name="to" type="time" required defaultValue={window?.to.slice(11,16) ?? "07:00"}/></label>
+          <label>{say("Available from", "कब से")}<input name="from" type="time" required defaultValue={pumpWindow?.from.slice(11,16) ?? "01:00"}/></label>
+          <label>{say("Until", "कब तक")}<input name="to" type="time" required defaultValue={pumpWindow?.to.slice(11,16) ?? "07:00"}/></label>
         </div>
         <Button type="submit" variant="primary">{say("Save resources", "संसाधन सहेजें")}</Button>
         {limits && <Button onClick={() => edit(false)}>{say("Cancel", "रद्द करें")}</Button>}
@@ -81,6 +81,18 @@ export default function FarmSchedule({ night, runId, onSaved, locked }) {
     </form> : limits ? <>
       <p>{say("Work", "काम")} · {limits.crew_minutes / 60} h · {say("Pump", "पंप")} · {limits.pump_minutes} min</p>
       {night.outdated && <strong role="status">{say("Forecast changed. Review the old schedule before acting.", "पूर्वानुमान बदल गया है। पुरानी योजना की जाँच करें।")}</strong>}
+      {night.proposal && safe === night.conservative && <section className="farm-comparison">
+        <h3>{say("If you replan now", "अभी योजना बदलने पर")}</h3>
+        <p>{say("Saved → proposed", "पुरानी → नई")}</p>
+        {[...new Set([...night.tasks, ...night.proposal.tasks].map(task => task.field_id))].map(id => {
+          const describe = task => task
+            ? t("fieldDo_" + task.action) + " · " + formatTime12(task.by) + (task.stop ? " – " + formatTime12(task.stop) : "")
+            : say("No action", "कोई काम नहीं");
+          return <p key={id}><b>{id}</b> · {describe(night.tasks.find(task => task.field_id === id))}
+            {" → "}{describe(night.proposal.tasks.find(task => task.field_id === id))}</p>;
+        })}
+        <p>{say("Illustrative benefit", "अनुमानित लाभ")} · {money(night.benefit)} → {money(night.proposal.benefit)}</p>
+      </section>}
       {!closed && !recorded && <>
         <label><input type="checkbox" checked={safe} disabled={disabled} onChange={e => setSafe(e.target.checked)}/> {t("playSafe")}</label>
         <Button variant="primary" disabled={disabled} onClick={() => save("plan", { conservative: safe })}>
@@ -96,6 +108,7 @@ export default function FarmSchedule({ night, runId, onSaved, locked }) {
           const waiting = task.stop && Date.parse(night.now) < Date.parse(task.stop);
           return <article key={task.field_id}>
             <strong>{CROP_META[task.crop]?.[lang]} · {t("fieldDo_" + task.action)}</strong>
+            {!done && Date.parse(night.now) > Date.parse(task.by) && <p>{t("fieldDo_late")}</p>}
             <p>{task.stop ? formatTime12(task.by) + " – " + formatTime12(task.stop)
               : say("By ", "समय सीमा ") + formatTime12(task.by)} IST</p>
             {done ? <b>✓ {formatTime12(done)}</b> : waiting ? <p>{say("Confirm after the run ends.", "पंप बंद होने के बाद पुष्टि करें।")}</p>
