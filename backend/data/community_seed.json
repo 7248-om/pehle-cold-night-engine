@@ -14,8 +14,6 @@
       "lat": 27.3215,
       "lon": 78.0912,
       "population": 420,
-      "vulnerability_score": 0.84,
-      "vulnerability_label": "HIGH",
       "exposure_notes": "Low-lying open fields and temporary worker huts with higher overnight radiative cooling.",
       "dominant_crop": "potato",
       "is_simulated": true
@@ -27,8 +25,6 @@
       "lat": 27.3191,
       "lon": 78.0785,
       "population": 580,
-      "vulnerability_score": 0.58,
-      "vulnerability_label": "MEDIUM",
       "exposure_notes": "Semi-sheltered market perimeter with transit workers and roadside families.",
       "dominant_crop": "mustard",
       "is_simulated": true
@@ -40,51 +36,8 @@
       "lat": 27.3284,
       "lon": 78.0749,
       "population": 310,
-      "vulnerability_score": 0.36,
-      "vulnerability_label": "LOW",
       "exposure_notes": "Slightly elevated pucca housing cluster with lower cold-air pooling.",
       "dominant_crop": "wheat",
-      "is_simulated": true
-    }
-  ],
-  "shelters": [
-    {
-      "shelter_id": "shelter-khandauli-school",
-      "zone_id": "agra-khandauli-z1",
-      "name": "Purab Patti Primary School Night Shelter",
-      "bed_capacity": 30,
-      "occupied_beds": 18,
-      "blankets_in_stock": 22,
-      "estimated_overnight_demand_beds": 42,
-      "estimated_overnight_demand_blankets": 54,
-      "caretaker_name": "Meera Devi (Simulated)",
-      "status": "OPEN_NEEDS_RESUPPLY",
-      "is_simulated": true
-    },
-    {
-      "shelter_id": "shelter-mandi-hall",
-      "zone_id": "agra-khandauli-z2",
-      "name": "Khandauli Mandi Shed Shelter",
-      "bed_capacity": 40,
-      "occupied_beds": 24,
-      "blankets_in_stock": 35,
-      "estimated_overnight_demand_beds": 38,
-      "estimated_overnight_demand_blankets": 45,
-      "caretaker_name": "Harish Chandra (Simulated)",
-      "status": "OPEN",
-      "is_simulated": true
-    },
-    {
-      "shelter_id": "shelter-panchayat-bhavan",
-      "zone_id": "agra-khandauli-z3",
-      "name": "Uttar Tola Panchayat Bhavan",
-      "bed_capacity": 25,
-      "occupied_beds": 10,
-      "blankets_in_stock": 25,
-      "estimated_overnight_demand_beds": 16,
-      "estimated_overnight_demand_blankets": 20,
-      "caretaker_name": "Savitri Sharma (Simulated)",
-      "status": "OPEN_ADEQUATE",
       "is_simulated": true
     }
   ],
@@ -227,157 +180,6 @@
       "delivery_channel": "phone_mock",
       "consent_recorded": true,
       "is_primary_demo_farmer": false,
-      "is_simulated": true
-    }
-  ],
-  "collection_points": [
-    {
-      "point_id": "cp-khandauli-chowk",
-      "zone_id": "agra-khandauli-z2",
-      "name": "Khandauli Chowk Volunteer Drop Point",
-      "lat": 27.3198,
-      "lon": 78.0801,
-      "is_simulated": true
-    },
-    {
-      "point_id": "cp-mandi-store",
-      "zone_id": "agra-khandauli-z2",
-      "name": "Mandi Cooperative Relief Store",
-      "lat": 27.3186,
-      "lon": 78.0772,
-      "is_simulated": true
-    },
-    {
-      "point_id": "cp-dayalbagh-hub",
-      "zone_id": "agra-khandauli-z3",
-      "name": "Agra-Dayalbagh Feeder Hub",
-      "lat": 27.326,
-      "lon": 78.0715,
-      "is_simulated": true
-    }
-  ],
-  "stock": [
-    {
-      "stock_id": "stk-01",
-      "point_id": "cp-khandauli-chowk",
-      "item_type": "thermal_blanket",
-      "size": "standard",
-      "quantity": 35,
-      "unit": "pieces",
-      "is_simulated": true
-    },
-    {
-      "stock_id": "stk-02",
-      "point_id": "cp-khandauli-chowk",
-      "item_type": "sleeping_mat",
-      "size": "single",
-      "quantity": 12,
-      "unit": "pieces",
-      "is_simulated": true
-    },
-    {
-      "stock_id": "stk-03",
-      "point_id": "cp-mandi-store",
-      "item_type": "thermal_blanket",
-      "size": "standard",
-      "quantity": 25,
-      "unit": "pieces",
-      "is_simulated": true
-    },
-    {
-      "stock_id": "stk-04",
-      "point_id": "cp-dayalbagh-hub",
-      "item_type": "woollen_blanket",
-      "size": "heavy",
-      "quantity": 20,
-      "unit": "pieces",
-      "is_simulated": true
-    }
-  ],
-  "volunteers": [
-    {
-      "volunteer_id": "vol-01",
-      "name": "Arjun Mishra (Simulated)",
-      "home_zone_id": "agra-khandauli-z2",
-      "transport_mode": "two_wheeler",
-      "max_bundles": 2,
-      "status": "AVAILABLE",
-      "is_simulated": true
-    },
-    {
-      "volunteer_id": "vol-02",
-      "name": "Neha Gupta (Simulated)",
-      "home_zone_id": "agra-khandauli-z1",
-      "transport_mode": "auto_rickshaw",
-      "max_bundles": 3,
-      "status": "AVAILABLE",
-      "is_simulated": true
-    },
-    {
-      "volunteer_id": "vol-03",
-      "name": "Salim Khan (Simulated)",
-      "home_zone_id": "agra-khandauli-z3",
-      "transport_mode": "pickup_van",
-      "max_bundles": 4,
-      "status": "EN_ROUTE",
-      "is_simulated": true
-    }
-  ],
-  "bundles": [
-    {
-      "bundle_id": "bundle-kh-01",
-      "source_point_id": "cp-khandauli-chowk",
-      "destination_shelter_id": "shelter-khandauli-school",
-      "destination_zone_id": "agra-khandauli-z1",
-      "item_type": "thermal_blanket",
-      "quantity": 25,
-      "priority_rank": 1,
-      "status": "available",
-      "claimed_by": null,
-      "reroute_bundle_id": "bundle-kh-02",
-      "scenario_role": "contested_bundle",
-      "is_simulated": true
-    },
-    {
-      "bundle_id": "bundle-kh-02",
-      "source_point_id": "cp-mandi-store",
-      "destination_shelter_id": "shelter-khandauli-school",
-      "destination_zone_id": "agra-khandauli-z1",
-      "item_type": "thermal_blanket",
-      "quantity": 15,
-      "priority_rank": 2,
-      "status": "available",
-      "claimed_by": null,
-      "reroute_bundle_id": "bundle-kh-04",
-      "scenario_role": "reroute_backup",
-      "is_simulated": true
-    },
-    {
-      "bundle_id": "bundle-kh-03",
-      "source_point_id": "cp-dayalbagh-hub",
-      "destination_shelter_id": "shelter-mandi-hall",
-      "destination_zone_id": "agra-khandauli-z2",
-      "item_type": "woollen_blanket",
-      "quantity": 15,
-      "priority_rank": 3,
-      "status": "picked_up",
-      "claimed_by": "vol-03",
-      "reroute_bundle_id": null,
-      "scenario_role": "in_transit_sample",
-      "is_simulated": true
-    },
-    {
-      "bundle_id": "bundle-kh-04",
-      "source_point_id": "cp-khandauli-chowk",
-      "destination_shelter_id": "shelter-mandi-hall",
-      "destination_zone_id": "agra-khandauli-z2",
-      "item_type": "sleeping_mat",
-      "quantity": 10,
-      "priority_rank": 4,
-      "status": "available",
-      "claimed_by": null,
-      "reroute_bundle_id": null,
-      "scenario_role": "secondary_available",
       "is_simulated": true
     }
   ],
@@ -612,15 +414,6 @@
       "reminded_alert_id": "alert-20261217-f08",
       "reminded_farmer_id": "farmer-08",
       "description": "farmer-09 did not respond to initial alert or reminder and is FLAGGED for coordinator follow-up; farmer-08 is in WAIT_AFTER_REMINDER."
-    },
-    "contested_bundle_case": {
-      "bundle_id": "bundle-kh-01",
-      "competing_volunteers": [
-        "vol-01",
-        "vol-02"
-      ],
-      "fallback_reroute_bundle_id": "bundle-kh-02",
-      "description": "Two volunteers attempt conditional claim on priority-1 bundle-kh-01; one succeeds and the loser is rerouted to bundle-kh-02."
     }
   },
   "historical_alert_outcomes": [
