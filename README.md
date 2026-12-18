@@ -21,6 +21,10 @@ Other views:
 - **सरल / Simple** and **बड़ा / 125%** on the farmer phone toggle an icon-first card and 125% text scale; the full view also includes a collapsed **SMS template preview** showing UCS-2 segment counts and a DLT note (no SMS is sent). The icons have not been tested with farmers.
 - **Community Dashboard** starts with ranked next actions for the coordinator (including same-zone confirmed neighbour check-in suggestions when available) and lists screened unalerted wheat farmers in **Why not alerted?**.
 - Links such as `http://localhost:5173/?at=03:00&tab=dispatch` open a given time and tab. Earlier times in an existing run open as read-only previews.
+- The farmer phone has a collapsed **keypad menu** (1 = Done, 2 = hear again) and an **Offline (simulated)** switch: Done taps queue on the phone and **Sync** sends them, recorded once. No network or phone call is involved.
+- **Community Dashboard** also has a printable **call list** (names and zones only), the night's **alert load**, and a **हिंदी (draft)** switch. The Hindi has not been reviewed by a fluent speaker.
+- **Cost-Loss Screen** adds **What if the cutoff were different?**, **Three crops, one night** (mustard is a demo placeholder) and **Does it cry wolf on a mild night?**, which points to a saved December forecast that crosses no cutoff.
+- The dispatch tab has a schematic **zone map** (not to scale), and the coordinator can **Record shelter receipt** for a delivered bundle.
 - The night report has **Print night report** and **Download night log (JSON)** buttons (the exported JSON is marked `"simulated"`). The [baseline screenshots](docs/evidence/README.md) are a fallback for recording.
 
 ## Where AWS runs

@@ -69,3 +69,21 @@ Also checked on the run: "What changed at 00:00" names Model D and the shelter c
 Found and fixed: the reason B2 is offered was missing from the race message, because commit `bf58bc8` overwrote the change from `3f3f1ee`. Restored in `bdfda46`.
 
 Isha won both races. The race winner is not guaranteed; narrate whoever the message names.
+
+### Optional tasks added 18 Dec (local branch `next-steps`, up to `362bdbd`)
+
+Each commit was checked out on its own with `git archive` and passed the backend unit suite, the Moto integration suite, `node --test frontend/tests/*.test.js` (95 pass, 0 fail at the tip) and `npx vite build`.
+
+- [x] Golden path re-run once on `362bdbd`: 21:15 farmer open, others waiting; Done 0/8 → 1/8; 00:00 7 flagged, 15 of 27, 12 still needed, claims locked; 03:00 Isha B1, Kabir offered B2 with reason, Market hall 5 in stock; 05:00 timeline and report (1 of 8, 15 min, 15 of 27, 1 of 3). Run once, not twice.
+- [x] N04 call list: with the print rules applied, only the call list shows.
+- [x] N11 what-if: at 05:00 the 20/35/50% rows match 21:00/00:00/03:00; at 21:15 later captures show "Not yet".
+- [x] T3.2 three crops at 21:15: potato 1 of 3, mustard 3 of 3, wheat 0 of 3. Mustard is a demo placeholder.
+- [x] T3.3: `backend/showcase.py` prints "December forecast | 8.3°C air minimum | zero triggers"; the panel quotes the same file.
+- [x] T4.2 keypad: 48 px keys at 375 px; pressing 1 twice still gives 1/8; text fallback when no Hindi voice.
+- [x] T5.2 alert load line: 8 alerts, at most 1 alert per farmer.
+- [x] T6.3 zone map: no overlapping or clipped labels at 375 px or on desktop.
+- [x] T6.4: claim → pick up → deliver → **Record shelter receipt for B1**; history shows "Receipt recorded by C1"; map shows "B1 received". Both API suites test 403 for volunteers and 409 on repeat.
+- [x] N08: every Hindi string sits inside `lang="hi"`; the draft banner shows. Not reviewed by a Hindi speaker.
+- [x] N09: offline, two Done taps → "2 queued", dashboard stays 0/8; Sync → 1/8 and "Repeat taps returned the same record".
+- [ ] T6.5 approval gate: not built (changes the golden path).
+

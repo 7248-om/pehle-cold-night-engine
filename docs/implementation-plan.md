@@ -67,8 +67,18 @@ Updated 18 Dec 2026. **Start here if you are picking up work.** Sections 1–13 
 | N06 Download night log | Exports simulated night summary, alert events, unalerted farmers and dispatch events as JSON | `DawnReport.jsx`, `dawnReport.js` |
 | N07 Farmer phone 125% text | "बड़ा / 125%" toggle scaling phone text without overflowing at 375 px, saved per session | `FarmerPhone.jsx`, `phonePrefs.js`, `night.css` |
 | N10 Neighbour check-in | Suggests same-zone confirmed farmers who could check on flagged neighbours without sharing contact details | `nextActions.js`, `NextActions.jsx` |
+| N04 Printable call list | Collapsed call list under Next actions (flagged first, names and zones only) with "Print call list" that prints only the list | `CallList.jsx`, `callList.js`, `night.css` |
+| N11 What-if cutoffs | Cost-Loss tab table: for cutoffs 10–60%, when each audience would start, from scores already computed; later captures show "Not yet" | `WhatIfCutoffs.jsx`, `whatIf.js` |
+| T3.2 Three crops | Potato, mustard (demo placeholder) and wheat side by side for one night, models over boundary per capture | `CropCompare.jsx`, `cropCompare.js` |
+| T3.3 Mild night (light) | Collapsed "Does it cry wolf?" panel: the saved December Open-Meteo forecast has an 8.3°C air minimum; `showcase.py` runs it and no cutoff is crossed | `WarmNight.jsx`, `warmNight.js` |
+| T4.2 Keypad menu | Simulated phone keypad: 1 = Done, 2 = hear again (local voice or text), others re-read the menu | `IvrKeypad.jsx`, `ivr.js` |
+| T5.2 Alert load | Line under alert history: alerts and reminders per farmer tonight, plus the simulated past false-alarm record | `CommunityDashboard.jsx`, `alertLoad.js` |
+| T6.3 Zone map | Schematic (not to scale) map of points, zones and bundle routes on the dispatch tab; stacks vertically on phones | `ZoneMap.jsx`, `zoneMap.js` |
+| T6.4 Shelter receipt | Coordinator records "Shelter receipt" on a delivered bundle (`verify` dispatch action, both backends); audit names the shelter | `fulfillment.py`, `Fulfillment.jsx`, [api.md](api.md) |
+| N08 Hindi labels (draft) | "हिंदी (draft)" switch on the coordinator dashboard, call list and next actions; rule-made reasons stay English | `coordLabels.js`, `CommunityDashboard.jsx` |
+| N09 Offline queue | "Offline (simulated)" switch on the farmer phone queues Done taps; Sync replays them and the idempotent API keeps one record | `FarmerPhone.jsx`, `offlineQueue.js` |
 
-Known gaps in done work: the night report does not count cleared alerts or resolved conflicts (no record exists to count); older screens still use inline styles; no automated accessibility scan; the script has not been timed aloud.
+Known gaps in done work: the night report does not count cleared alerts or resolved conflicts (no record exists to count); older screens still use inline styles; no automated accessibility scan; the script has not been timed aloud. The N08 Hindi is unreviewed. H4 ran before N04–N11, T3.2–T6.4 were added (18 Dec): each was checked in the browser on its own,; the golden path was re-run once on `362bdbd` and matched (see the verification checklist).
 
 ### 0.3 How to pick up a task
 
@@ -117,18 +127,19 @@ Priority: **Must** = needed to submit · **Should** = clear improvement, do befo
 | N01 | "Why not alerted?" for the two wheat farmers | Done | 1.5 h | | |
 | N02 | Presenter keyboard shortcuts | Done | 1 h | | |
 | N03 | Glossary pop-ups for hard terms | Done | 1.5 h | | |
-| T6.3 | Schematic zone map | Could | 4 h | | |
+| T6.3 | Schematic zone map | Done | 4 h | | |
 | T9.2 | `sam build` evidence (no deploy) | Could | 1 h | SAM CLI installed | |
 | T8.1 | Automated browser test with Playwright | Could | 3 h | Needs OK (download) | |
-| N04 | Coordinator call list, printable | Could | 1.5 h | | |
+| N04 | Coordinator call list, printable | Done | 1.5 h | | |
 | N05 | "Adapt Pehle to your village" guide | Done | 2 h | | |
 | N06 | Download the night log | Done | 1.5 h | | |
 | N07 | Large-text mode on the farmer phone | Done | 1 h | | |
-| N08 | Hindi labels for the coordinator screens | Could | 3 h | Hindi reviewer | |
-| N09 | Simulated offline queue (I22) | Could | 3 h | | |
+| N08 | Hindi labels for the coordinator screens | Done, draft | 3 h | Hindi reviewer | Built; a fluent Hindi speaker must review `coordLabels.js` before it is called anything but draft |
+| N09 | Simulated offline queue (I22) | Done | 3 h | | |
 | N10 | Neighbour check-in suggestion (I13) | Done | 2 h | | |
-| N11 | "What if the cutoff were different?" table | Could | 2 h | | |
-| T3.2, T3.3, T4.2, T5.2, T6.4, T6.5 | Original optional tasks (section 7) | Could | 1–3 h each | | |
+| N11 | "What if the cutoff were different?" table | Done | 2 h | | |
+| T3.2, T3.3, T4.2, T5.2, T6.4 | Original optional tasks (section 7) | Done | 1–3 h each | | T3.3 is the lighter option: a panel plus `showcase.py`, not a second replay |
+| T6.5 | Coordinator approval gate | Could, not started | 3 h | Team OK | Adds an "Awaiting approval" step before every dispatch in both backends, which changes the verified golden path. Do it only after recording, or not at all before the freeze |
 | T4.4, T9.3 | Real Polly and real AWS deployment | Blocked | | Credentials, cost, team OK | |
 
 ### 0.5 Task cards: must do before submitting
