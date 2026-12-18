@@ -64,6 +64,13 @@ class ConsoleMailer:
                 handle.write(f"{email} {code}\n")
         print(f"[pehle live] sign-in code for {email}: {code} (valid 10 minutes)", file=self.stream, flush=True)
 
+    def send_notice(self, email, subject, body):
+        self.sent.append((email, subject))
+        if self.outbox:
+            with self.outbox.open("a") as handle:
+                handle.write(f"{email} NOTICE {subject}\n")
+        print(f"[pehle live] email to {email}: {subject}", file=self.stream, flush=True)
+
 
 class SesMailer:
     kind = "ses"
@@ -77,6 +84,12 @@ class SesMailer:
             Message={"Subject": {"Data": "Pehle sign-in code"},
                      "Body": {"Text": {"Data": f"Your Pehle sign-in code is {code}. It is valid for 10 minutes. "
                                                 "If you did not ask for it, ignore this email."}}})
+
+    def send_notice(self, email, subject, body):
+        self.client.send_email(
+            Source=self.sender, Destination={"ToAddresses": [email]},
+            Message={"Subject": {"Data": subject, "Charset": "UTF-8"},
+                     "Body": {"Text": {"Data": body, "Charset": "UTF-8"}}})
 
 
 class Auth:

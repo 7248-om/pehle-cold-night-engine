@@ -4,6 +4,7 @@ import { live, LiveError, navFor, token } from "./liveApi.js";
 import { LiveContext, Notice } from "./context.jsx";
 import { FarmerTonight, MyFarm } from "./LiveFarmer.jsx";
 import { Audit, Board, Farms, People, Places } from "./LiveAdmin.jsx";
+import { CropRules, MyData, Settings } from "./LiveSettings.jsx";
 import "./live.css";
 
 // Live mode: real accounts, farms and forecasts. The scripted demo stays at "/".
@@ -131,6 +132,11 @@ function Waiting({ user, say, signOut, reload }) {
           "मंज़ूरी के बाद अपने ईमेल से फिर साइन इन करें और अपने खेत जोड़ें।")}</p>
         <Button variant="primary" onClick={reload}>{say("Check again", "फिर जाँचें")}</Button>
         <Button onClick={signOut}>{say("Sign out", "साइन आउट")}</Button>
+        <Button onClick={async () => {
+          if (!window.confirm(say("Withdraw your registration and delete your details?", "अपना पंजीकरण वापस लें और जानकारी हटाएँ?"))) return;
+          try { await live("/me/delete", { method: "POST", body: { confirm_email: user.email } }); } catch { /* signed out below */ }
+          signOut();
+        }}>{say("Withdraw my registration", "मेरा पंजीकरण वापस लें")}</Button>
       </main>
     </div>
   );
@@ -158,7 +164,7 @@ function Consent({ version, onDone, say, signOut }) {
 }
 
 const SCREENS = { tonight: FarmerTonight, farm: MyFarm, board: Board, farms: Farms, people: People,
-  places: Places, audit: Audit };
+  places: Places, audit: Audit, settings: Settings, crops: CropRules, data: MyData };
 
 export default function LiveApp() {
   const [user, setUser] = useState(null);
@@ -172,6 +178,9 @@ export default function LiveApp() {
     try { await live("/auth/sign-out", { method: "POST", body: {} }); } catch { /* token removed below anyway */ }
     token.clear(); setUser(null); setTab(null);
   }, []);
+
+  // After the account is deleted the session is gone on the server too.
+  const signedOut = useCallback(() => { token.clear(); setUser(null); setTab(null); }, []);
 
   const load = useCallback(async () => {
     try {
@@ -195,7 +204,7 @@ export default function LiveApp() {
   const current = tab && SCREENS[tab] && nav.some(n => n[0] === tab) ? tab : nav[0][0];
   const Screen = SCREENS[current];
   return (
-    <LiveContext.Provider value={{ user, say, lang }}>
+    <LiveContext.Provider value={{ user, say, lang, signedOut }}>
       <div className="app live-app">
         <a className="skip-link" href="#main">{say("Skip to content", "सीधे सामग्री पर जाएँ")}</a>
         <header className="live-header">

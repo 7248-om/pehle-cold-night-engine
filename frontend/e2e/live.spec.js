@@ -12,7 +12,7 @@ const unique = name => `${name}-${Date.now().toString(36)}${Math.random().toStri
 
 function lastCode(email) {
   if (!fs.existsSync(OUTBOX)) return null;
-  const line = fs.readFileSync(OUTBOX, "utf8").trim().split("\n").reverse().find(l => l.startsWith(email + " "));
+  const line = fs.readFileSync(OUTBOX, "utf8").trim().split("\n").reverse().find(l => l.startsWith(email + " ") && /^\S+ \d{6}$/.test(l));
   return line ? line.split(" ")[1] : null;
 }
 
@@ -293,4 +293,80 @@ test("live: a farmer adds a crop photo, location data is removed, staff can see 
   page.once("dialog", d => d.accept());
   await page.getByRole("button", { name: "Delete photo" }).click();
   await expect(page.getByText("No photos yet.")).toBeVisible();
+});
+
+function notices(email) {
+  if (!fs.existsSync(OUTBOX)) return [];
+  return fs.readFileSync(OUTBOX, "utf8").split("\n").filter(l => l.startsWith(`${email} NOTICE `));
+}
+
+test("live: alert email, admin pause switch and crop rule versions", async ({ page, request }) => {
+  const { admin, email } = await seed(request);
+  // The cold forecast created an alert, and the farmer (language en) was emailed once.
+  await expect.poll(() => notices(email)).toEqual([`${email} NOTICE Pehle: frost risk tonight on Test farm`]);
+
+  await signIn(page, request, ADMIN);
+  await acceptNotice(page);
+  await page.getByRole("button", { name: "English" }).click();
+  await expect(page.locator("#board tr", { hasText: "Test farm" }).last()).toContainText("emailed");
+
+  await page.getByRole("button", { name: "Settings" }).click();
+  const settings = page.getByRole("form", { name: "Alert settings" });
+  await settings.getByLabel(/Pause all alert emails/).check();
+  await settings.getByLabel(/Reason/).fill("Checking the forecast feed");
+  await settings.getByRole("button", { name: "Save settings" }).click();
+  await expect(settings.getByRole("status")).toContainText("Settings saved");
+  expect(await seriousViolations(page)).toEqual([]);
+  await page.getByRole("button", { name: "Tonight board" }).click();
+  await expect(page.locator("#board")).toContainText("Alert emails are paused by an admin");
+  await expect(page.locator("#board")).toContainText("Checking the forecast feed");
+  await page.getByRole("button", { name: "Settings" }).click();
+  await settings.getByLabel(/Pause all alert emails/).uncheck();
+  await settings.getByRole("button", { name: "Save settings" }).click();
+  await expect(settings.getByRole("status")).toContainText("Settings saved");
+
+  await page.getByRole("button", { name: "Crop rules" }).click();
+  const before = (await call(request, admin, "GET", "/v2/crops")).crops.find(c => c.crop === "mustard");
+  await page.getByRole("button", { name: "Edit mustard pod filling" }).click();
+  const editor = page.getByRole("form", { name: "Edit mustard pod_filling" });
+  await editor.getByLabel("Damage below (°C)").fill("0.5");
+  await editor.getByLabel("Reason for the change").fill("E2E check of the version history");
+  await editor.getByRole("button", { name: "Save new version" }).click();
+  await expect(page.locator("#crops")).toContainText(`damage below 0.5 °C`);
+  await expect(page.locator("#crops")).toContainText(`v${before.version + 1}`);
+  expect(await seriousViolations(page)).toEqual([]);
+  // Put it back, as a further version, so other tests see the original number.
+  await call(request, admin, "PUT", "/v2/crops/mustard/pod_filling", { threshold_c: before.threshold_c,
+    source: before.source || "", placeholder: before.placeholder, reason: "Restore after the E2E check", version: before.version + 1 });
+});
+
+test("live: a farmer downloads their data and deletes their account @phone", async ({ page, request }, testInfo) => {
+  if (testInfo.project.name === "phone") await page.setViewportSize({ width: 360, height: 800 });
+  const { admin, email, farm } = await seed(request);
+  await signIn(page, request, email);
+  await acceptNotice(page);
+  await page.getByRole("button", { name: "My data" }).click();
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download my data" }).click();
+  const file = await download;
+  const data = JSON.parse(fs.readFileSync(await file.path(), "utf8"));
+  expect(data.profile.email).toBe(email);
+  expect(data.farms.map(f => f.farm_id)).toEqual([farm.farm_id]);
+  expect(await seriousViolations(page)).toEqual([]);
+  if (testInfo.project.name === "phone") {
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  }
+
+  const form = page.getByRole("form", { name: "Delete my account" });
+  await expect(form.getByRole("button", { name: "Delete my account" })).toBeDisabled();
+  await form.getByLabel(/Type your email/).fill(email);
+  page.once("dialog", d => d.accept());
+  await form.getByRole("button", { name: "Delete my account" }).click();
+  await expect(page.getByLabel("Email")).toBeVisible();  // back at sign-in
+  const r = await request.get(`/v2/farms/${farm.farm_id}`, { headers: { Authorization: `Bearer ${admin}` } });
+  expect(r.status()).toBe(404);
+  const lastBefore = lastCode(email);
+  expect((await request.post("/v2/auth/code", { data: { email } })).status()).toBe(202);  // same answer as for anyone
+  await page.waitForTimeout(500);
+  expect(lastCode(email)).toBe(lastBefore);  // but no code is sent to a deleted account
 });

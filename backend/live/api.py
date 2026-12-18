@@ -9,12 +9,13 @@ Roles:
 import re
 import secrets
 import time
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from urllib.parse import parse_qs, urlsplit
 
 from .auth import Auth, AuthError, normal_email
 from .night import (POSITIONS, crop_rules, default_costs, fetch_forecast, ist_now, night_key,
                     refresh_due, tonight)
+from . import notify
 from .photos import PhotoError, clean_jpeg
 from .store import Conflict
 
@@ -94,6 +95,97 @@ class LiveAPI:
         self.auth = Auth(store, secret, mailer, codes_per_window=codes_per_window)
         self.now = now
         self.fetcher = fetcher
+
+    def stamp(self):
+        """The API clock as a UTC timestamp (alerts and follow-up use it, so tests can move time)."""
+        return self.now().astimezone(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+
+    # ---------- settings ----------
+    def settings(self):
+        row = self.store.get("LIVE#SETTINGS", "global") or {}
+        return {**notify.DEFAULTS, **{k: row[k] for k in notify.DEFAULTS if k in row},
+                "revision": row.get("revision", 0), "updated_at": row.get("updated_at"),
+                "updated_by": row.get("updated_by")}
+
+    def r_settings(self, method, rest, user, body, query):
+        self.staff(user)
+        self.consented(user)
+        if rest:
+            raise LiveProblem(404, "NOT_FOUND", "Unknown route.")
+        if method == "GET":
+            return 200, {"settings": self.settings(), "email": self.auth.mailer.kind}
+        if method != "PUT":
+            raise LiveProblem(405, "METHOD_NOT_ALLOWED", "Use GET or PUT.")
+        self.admin(user)
+        only(body, (*notify.DEFAULTS, "revision"), ("revision",))
+        current = self.settings()
+        changes = {}
+        for key in ("email_alerts", "paused"):
+            if key in body:
+                if not isinstance(body[key], bool):
+                    bad(f"{key} must be true or false.")
+                changes[key] = body[key]
+        for key, (low, high) in notify.LIMITS.items():
+            if key in body:
+                changes[key] = int(number(body, key, low, high, whole=True))
+        if "paused_reason" in body:
+            changes["paused_reason"] = text(body, "paused_reason", 0, 200, required=False) or ""
+        merged = {**current, **changes}
+        if merged["coordinator_minutes"] <= merged["reminder_minutes"]:
+            bad("Tell the coordinator later than the farmer's reminder.")
+        record = {k: merged[k] for k in notify.DEFAULTS}
+        saved = self.save("SETTINGS", "global", {**record, "updated_by": user["user_id"]}, body["revision"])
+        self.audit(user, "settings.update", "global", {"changed": sorted(changes)})
+        return 200, {"settings": {**record, "revision": saved["revision"], "updated_at": saved["updated_at"],
+                                  "updated_by": user["user_id"]}}
+
+    def tell(self, user, kind, farm, alert, settings, **extra):
+        """Email one person about an alert, unless sending is paused or off. Returns True if sent."""
+        if settings["paused"] or not settings["email_alerts"] or not user or user["status"] != "active":
+            return False
+        subject, body = notify.alert_message(kind, user.get("language", "hi"), farm, alert, **extra)
+        try:
+            self.auth.mailer.send_notice(user["email"], subject, body)
+        except Exception as error:  # one failed email must not stop the night's checks
+            self.audit(None, "email.failed", farm["farm_id"], {"kind": kind, "error": type(error).__name__})
+            return False
+        return True
+
+    def follow_up(self):
+        """Remind farmers who have not opened tonight's alert, then flag them to their coordinators."""
+        settings, now = self.settings(), self.now()
+        night = night_key(now)
+        users = {u["user_id"]: u for u in self.rows("USERS")}
+        villages = {v["village_id"]: v for v in self.rows("VILLAGES")}
+        done = []
+        for row in self.store.query("LIVE#NIGHT#" + night):
+            alert = row.get("alert")
+            if not alert or alert.get("status") != "active" or alert.get("opened_at"):
+                continue
+            farm = self.store.get("LIVE#FARMS", row["farm_id"])
+            if not farm or farm["status"] != "active":
+                continue
+            age = notify.minutes_since(alert["created_at"], now)
+            changed = False
+            if age >= settings["reminder_minutes"] and not alert.get("reminded_at"):
+                if self.tell(users.get(farm["owner_id"]), "reminder", farm, alert, settings):
+                    alert["reminded_at"] = self.stamp()
+                    self.audit(None, "alert.reminded", farm["farm_id"], {"night": night})
+                    changed = True
+            if age >= settings["coordinator_minutes"] and not alert.get("escalated_at"):
+                alert["escalated_at"] = self.stamp()  # shows on the board even while emails are paused
+                farmer = users.get(farm["owner_id"], {}).get("name", "")
+                village = villages.get(farm["village_id"], {}).get("name", "")
+                told = [u["user_id"] for u in users.values() if u["role"] == "coordinator"
+                        and farm["village_id"] in u.get("village_ids", [])
+                        and self.tell(u, "coordinator", farm, alert, settings, farmer=farmer, village=village)]
+                alert["coordinators_told"] = len(told)
+                self.audit(None, "alert.escalated", farm["farm_id"], {"night": night, "told": len(told)})
+                changed = True
+            if changed:
+                self.store.put(row)
+                done.append(farm["farm_id"])
+        return done
 
     # ---------- records ----------
     def user_by_email(self, email):
@@ -221,7 +313,9 @@ class LiveAPI:
         user = session and self.store.get("LIVE#USERS", session["user_id"])
         if not user or user["status"] not in ("active", "pending"):
             raise LiveProblem(401, "UNAUTHENTICATED", "Sign in again.")
-        if user["status"] == "pending" and not (parts == ["me"] and method == "GET"):
+        own = (parts == ["me"] and method == "GET") or (parts == ["me", "export"] and method == "GET") \
+            or (parts == ["me", "delete"] and method == "POST")
+        if user["status"] == "pending" and not own:
             raise LiveProblem(403, "PENDING_APPROVAL", "Your registration is waiting for approval.")
         name = parts[0] if parts else ""
         handler = getattr(self, "r_" + name.replace("-", "_"), None)
@@ -310,6 +404,13 @@ class LiveAPI:
                 changes["language"] = body["language"]
             saved = self.save("USERS", user["user_id"], {**user, **changes}, body["revision"])
             return 200, {"user": self.public(saved)}
+        if rest == ["export"] and method == "GET":
+            return 200, self.export(user)
+        if rest == ["delete"] and method == "POST":
+            only(body, ("confirm_email",), ("confirm_email",))
+            if normal_email(body["confirm_email"]) != user["email"]:
+                bad("Type your own email to confirm.")
+            return 200, self.erase(user, user)
         if rest == ["consent"] and method == "PUT":
             only(body, ("version",), ("version",))
             if body["version"] != CONSENT_VERSION:
@@ -382,7 +483,86 @@ class LiveAPI:
                 (target["status"], merged["status"]), "user.update")
             self.audit(user, action, target["user_id"], changes)
             return 200, {"user": self.public(saved)}
+        if len(rest) == 1 and method == "DELETE":
+            self.admin(user)
+            return 200, self.erase(user, self.one("USERS", rest[0]))
         raise LiveProblem(405, "METHOD_NOT_ALLOWED", "Unsupported method.")
+
+    # ---------- privacy: export and erase ----------
+    def nights_of(self, farm):
+        """Night rows for one farm, from the day before it was created to today."""
+        today = self.now().date()
+        created = date.fromisoformat((farm.get("created_at") or farm.get("updated_at") or utc_now())[:10])
+        start = max(min(created, today) - timedelta(days=1), today - timedelta(days=400))
+        rows, day = [], start
+        while day <= today:
+            row = self.store.get(f"LIVE#NIGHT#{day.isoformat()}", farm["farm_id"])
+            if row:
+                rows.append(row)
+            day += timedelta(days=1)
+        return rows
+
+    def export(self, user):
+        """Everything stored about one person, as JSON they can keep. Photos are listed; each downloads on its own."""
+        farms = [f for f in self.rows("FARMS") if f["owner_id"] == user["user_id"]]
+        ids = {user["user_id"], *(f["farm_id"] for f in farms)}
+        self.audit(user, "user.export", user["user_id"])
+        return {"generated_at": utc_now(), "notice_version": CONSENT_VERSION,
+                "about": "Your Pehle live-mode data. Weather forecasts and crop rules are not personal and are not included.",
+                "profile": self.public(user),
+                "farms": [self.public(f) for f in farms],
+                "photos": [self.public(p) for f in farms for p in self.store.query("LIVE#PHOTOS#" + f["farm_id"])],
+                "nights": [{k: v for k, v in self.public(n).items() if k != "result"} | {
+                    "at_risk": bool((n.get("result") or {}).get("at_risk"))} for f in farms for n in self.nights_of(f)],
+                "activity": [self.public(a) for a in self.store.query("LIVE#AUDIT")
+                             if a["actor"] == user["user_id"] or a["target"] in ids]}
+
+    def erase(self, actor, target):
+        """Delete a person, their farms, photos and night records. Audit lines keep only an anonymous id."""
+        if target["role"] == "admin" and target["status"] == "active":
+            admins = [u for u in self.rows("USERS") if u["role"] == "admin" and u["status"] == "active"]
+            if len(admins) <= 1:
+                bad("Keep at least one active admin. Add another admin first.")
+        uid = target["user_id"]
+        farms = [f for f in self.rows("FARMS") if f["owner_id"] == uid]
+        photos = 0
+        for farm in farms:
+            for photo in self.store.query("LIVE#PHOTOS#" + farm["farm_id"]):
+                if self.photos:
+                    self.photos.delete(farm["farm_id"], photo["photo_id"])
+                self.store.delete(photo["pk"], photo["sk"])
+                photos += 1
+            for night in self.nights_of(farm):
+                self.store.delete(night["pk"], night["sk"])
+            self.store.delete("LIVE#FARMS", farm["farm_id"])
+        for session in self.store.query("LIVE#SESSION"):
+            if session.get("user_id") == uid:
+                self.store.delete(session["pk"], session["sk"])
+        for kind in ("LIVE#LOGIN", "LIVE#SIGNUP", "LIVE#EMAIL"):
+            self.store.delete(kind, target["email"])
+        self.store.delete("LIVE#USERS", uid)
+        farm_ids = {f["farm_id"] for f in farms}
+        for row in self.store.query("LIVE#AUDIT"):
+            change = {}
+            if row["actor"] == uid or row.get("actor_email") == target["email"]:
+                change.update(actor="deleted-user", actor_email=None)
+            if row["target"] == uid:
+                change["target"] = "deleted-user"
+            elif row["target"] in farm_ids:
+                change["target"] = "deleted-farm"
+            if change:
+                self.store.put({**row, **change})
+        for row in self.store.query("LIVE#RULES") + [r for c in self.rows("RULES")
+                                                      for r in self.store.query(f"LIVE#RULEVER#{c['crop']}#{c['stage']}")]:
+            if row.get("updated_by") == uid:
+                self.store.put({**row, "updated_by": "deleted-user", "updated_by_name": "Deleted user"})
+        settings = self.store.get("LIVE#SETTINGS", "global")
+        if settings and settings.get("updated_by") == uid:
+            self.store.put({**settings, "updated_by": "deleted-user"})
+        self_service = actor["user_id"] == uid
+        self.audit(None if self_service else actor, "user.delete", "deleted-user",
+                   {"by": "self" if self_service else "admin", "farms": len(farms), "photos": photos})
+        return {"deleted": True, "farms": len(farms), "photos": photos}
 
     # ---------- /v2/villages ----------
     def r_villages(self, method, rest, user, body, query):
@@ -497,14 +677,63 @@ class LiveAPI:
         return [self.refresh(z) for z in self.rows("ZONES")
                 if any(f["zone_id"] == z["zone_id"] and f["status"] == "active" for f in self.rows("FARMS"))]
 
-    # ---------- /v2/crops ----------
+    # ---------- /v2/crops: damage thresholds, versioned ----------
+    def rules(self):
+        """crops.json with the admins' saved versions on top. Only thresholds and sources change."""
+        merged = {key: dict(rule, version=0) for key, rule in crop_rules().items()}
+        for row in self.rows("RULES"):
+            key = (row["crop"], row["stage"])
+            if key in merged:
+                merged[key].update(damage_threshold_c=row["threshold_c"], source=row["source"],
+                                   is_demo_placeholder=row["placeholder"], evidence=row["reason"],
+                                   version=row["version"], updated_at=row["updated_at"])
+        return merged
+
     def r_crops(self, method, rest, user, body, query):
-        if method != "GET" or rest:
-            raise LiveProblem(405, "METHOD_NOT_ALLOWED", "Use GET.")
-        return 200, {"crops": [{"crop": c, "stage": s, "threshold_c": r["damage_threshold_c"],
-                                "source": r.get("source"), "label": r.get("label")}
-                               for (c, s), r in sorted(crop_rules().items())],
-                     "positions": list(POSITIONS)}
+        def view(key, r):
+            return {"crop": key[0], "stage": key[1], "threshold_c": r["damage_threshold_c"],
+                    "source": r.get("source"), "placeholder": bool(r.get("is_demo_placeholder")),
+                    "evidence": r.get("evidence"), "version": r.get("version", 0),
+                    "updated_at": r.get("updated_at"), "label": r.get("label")}
+        rules = self.rules()
+        if rest == [] and method == "GET":
+            return 200, {"crops": [view(k, r) for k, r in sorted(rules.items())], "positions": list(POSITIONS)}
+        if len(rest) < 2 or (rest[0], rest[1]) not in rules:
+            raise LiveProblem(404, "NOT_FOUND", "Unknown crop and stage.")
+        key = (rest[0], rest[1])
+        if rest[2:] == ["history"] and method == "GET":
+            self.staff(user)
+            rows = self.store.query(f"LIVE#RULEVER#{key[0]}#{key[1]}")
+            return 200, {"versions": [self.public(r) for r in reversed(rows)], "original": view(key, crop_rules()[key])}
+        if rest[2:] == [] and method == "PUT":
+            self.admin(user)
+            self.consented(user)
+            only(body, ("threshold_c", "source", "placeholder", "reason", "version"),
+                 ("threshold_c", "source", "placeholder", "reason", "version"))
+            threshold = round(float(number(body, "threshold_c", -10, 5)), 1)
+            source = text(body, "source", 0, 300, required=True)
+            if not isinstance(body["placeholder"], bool):
+                bad("placeholder must be true or false.")
+            if not body["placeholder"] and not re.fullmatch(r"https://\S+\.\S+", source):
+                bad("A value marked as reviewed needs a source link (https://…). Otherwise keep it as a placeholder.")
+            reason = text(body, "reason", 5, 300)
+            current = rules[key]["version"]
+            if body["version"] != current:
+                raise LiveProblem(409, "STATE_CHANGED", "Someone changed this rule. Reload and try again.")
+            version = current + 1
+            record = {"crop": key[0], "stage": key[1], "threshold_c": threshold, "source": source,
+                      "placeholder": body["placeholder"], "reason": reason, "version": version,
+                      "previous_threshold_c": rules[key]["damage_threshold_c"],
+                      "updated_at": utc_now(), "updated_by": user["user_id"], "updated_by_name": user["name"]}
+            try:
+                self.store.put({"pk": f"LIVE#RULEVER#{key[0]}#{key[1]}", "sk": f"v{version:05d}", **record}, expect=0)
+            except Conflict:
+                raise LiveProblem(409, "STATE_CHANGED", "Someone changed this rule. Reload and try again.") from None
+            self.store.put({"pk": "LIVE#RULES", "sk": f"{key[0]}#{key[1]}", **record})
+            self.audit(user, "rule.update", f"{key[0]}#{key[1]}",
+                       {"version": version, "from_c": record["previous_threshold_c"], "to_c": threshold})
+            return 200, {"crop": view(key, self.rules()[key])}
+        raise LiveProblem(405, "METHOD_NOT_ALLOWED", "Unsupported method.")
 
     # ---------- /v2/farms ----------
     def _fields(self, rows):
@@ -578,7 +807,7 @@ class LiveAPI:
             saved = self.save("FARMS", farm_id, {
                 "farm_id": farm_id, "name": text(body, "name"), "village_id": body["village_id"],
                 "zone_id": body["zone_id"], "owner_id": owner["user_id"], "status": "active",
-                "fields": self._fields(body["fields"]), "resources": self._resources(body)}, 0)
+                "created_at": self.stamp(), "fields": self._fields(body["fields"]), "resources": self._resources(body)}, 0)
             self.audit(user, "farm.create", farm_id)
             return 201, {"farm": self.public(saved)}
         if not rest:
@@ -687,7 +916,7 @@ class LiveAPI:
         """Run tonight's check and keep one alert per farm and night (created once, then updated)."""
         now = self.now()
         night = night_key(now)
-        result = tonight(farm, self.captures(farm["zone_id"], night), now)
+        result = tonight(farm, self.captures(farm["zone_id"], night), now, self.rules())
         row = self.store.get("LIVE#NIGHT#" + night, farm["farm_id"]) or {
             "pk": "LIVE#NIGHT#" + night, "sk": farm["farm_id"], "farm_id": farm["farm_id"],
             "village_id": farm["village_id"], "night": night, "alert": None}
@@ -695,13 +924,19 @@ class LiveAPI:
         if result.get("at_risk"):
             first = min(w["from"] for f in result["fields"] for w in f["frost_windows"])
             risky = [f["name"] for f in result["fields"] if f["at_risk"]]
-            if not alert:
-                alert = {"created_at": utc_now(), "opened_at": None, "channel": "in_app"}
+            new = not alert
+            if new:
+                alert = {"created_at": self.stamp(), "opened_at": None, "channel": "in_app"}
                 self.audit(None, "alert.created", farm["farm_id"], {"night": night})
             alert.update(status="active", first_frost=first, fields=risky,
-                         updated_at=utc_now(), forecast_fetched_at=result["forecast_fetched_at"])
+                         updated_at=self.stamp(), forecast_fetched_at=result["forecast_fetched_at"])
+            if new:
+                owner = self.store.get("LIVE#USERS", farm["owner_id"])
+                if self.tell(owner, "alert", farm, alert, self.settings()):
+                    alert["emailed_at"] = self.stamp()
+                    alert["channel"] = "in_app+email"
         elif alert and alert.get("status") == "active" and result["status"] == "ok":
-            alert.update(status="cleared", updated_at=utc_now())
+            alert.update(status="cleared", updated_at=self.stamp())
         row.update(alert=alert, result=result, checked_at=utc_now(), village_id=farm["village_id"])
         self.store.put(row)
         return {**result, "alert": alert}
@@ -732,9 +967,15 @@ class LiveAPI:
                   "alerts": sum(bool(f["alert"]) and f["alert"]["status"] == "active" for f in farms),
                   "opened": sum(bool(f["alert"] and f["alert"].get("opened_at")) for f in farms),
                   "not_checked": sum(f["status"] == "not_checked" for f in farms),
+                  "needs_call": sum(bool(f["alert"] and f["alert"]["status"] == "active"
+                                         and f["alert"].get("escalated_at") and not f["alert"].get("opened_at"))
+                                    for f in farms),
                   "requests": sum(u["status"] == "pending" and u["role"] == "farmer"
                                   and bool(set(u["village_ids"]) & mine) for u in users.values())}
-        return 200, {"night": night, "as_of": self.now().isoformat(), "counts": counts, "farms": farms}
+        settings = self.settings()
+        return 200, {"night": night, "as_of": self.now().isoformat(), "counts": counts, "farms": farms,
+                     "sending": {"paused": settings["paused"], "paused_reason": settings["paused_reason"],
+                                 "email_alerts": settings["email_alerts"], "email": self.auth.mailer.kind}}
 
     # ---------- /v2/audit ----------
     def r_audit(self, method, rest, user, body, query):

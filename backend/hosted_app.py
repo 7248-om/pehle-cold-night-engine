@@ -64,10 +64,45 @@ def ensure_lobby(demo):
     raise RuntimeError("Lobby run is not ready")
 
 
-def build_server(table, s3, client, bucket, origins, trace=None):
+def build_live(table, s3, bucket, secret, sender, ses):
+    """Live mode on AWS: users and farms in DynamoDB (LIVE# keys), photos in private S3, codes by SES."""
+    from live.api import LiveAPI
+    from live.auth import SesMailer
+    from live.photos import S3Photos
+    from live.store import DynamoStore
+
+    if not secret or len(secret) < 32:
+        raise RuntimeError("The live sign-in secret is missing or too short")
+    if not sender or "@" not in sender:
+        raise RuntimeError("PEHLE_MAIL_FROM must be a verified SES sender")
+    return LiveAPI(DynamoStore(table), secret, SesMailer(ses, sender), photos=S3Photos(s3, bucket))
+
+
+def build_server(table, s3, client, bucket, origins, trace=None, live=None):
     demo = Demo(table, s3, client, bucket=bucket, ttl_seconds=TTL_SECONDS)
     ensure_lobby(demo)
-    return Server(demo, HostedAPI(demo), trace=trace, current=LOBBY, origins=origins, hosts=None, lobby=LOBBY)
+    server = Server(demo, HostedAPI(demo), trace=trace, current=LOBBY, origins=origins, hosts=None, lobby=LOBBY)
+    server.live = live
+    return server
+
+
+def handle_task(live, task):
+    """Direct Lambda invocations (EventBridge Scheduler or an AWS operator), never API Gateway."""
+    if live is None:
+        return {"ok": False, "error": "Live mode is off on this stack."}
+    kind = task.get("pehle_live")
+    if kind == "refresh":
+        results = live.refresh_all()
+        reminders = live.follow_up() if hasattr(live, "follow_up") else []
+        return {"ok": True, "zones": results, "reminders": len(reminders)}
+    if kind == "bootstrap-admin":
+        from live.api import LiveProblem
+        try:
+            admin = live.bootstrap_admin(task.get("email", ""), task.get("name", ""))
+        except LiveProblem as error:
+            return {"ok": False, "error": error.body["error"]["code"]}
+        return {"ok": True, "user_id": admin["user_id"]}
+    return {"ok": False, "error": "Unknown task."}
 
 
 def handle_event(server, event):
@@ -82,5 +117,12 @@ def handle_event(server, event):
     if data and "content-length" not in headers:
         headers["content-length"] = str(len(data))
     status, body = route(server, http["method"], path, headers, lambda n: data[:n])
+    from live.api import Binary
+
+    if isinstance(body, Binary):  # a crop photo: private, never cached by shared caches
+        return {"statusCode": status, "isBase64Encoded": True, "body": base64.b64encode(body.data).decode(),
+                "headers": {"Content-Type": body.content_type, "Cache-Control": "private, no-store",
+                            "X-Content-Type-Options": "nosniff"}}
     return {"statusCode": status, "body": json.dumps(body),
-            "headers": {"Content-Type": "application/json", "Cache-Control": "no-store"}}
+            "headers": {"Content-Type": "application/json", "Cache-Control": "no-store",
+                        "X-Content-Type-Options": "nosniff"}}
