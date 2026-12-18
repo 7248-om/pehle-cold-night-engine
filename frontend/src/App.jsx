@@ -3,6 +3,7 @@ import AwsTrace from "./AwsTrace.jsx";
 import Counterfactual from "./Counterfactual.jsx";
 import WhatIfCutoffs from "./WhatIfCutoffs.jsx";
 import CropCompare from "./CropCompare.jsx";
+import WarmNight from "./WarmNight.jsx";
 import ZoneMap from "./ZoneMap.jsx";
 import { enqueueTap, replayQueue, syncSummary } from "./offlineQueue.js";
 import DawnReport from "./DawnReport.jsx";
@@ -492,6 +493,7 @@ export default function App() {
           <Counterfactual forecast={decisionsData} />
           <WhatIfCutoffs runId={runMeta?.run_id} farmerId={farmerId} current={decisionsData} />
           <CropCompare runId={runMeta?.run_id} asOf={decisionsData.as_of} />
+          <WarmNight />
           {!practice && <NightTimeline forecast={decisionsData} dashboard={dashboardData} dispatch={dispatchData} />}
           {tickIndex === REPLAY_TICKS.length - 1 && !practice && dashboardData && dispatchData && (
             <DawnReport forecast={decisionsData} dashboard={dashboardData} dispatch={dispatchData} />
