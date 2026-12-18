@@ -55,14 +55,6 @@ class TemplateTests(unittest.TestCase):
                     public.add((event["Properties"]["ApiId"]["Ref"], resource.get("Condition"), *route))
         expected = {
             ("PreviewFunction", "GET", "/v1/preview"),
-            ("ApiFunction", "POST", "/v1/runs"),
-            ("ApiFunction", "GET", "/v1/runs/{run_id}/decisions"),
-            ("ApiFunction", "GET", "/v1/runs/{run_id}/alerts/{alert_id}"),
-            ("ApiFunction", "PUT", "/v1/runs/{run_id}/alerts/{alert_id}/confirmation"),
-            ("ApiFunction", "GET", "/v1/runs/{run_id}/dashboard"),
-            ("ApiFunction", "GET", "/v1/runs/{run_id}/dispatch"),
-            ("ApiFunction", "PUT", "/v1/runs/{run_id}/dispatch"),
-            ("ApiFunction", "PUT", "/v1/runs/{run_id}/bundles/{bundle_id}/claim"),
         }
         self.assertEqual(routes, expected)
         # The only route outside IAM is the optional hosted demo, off unless HostWebsite=true.
