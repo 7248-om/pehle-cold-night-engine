@@ -3,6 +3,7 @@ import AwsTrace from "./AwsTrace.jsx";
 import Counterfactual from "./Counterfactual.jsx";
 import WhatIfCutoffs from "./WhatIfCutoffs.jsx";
 import CropCompare from "./CropCompare.jsx";
+import ZoneMap from "./ZoneMap.jsx";
 import DawnReport from "./DawnReport.jsx";
 import HowItRuns from "./HowItRuns.jsx";
 import NextActions from "./NextActions.jsx";
@@ -659,6 +660,7 @@ export default function App() {
               <div style={{ display: "grid", gap: "0.75rem", marginTop: "1rem" }}>
                 <ZoneRanking dispatch={dispatchData} forecast={decisionsData} />
                 <BlanketPlan dispatch={dispatchData} forecast={decisionsData} />
+                <ZoneMap dispatch={dispatchData} forecast={decisionsData} />
                 <Fulfillment key={volunteerId} actor={volunteerId} data={dispatchData} busy={actionBusy} submit={handleDispatch}
                   volunteerDecision={volunteerDecision} practice={practice} />
                 <h3 style={{ marginBottom: 0 }}>Bundle register</h3>

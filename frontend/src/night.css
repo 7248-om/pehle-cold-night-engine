@@ -235,3 +235,10 @@ main button { min-width: 44px; }
 .ivr-keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: .4rem; margin: .6rem 0 .2rem; }
 .ivr-keys button { min-height: 48px; border-radius: 10px; border: 1px solid #94a3b8; background: #fff; font-size: 1.2rem; font-weight: 700; cursor: pointer; }
 .ivr-keys button:disabled { opacity: .5; }
+
+/* Schematic zone map (T6.3) */
+.zone-map { margin: 1rem 0; padding: 1rem; border-radius: 12px; border: 1px solid #e2e8f0; background: #f8fafc; }
+.zone-map h3 { margin: 0 0 .5rem; }
+.zone-map h3 small { font-weight: 400; color: #475569; }
+.zone-map svg { display: block; max-width: 100%; height: auto; }
+.zone-map-key { margin: .5rem 0 0; font-size: .82rem; color: #475569; }
