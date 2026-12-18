@@ -250,3 +250,25 @@ for (const card of OFFICIAL_CARDS) {
     expect(serious.map(v => `${v.id}: ${v.nodes.length} × ${v.nodes[0]?.target.join(" ")}`)).toEqual([]);
   });
 }
+
+test("saved work survives reload and morning completion @phone", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await freshRun(page);
+  const click = name => page.getByRole("button", { name }).click();
+  await click("Open message");
+  await click(/See what to do/);
+  await click("Save resources");
+  await click("Make plan");
+  const work = page.locator(".farm-work");
+  await expect(work).toContainText("Saved schedule");
+  await page.reload();
+  await tab(page, "My field");
+  await expect(work).toContainText("Saved schedule");
+  await at(page, "00:00", "12:00 AM");
+  await expect(work).toContainText("Forecast changed");
+  await at(page, "08:00", "8:00 AM");
+  await expect(work).toContainText("Morning review");
+  await work.getByRole("button", {name:"I completed this"}).first().click();
+  await expect(work).toContainText("✓");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+});
