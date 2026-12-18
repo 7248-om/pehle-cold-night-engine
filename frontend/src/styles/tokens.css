@@ -1,0 +1,62 @@
+/* Design tokens for the Night Desk. Every colour, size and radius in the app comes from here. */
+:root {
+  /* Ink and surfaces */
+  --ink: #0f172a;
+  --ink-2: #334155;
+  --ink-muted: #526077;
+  --ink-faint: #56657a;
+  --line: #e2e8f0;
+  --line-strong: #cbd5e1;
+  --page: #eef2f6;
+  --surface: #ffffff;
+  --surface-soft: #f8fafc;
+  --surface-sunk: #f1f5f9;
+
+  /* Night sky (header); --sky-top/--sky-bottom are set from the replay clock */
+  --night: #0b1f2a;
+  --night-2: #12394a;
+  --sky-top: #071521;
+  --sky-bottom: #0d2a3a;
+  --on-night: #f8fafc;
+  --on-night-muted: #cbd5e1;
+  --dawn: #f59e0b;
+  --dawn-ink: #3a2300;
+
+  /* Audiences: always paired with an icon and a word */
+  --farmer: #15803d;   --farmer-bg: #dcfce7;   --farmer-line: #86efac;
+  --shelter: #b45309;  --shelter-bg: #fef3c7;  --shelter-line: #fcd34d;
+  --volunteer: #6d28d9; --volunteer-bg: #ede9fe; --volunteer-line: #c4b5fd;
+
+  /* Status */
+  --open: #15803d;      --open-bg: #dcfce7;
+  --waiting: #475569;   --waiting-bg: #e2e8f0;
+  --done: #0f766e;      --done-bg: #ccfbf1;
+  --attention: #be123c; --attention-bg: #ffe4e6;
+  --cleared: #075985;   --cleared-bg: #e0f2fe;
+  --closed: #57534e;    --closed-bg: #e7e5e4;
+  --info: #1d4ed8;      --info-bg: #dbeafe;
+  --success: #166534;   --success-bg: #ecfdf5; --success-line: #a7f3d0;
+  --danger: #991b1b;    --danger-bg: #fef2f2;  --danger-line: #fecaca;
+  --brand: #0f766e;     --brand-ink: #134e4a;
+
+  /* Type */
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Noto Sans Devanagari", "Nirmala UI", "Kohinoor Devanagari", sans-serif;
+  --font-hi: "Noto Sans Devanagari", "Nirmala UI", "Kohinoor Devanagari", "Mangal", var(--font);
+  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  --fs-xs: .78rem; --fs-sm: .88rem; --fs-md: 1rem; --fs-lg: 1.15rem; --fs-xl: 1.45rem; --fs-2xl: 1.9rem;
+
+  /* Space (8 px scale), shape, depth, motion */
+  --s1: .25rem; --s2: .5rem; --s3: .75rem; --s4: 1rem; --s5: 1.5rem; --s6: 2rem; --s7: 3rem;
+  --radius: 14px; --radius-sm: 9px; --radius-pill: 999px;
+  --shadow: 0 1px 2px rgba(15, 23, 42, .06), 0 1px 1px rgba(15, 23, 42, .03);
+  --shadow-lift: 0 8px 24px rgba(15, 23, 42, .10);
+  --focus: 0 0 0 3px #fbbf24;
+  --tap: 44px;
+  --ease: cubic-bezier(.2, .7, .2, 1);
+  --dur: 220ms;
+  --content: 1120px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --dur: 0ms; }
+}
