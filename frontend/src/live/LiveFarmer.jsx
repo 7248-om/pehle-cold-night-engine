@@ -79,7 +79,7 @@ export function FarmerTonight() {
   if (farms.error) return <Notice error={farms.error} />;
   if (!farms.data) return <p aria-busy="true">…</p>;
   if (!farms.data.farms.length) return <EmptyState title={say("No farm yet", "अभी कोई खेत नहीं")}>
-    {say("Ask your coordinator to add your farm.", "अपने समन्वयक से अपना खेत जोड़ने को कहें।")}</EmptyState>;
+    {say("Add your fields under My farm to get tonight's frost check.", "आज रात की पाला जाँच के लिए “मेरा खेत” में अपने खेत जोड़ें।")}</EmptyState>;
   return farms.data.farms.map(f => <TonightCard key={f.farm_id} farm={f} crops={crops.data?.crops} canOpen />);
 }
 
@@ -147,13 +147,49 @@ export function FarmForm({ farm, crops, onSaved }) {
   );
 }
 
+function NewOwnFarm({ crops, onDone }) {
+  const { say } = useLive();
+  const villages = useResource("/villages");
+  const zones = useResource("/zones");
+  const [name, setName] = useState("");
+  const [zone, setZone] = useState("");
+  const [rows, setRows] = useState([blankField(0)]);
+  const [resources, setResources] = useState({ crew_hours: 6, pump_hours: 3 });
+  const act = useAction();
+  if (villages.error || zones.error) return <Notice error={villages.error || zones.error} />;
+  if (!villages.data || !zones.data) return <p aria-busy="true">…</p>;
+  const choice = zones.data.zones.find(z => z.zone_id === zone) || zones.data.zones[0];
+  if (!choice) return <p className="live-warn">{say("Your village has no weather zone yet. Ask your coordinator to add one.",
+    "आपके गाँव में अभी मौसम क्षेत्र नहीं है। समन्वयक से जोड़ने को कहें।")}</p>;
+  return (
+    <form className="live-form" aria-label={say("Add your farm", "अपना खेत जोड़ें")} onSubmit={e => { e.preventDefault(); act.run(async () => {
+      await live("/farms", { method: "POST", body: { name, village_id: choice.village_id, zone_id: choice.zone_id,
+        fields: fieldPayload(rows), resources } });
+      onDone(); }); }}>
+      <label>{say("Farm name", "खेत का नाम")}<input required maxLength={80} value={name} onChange={e => setName(e.target.value)} /></label>
+      <label>{say("Weather zone (nearest to your fields)", "मौसम क्षेत्र (खेतों के सबसे पास)")}
+        <select value={choice.zone_id} onChange={e => setZone(e.target.value)}>
+          {zones.data.zones.map(z => <option key={z.zone_id} value={z.zone_id}>{z.name}</option>)}</select></label>
+      <FieldsEditor rows={rows} setRows={setRows} crops={crops} />
+      <ResourcesEditor value={resources} onChange={setResources} />
+      <Button type="submit" variant="primary" busy={act.busy}>{say("Add farm", "खेत जोड़ें")}</Button>
+      <Notice error={act.error} />
+    </form>
+  );
+}
+
 export function MyFarm() {
   const { say } = useLive();
   const farms = useResource("/farms");
   const crops = useResource("/crops");
   if (farms.error) return <Notice error={farms.error} />;
   if (!farms.data || !crops.data) return <p aria-busy="true">…</p>;
-  if (!farms.data.farms.length) return <EmptyState title={say("No farm yet", "अभी कोई खेत नहीं")} />;
+  if (!farms.data.farms.length) return (
+    <Section title={say("Add your farm", "अपना खेत जोड़ें")} id="add-farm"
+      description={say("Enter each field once. Tonight's frost check starts with the next forecast.",
+        "हर खेत एक बार भरें। अगले पूर्वानुमान से आज रात की जाँच शुरू होगी।")}>
+      <NewOwnFarm crops={crops.data.crops} onDone={farms.reload} />
+    </Section>);
   return farms.data.farms.map(f => (
     <Section key={f.farm_id} title={f.name} description={say("Edit your fields and the help you have on a cold night.",
       "अपने खेत और ठंडी रात की मदद बदलें।")}>

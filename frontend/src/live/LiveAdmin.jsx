@@ -39,6 +39,8 @@ export function Board() {
         <Kpi label={say("Alerts", "चेतावनी")} value={counts.alerts} />
         <Kpi label={say("Read by farmer", "किसान ने पढ़ा")} value={counts.opened} />
         <Kpi label={say("Not checked", "जाँच नहीं हुई")} value={counts.not_checked} />
+        <Kpi label={say("Registration requests", "पंजीकरण अनुरोध")} value={counts.requests}
+          sub={counts.requests ? say("see People", "लोग भाग देखें") : undefined} tone={counts.requests ? "attention" : undefined} />
       </dl>
       {farms.length === 0 ? <EmptyState title={say("No farms yet", "अभी कोई खेत नहीं")}>{say("Add a farm under Farms.", "खेत भाग में जोड़ें।")}</EmptyState> :
         <Table label={say("Farms tonight", "आज रात के खेत")} head={[say("Farm", "खेत"), say("Farmer", "किसान"), say("Status", "स्थिति"),
@@ -156,15 +158,33 @@ export function People() {
   if (!users.data || !villages.data) return <p aria-busy="true">…</p>;
   const vnames = Object.fromEntries(villages.data.villages.map(v => [v.village_id, v.name]));
   const roles = user.role === "admin" ? ["farmer", "coordinator", "admin"] : ["farmer"];
+  const pending = users.data.users.filter(u => u.status === "pending");
+  const decide = (u, status) => {
+    if (status === "rejected" && !window.confirm(say(`Reject ${u.name}? They will not be able to sign in.`, `${u.name} को अस्वीकार करें?`))) return;
+    act.run(async () => { await live(`/users/${u.user_id}`, { method: "PUT", body: { revision: u.revision, status } }); users.reload(); });
+  };
   return <>
+    <Section title={say(`Registration requests (${pending.length})`, `पंजीकरण अनुरोध (${pending.length})`)} id="requests"
+      description={say("Farmers who registered themselves and confirmed their email. Approve only people you can verify belong to the village.",
+        "जिन किसानों ने खुद पंजीकरण किया और ईमेल पक्का किया। केवल उन्हीं को मंज़ूर करें जिन्हें आप गाँव का जानते हैं।")}>
+      {pending.length === 0 ? <p className="muted">{say("No requests waiting.", "कोई अनुरोध नहीं।")}</p> :
+        <ul className="live-list">{pending.map(u => <li key={u.user_id}>
+          <span><strong>{u.name}</strong> · {u.email} · {u.village_ids.map(v => vnames[v] || v).join(", ")} ·{" "}
+            {say(`asked ${when(u.requested_at)}`, `${when(u.requested_at)} को`)}</span>
+          <span className="live-row-actions">
+            <Button variant="primary" busy={act.busy} onClick={() => decide(u, "active")}>{say(`Approve ${u.name}`, `${u.name} को मंज़ूर करें`)}</Button>
+            <Button busy={act.busy} onClick={() => decide(u, "rejected")}>{say(`Reject ${u.name}`, `${u.name} को अस्वीकार करें`)}</Button>
+          </span></li>)}</ul>}
+    </Section>
     <Section title={say("People", "लोग")} id="people">
       <Table label={say("People", "लोग")} head={[say("Name", "नाम"), say("Email", "ईमेल"), say("Role", "भूमिका"),
         say("Villages", "गाँव"), say("Status", "स्थिति"), ""]}>
         {users.data.users.map(u => <tr key={u.user_id}>
           <th scope="row">{u.name}</th><td>{u.email}</td><td>{say(...ROLE[u.role])}</td>
           <td>{u.village_ids.map(v => vnames[v] || v).join(", ") || "—"}</td>
-          <td>{u.status === "active" ? say("Active", "सक्रिय") : say("Disabled", "बंद")}{u.consent?.version ? "" : " · " + say("not signed in yet", "अभी साइन इन नहीं")}</td>
-          <td>{u.user_id !== user.user_id && <Button busy={act.busy} onClick={() => {
+          <td>{{ active: say("Active", "सक्रिय"), disabled: say("Disabled", "बंद"), pending: say("Waiting for approval", "मंज़ूरी बाकी"),
+            rejected: say("Rejected", "अस्वीकृत") }[u.status]}{u.consent?.version ? "" : " · " + say("not signed in yet", "अभी साइन इन नहीं")}</td>
+          <td>{u.user_id !== user.user_id && ["active", "disabled"].includes(u.status) && <Button busy={act.busy} onClick={() => {
             const disabling = u.status === "active";
             if (disabling && !window.confirm(say(`Disable ${u.name}? They are signed out at their next request.`, `${u.name} को बंद करें?`))) return;
             act.run(async () => { await live(`/users/${u.user_id}`, { method: "PUT",

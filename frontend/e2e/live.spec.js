@@ -194,3 +194,55 @@ test("live: wrong codes are refused and farmers cannot open admin data", async (
   expect(mine.status()).toBe(200);
   expect((await request.get("/v2/me")).status()).toBe(401);
 });
+
+test("live: a farmer registers, waits, is approved, adds a farm and sees tonight @phone", async ({ page, browser, request }, testInfo) => {
+  if (testInfo.project.name === "phone") await page.setViewportSize({ width: 360, height: 800 });
+  const { admin } = await seed(request);
+  const villages = (await (await request.get("/v2/public/villages")).json()).villages;
+  const village = villages.find(v => v.name === "Test village");
+  const email = unique("self");
+
+  await page.goto("/?app=live");
+  await page.getByRole("button", { name: "English" }).click();
+  await page.getByRole("button", { name: "New farmer? Register" }).click();
+  const form = page.getByRole("form", { name: "Register" });
+  await form.getByLabel("Your name").fill("Self Farmer");
+  await form.getByLabel("Email").fill(email);
+  await form.getByLabel("Village").selectOption(village.village_id);
+  await form.getByLabel("Language").selectOption("en");
+  await form.getByLabel(/I have read this notice/).check();
+  await form.getByRole("button", { name: "Register and send code" }).click();
+  await expect(page.getByRole("status")).toContainText("6-digit code");
+  await expect.poll(() => lastCode(email)).not.toBeNull();
+  await page.getByLabel("Code").fill(lastCode(email));
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page.getByTestId("live-waiting")).toContainText("Waiting for approval");
+  expect(await seriousViolations(page)).toEqual([]);
+
+  // The admin sees the request on the board and approves it under People.
+  const board = await call(request, admin, "GET", "/v2/board");
+  expect(board.counts.requests).toBeGreaterThan(0);
+  const adminPage = await (await browser.newContext()).newPage();
+  await adminPage.addInitScript(t => sessionStorage.setItem("pehle.live.token", t), admin);
+  await adminPage.goto("/?app=live");
+  await adminPage.getByRole("button", { name: "English" }).click();
+  await adminPage.getByRole("button", { name: "People" }).click();
+  await expect(adminPage.locator("#requests")).toContainText(email);
+  await adminPage.getByRole("button", { name: "Approve Self Farmer" }).first().click();
+  await expect(adminPage.locator("#people")).toContainText(email);
+  await adminPage.close();
+
+  await page.getByRole("button", { name: "Check again" }).click();
+  await expect(page.getByRole("navigation")).toBeVisible();
+  await page.getByRole("button", { name: "My farm" }).click();
+  const add = page.getByRole("form", { name: "Add your farm" });
+  await add.getByLabel("Farm name").fill("My own farm");
+  await add.getByLabel("Position").selectOption("low");
+  await add.getByRole("button", { name: "Add farm" }).click();
+  await expect(page.getByRole("button", { name: "Save farm" })).toBeVisible();
+  await page.getByRole("button", { name: "Tonight" }).click();
+  await expect(page.getByTestId("live-alert")).toContainText("Frost risk tonight");
+  if (testInfo.project.name === "phone") {
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  }
+});

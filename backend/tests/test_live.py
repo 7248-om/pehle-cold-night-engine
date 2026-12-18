@@ -234,7 +234,8 @@ class TestTonight(Live):
         opened = self.ok(self.call("PUT", f"/v2/farms/{farm['farm_id']}/alert/opened", rt, {}))["alert"]
         self.assertTrue(opened["opened_at"])
         board = self.ok(self.call("GET", "/v2/board", self.a))
-        self.assertEqual(board["counts"], {"farms": 1, "at_risk": 1, "alerts": 1, "opened": 1, "not_checked": 0})
+        self.assertEqual(board["counts"], {"farms": 1, "at_risk": 1, "alerts": 1, "opened": 1, "not_checked": 0,
+                                           "requests": 0})
         actions = [e["action"] for e in self.ok(self.call("GET", "/v2/audit", self.a))["events"]]
         self.assertEqual(actions.count("alert.created"), 1)
         self.assertIn("alert.opened", actions)
@@ -264,6 +265,100 @@ class TestTonight(Live):
         self.farm(v["village_id"], z["zone_id"], ravi["user_id"])
         self.assertTrue(self.api.refresh_all()[0]["fetched"])
         self.assertEqual(self.api.refresh_all()[0]["reason"], "recent")
+
+
+class TestRegistration(Live):
+    def register(self, village, email="new@example.org", **extra):
+        body = {"email": email, "name": "Naya Kisan", "village_id": village, "language": "hi",
+                "consent_version": CONSENT_VERSION, **extra}
+        return self.call("POST", "/v2/auth/register", body=body)
+
+    def verify(self, email="new@example.org"):
+        return self.call("POST", "/v2/auth/verify", body={"email": email, "code": self.mail.sent[-1][1]})
+
+    def test_public_village_list_shows_names_only(self):
+        v, _ = self.setup_village()
+        public = self.ok(self.call("GET", "/v2/public/villages"))
+        self.assertEqual(public["consent_version"], CONSENT_VERSION)
+        rows = public["villages"]
+        self.assertEqual(rows, [{"village_id": v["village_id"], "name": "Khandauli", "district": "Agra",
+                                 "state": "Uttar Pradesh"}])
+        self.assertEqual(self.call("GET", "/v2/villages")[0], 401)
+
+    def test_register_verify_wait_then_approve(self):
+        v, z = self.setup_village()
+        self.ok(self.register(v["village_id"]), 202)
+        self.assertEqual(self.mail.sent[-1][0], "new@example.org")
+        users = self.ok(self.call("GET", "/v2/users", self.a))["users"]
+        self.assertNotIn("new@example.org", [u["email"] for u in users])  # not a user until the email is proven
+        token = self.ok(self.verify())["token"]
+        me = self.ok(self.call("GET", "/v2/me", token))["user"]
+        self.assertEqual((me["status"], me["role"], me["source"]), ("pending", "farmer", "self"))
+        self.assertEqual(me["consent"]["version"], CONSENT_VERSION)
+        for method, path in (("GET", "/v2/farms"), ("GET", "/v2/zones"), ("GET", "/v2/crops")):
+            self.assertEqual(self.call(method, path, token)[1]["error"]["code"], "PENDING_APPROVAL")
+        self.assertEqual(self.ok(self.call("GET", "/v2/board", self.a))["counts"]["requests"], 1)
+        approved = self.ok(self.call("PUT", f"/v2/users/{me['user_id']}", self.a,
+                                     {"revision": me["revision"], "status": "active"}))["user"]
+        self.assertTrue(approved["approved_at"])
+        self.assertEqual(self.ok(self.call("GET", "/v2/farms", token))["farms"], [])
+        # The approved farmer adds their own farm, in their own village only.
+        zones = self.ok(self.call("GET", "/v2/zones", token))["zones"]
+        self.assertEqual([x["zone_id"] for x in zones], [z["zone_id"] for z in [z]])
+        farm = self.ok(self.call("POST", "/v2/farms", token, {"name": "Mera khet", "village_id": v["village_id"],
+                                                               "zone_id": z["zone_id"], "fields": [FIELD]}), 201)["farm"]
+        self.assertEqual(farm["owner_id"], me["user_id"])
+        self.assertEqual(self.call("POST", "/v2/farms", token, {"name": "x", "village_id": v["village_id"],
+                                                                "zone_id": z["zone_id"], "owner_id": "u-other",
+                                                                "fields": [FIELD]})[0], 400)
+        actions = [e["action"] for e in self.ok(self.call("GET", "/v2/audit", self.a))["events"]]
+        self.assertIn("user.register", actions)
+        self.assertIn("user.approve", actions)
+
+    def test_rejected_registrations_cannot_sign_in(self):
+        v, _ = self.setup_village()
+        self.register(v["village_id"])
+        token = self.ok(self.verify())["token"]
+        me = self.ok(self.call("GET", "/v2/me", token))["user"]
+        self.ok(self.call("PUT", f"/v2/users/{me['user_id']}", self.a, {"revision": me["revision"], "status": "rejected"}))
+        self.assertEqual(self.call("GET", "/v2/me", token)[0], 401)
+        sent = len(self.mail.sent)
+        self.ok(self.call("POST", "/v2/auth/code", body={"email": "new@example.org"}), 202)
+        self.assertEqual(len(self.mail.sent), sent)
+        self.ok(self.register(v["village_id"]), 202)  # same answer, but no new code or account
+        self.assertEqual(len(self.mail.sent), sent)
+
+    def test_existing_emails_are_not_revealed_or_changed(self):
+        v, _ = self.setup_village()
+        ravi, _ = self.farmer(v["village_id"])
+        code, body = self.register(v["village_id"], email="ravi@example.org", name="Someone Else")
+        self.assertEqual(code, 202)
+        token = self.ok(self.verify("ravi@example.org"))["token"]
+        self.assertEqual(self.ok(self.call("GET", "/v2/me", token))["user"]["name"], "Ravi")
+
+    def test_registration_validation_and_expiry(self):
+        v, _ = self.setup_village()
+        self.assertEqual(self.register("v-missing")[0], 404)
+        self.assertEqual(self.register(v["village_id"], consent_version="old")[0], 400)
+        self.assertEqual(self.register(v["village_id"], role="admin")[0], 400)
+        self.ok(self.register(v["village_id"]))
+        self.store.data[("LIVE#SIGNUP", "new@example.org")]["expires_at"] = 0
+        self.assertEqual(self.verify()[0], 401)
+
+    def test_coordinators_approve_only_their_villages(self):
+        v1, _ = self.setup_village()
+        v2, _ = self.setup_village()
+        self.ok(self.call("POST", "/v2/users", self.a, {"email": "co@example.org", "name": "Meena",
+                                                        "role": "coordinator", "village_ids": [v1["village_id"]]}))
+        co = self.sign_in("co@example.org")
+        self.ok(self.call("PUT", "/v2/me/consent", co, {"version": CONSENT_VERSION}))
+        self.register(v2["village_id"], email="far@example.org")
+        far = self.ok(self.verify("far@example.org"))["token"]
+        me = self.ok(self.call("GET", "/v2/me", far))["user"]
+        self.assertNotIn(me["user_id"], [u["user_id"] for u in self.ok(self.call("GET", "/v2/users", co))["users"]])
+        self.assertEqual(self.call("PUT", f"/v2/users/{me['user_id']}", co,
+                                   {"revision": me["revision"], "status": "active"})[0], 403)
+        self.assertEqual(self.ok(self.call("GET", "/v2/board", co))["counts"]["requests"], 0)
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 """Email one-time-code sign-in and revocable sessions for live mode.
 
-- Only people an admin or coordinator invited can sign in (no open sign-up).
+- Invited people sign in; farmers may also register themselves and wait for approval.
 - Codes: 6 digits, stored only as an HMAC, valid 10 minutes, 5 tries, 3 codes per 15 minutes.
 - Sessions: random bearer tokens, stored only as a SHA-256 hash, valid 12 hours, removed on sign-out.
 - Mail: ConsoleMailer prints the code on this machine's server console (local development only).
@@ -87,11 +87,10 @@ class Auth:
     def _digest(self, email, code):
         return hmac.new(self.secret, f"{email}:{code}".encode(), hashlib.sha256).hexdigest()
 
-    def request_code(self, email, find_user):
-        """Same answer whether or not the address is invited, so addresses cannot be probed."""
+    def request_code(self, email, may_sign_in):
+        """Same answer whether or not the address may sign in, so addresses cannot be probed."""
         email = normal_email(email)
-        user = find_user(email)
-        if not user or user.get("status") != "active":
+        if not may_sign_in(email):
             return
         now = self.clock()
         row = self.store.get("LIVE#LOGIN", email) or {"sent": []}
@@ -104,7 +103,8 @@ class Auth:
                         "expires_at": int(now + CODE_WINDOW)})
         self.mailer.send_code(email, code)
 
-    def verify(self, email, code, find_user):
+    def verify(self, email, code, finish):
+        """`finish(email)` returns the user to sign in (creating it for a new registration) or None."""
         email = normal_email(email)
         if not isinstance(code, str) or not re.fullmatch(r"\d{6}", code.strip()):
             raise AuthError(400, "INVALID_INPUT", "Enter the 6-digit code.")
@@ -119,8 +119,8 @@ class Auth:
             raise wrong
         self.store.put({"pk": "LIVE#LOGIN", "sk": email, "sent": row["sent"],
                         "expires_at": row["expires_at"]})
-        user = find_user(email)
-        if not user or user.get("status") != "active":
+        user = finish(email)
+        if not user:
             raise wrong
         token = secrets.token_urlsafe(32)
         self.store.put({"pk": "LIVE#SESSION", "sk": hashlib.sha256(token.encode()).hexdigest(),

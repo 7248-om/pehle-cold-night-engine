@@ -41,3 +41,8 @@
 .live-open { flex-basis: 100%; display: grid; gap: var(--s3); }
 .live-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: var(--s2); margin: 0 0 var(--s3); }
 .live-consent ul { display: grid; gap: var(--s2); padding-left: var(--s4); }
+.live-notice { display: grid; gap: var(--s2); padding-left: var(--s4); margin: 0; }
+.live-lang-light { border-color: var(--line-strong); }
+.live-lang-light button { color: var(--ink); min-height: 36px; }
+.live-lang-light button[aria-pressed="true"] { background: var(--night); color: var(--on-night); }
+.login-card h2 { margin: 0; font-size: var(--fs-lg); }

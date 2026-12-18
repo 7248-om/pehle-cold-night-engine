@@ -16,18 +16,31 @@ scripts/demo.sh
 
 Then open <http://localhost:5173/?app=live> (or press *Sign in with your account* on the demo login).
 
-- `bootstrap-admin` works once, on an empty store. After that, invite people from **People**.
+- `bootstrap-admin` works once, on an empty store. After that, invite people from **People**, or let farmers register.
 - Data is kept in `backend/.live/store.json` (git-ignored, file mode 600). Delete the folder to start over.
 - **Sign-in codes print in the API server's terminal** (`[pehle live] sign-in code for …`). Sending them by email needs Amazon SES (below).
 - The server fetches every zone's forecast once an hour from 3 PM to 7 AM IST and re-checks its farms. Set `PEHLE_LIVE_REFRESH_MINUTES=0` to turn this off, or another number of minutes. Staff can also press **Fetch forecast** on the Tonight board.
+
+## How farmers join
+
+Two ways:
+
+1. **Invited:** an admin or coordinator adds them under **People → Invite someone**.
+2. **Self-registration:** on the sign-in page the farmer presses **New farmer? Register**, enters their name, email, village and language, and accepts the data notice. Then:
+   - They enter the 6-digit code sent to that email. This proves the address is theirs; until then no account exists, and an unconfirmed registration is forgotten after an hour.
+   - They see **Waiting for approval** and cannot open any farm data.
+   - The request appears under **People → Registration requests** (and as a count on the Tonight board) for admins and for coordinators of that village. **Approve** or **Reject**; both go in the audit log. Rejected people cannot sign in.
+   - Once approved, the farmer adds their own farm and fields under **My farm** (up to 3 farms) and gets tonight's check.
+
+Registration gives the same answer for new and existing emails, never changes an existing account, and stops accepting new requests past 200 unconfirmed or 500 waiting (against bulk spam).
 
 ## Who can do what
 
 | | Admin | Coordinator | Farmer |
 |---|---|---|---|
 | Villages and weather zones | Create, edit | See their own | See their own |
-| People | Invite anyone, change role, disable | Invite and disable farmers in their villages | — |
-| Farms and fields | Any farm | Farms in their villages | Edit fields and resources of their own farm |
+| People | Invite anyone, change role, disable, approve or reject registrations | Same for farmers in their villages | Register themselves |
+| Farms and fields | Any farm | Farms in their villages | Add up to 3 own farms; edit their fields and resources |
 | Fetch forecast | Any zone | Zones in their villages | — |
 | Tonight | Board for all farms | Board for their villages | Their own farms; mark the alert as read |
 | Audit log | Yes | — | — |
@@ -40,7 +53,7 @@ Everyone must accept the data notice (versioned, stored with a timestamp) before
 - **Storage** (`backend/live/store.py`): `FileStore` locally, `DynamoStore` for the existing DynamoDB table (keys start with `LIVE#`, so they never touch replay runs). Every edit carries the revision it read; a stale edit gets **409** instead of overwriting someone else's change.
 - **Forecast** (`backend/live/night.py`): Open-Meteo GFS and ICON for the zone's point, 9 PM–5 AM. If the provider fails, the last good forecast is kept and the board shows the failure.
 - **Tonight's check**: the unchanged engine (`build_field_plan`) runs on the stored farm. Each farm gets at most one alert per night; it is updated if the forecast changes and marked *cleared* if the risk goes away. Farmers see it **in the app**.
-- **API**: `/v2/auth/{code,verify,sign-out}`, `/v2/me`, `/v2/me/consent`, `/v2/users`, `/v2/villages`, `/v2/zones`, `/v2/zones/{id}/refresh`, `/v2/crops`, `/v2/farms`, `/v2/farms/{id}`, `/v2/farms/{id}/tonight`, `/v2/farms/{id}/alert/opened`, `/v2/board`, `/v2/audit`.
+- **API**: `/v2/public/villages`, `/v2/auth/{register,code,verify,sign-out}`, `/v2/me`, `/v2/me/consent`, `/v2/users`, `/v2/villages`, `/v2/zones`, `/v2/zones/{id}/refresh`, `/v2/crops`, `/v2/farms`, `/v2/farms/{id}`, `/v2/farms/{id}/tonight`, `/v2/farms/{id}/alert/opened`, `/v2/board`, `/v2/audit`.
 
 ## What is still a placeholder
 
@@ -59,5 +72,5 @@ Crop damage thresholds come from the cited sources in `crops.json`. **Field cool
 
 ## Tests
 
-- `backend/tests/test_live.py`: 13 tests (sign-in limits, sessions, roles, consent, validation, revisions, forecast outage, alerts, DynamoDB store with Moto).
-- `frontend/e2e/live.spec.js`: 3 browser tests (admin setup through the UI, farmer alert and read receipt, 360 px phone editing, wrong codes, role checks, axe). The test server uses a throwaway store and a **synthetic** cold forecast, labelled *Test forecast* on screen; it never calls Open-Meteo or sends email.
+- `backend/tests/test_live.py`: 19 tests (sign-in limits, sessions, roles, consent, validation, revisions, forecast outage, alerts, self-registration and approval, DynamoDB store with Moto).
+- `frontend/e2e/live.spec.js`: 4 browser tests (admin setup through the UI, farmer alert and read receipt, 360 px phone editing, wrong codes, role checks, self-registration through approval to tonight's alert, axe). The test server uses a throwaway store and a **synthetic** cold forecast, labelled *Test forecast* on screen; it never calls Open-Meteo or sends email.

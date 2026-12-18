@@ -8,6 +8,7 @@ Roles:
 
 import re
 import secrets
+import time
 from datetime import datetime, timezone
 from urllib.parse import parse_qs, urlsplit
 
@@ -19,6 +20,11 @@ from .store import Conflict
 ROLES = ("admin", "coordinator", "farmer")
 LANGS = ("hi", "en")
 CONSENT_VERSION = "2026-12-18"
+SIGNUP_TTL = 60 * 60          # an unverified registration is forgotten after an hour
+MAX_OPEN_SIGNUPS = 200        # unverified registrations at once, against bulk spam
+MAX_PENDING = 500             # verified registrations waiting for approval
+FARMS_PER_FARMER = 3
+STATUSES = ("active", "pending", "disabled", "rejected")
 ID = re.compile(r"[a-z0-9][a-z0-9-]{1,47}")
 
 
@@ -149,7 +155,7 @@ class LiveAPI:
             raise LiveProblem(409, "ALREADY_SET_UP", "Users already exist. Invite people from the admin panel.")
         return self._create_user(None, {"email": email, "name": name, "role": "admin", "village_ids": []})
 
-    def _create_user(self, actor, body):
+    def _create_user(self, actor, body, status="active", extra=None):
         email = normal_email(body.get("email"))
         if self.store.get("LIVE#EMAIL", email):
             raise LiveProblem(409, "EMAIL_TAKEN", "Someone already uses this email.")
@@ -167,7 +173,7 @@ class LiveAPI:
         user_id = new_id("u")
         record = {"user_id": user_id, "email": email, "name": text(body, "name"), "role": role,
                   "village_ids": sorted(set(villages)), "language": body.get("language", "hi"),
-                  "status": "active", "created_at": utc_now(), "consent": {}}
+                  "status": status, "created_at": utc_now(), "consent": {}, **(extra or {})}
         if record["language"] not in LANGS:
             bad("language must be hi or en.")
         try:
@@ -175,7 +181,8 @@ class LiveAPI:
         except Conflict:
             raise LiveProblem(409, "EMAIL_TAKEN", "Someone already uses this email.") from None
         saved = self.save("USERS", user_id, record, 0)
-        self.audit(actor, "user.create", user_id, {"role": role, "village_ids": record["village_ids"]})
+        self.audit(actor, "user.register" if status == "pending" else "user.create", user_id,
+                   {"role": role, "village_ids": record["village_ids"]})
         return self.public(saved)
 
     # ---------- routing ----------
@@ -195,10 +202,17 @@ class LiveAPI:
         query = {k: v[-1] for k, v in parse_qs(url.query).items()}
         if parts[:1] == ["auth"]:
             return self._auth(method, parts[1:], authorization, body)
+        if parts == ["public", "villages"] and method == "GET":
+            # Names only, so a farmer can choose a village when registering.
+            return 200, {"villages": [{"village_id": v["village_id"], "name": v["name"], "district": v["district"],
+                                       "state": v["state"]} for v in self.rows("VILLAGES")],
+                         "consent_version": CONSENT_VERSION}
         session = self.auth.session(authorization)
         user = session and self.store.get("LIVE#USERS", session["user_id"])
-        if not user or user["status"] != "active":
+        if not user or user["status"] not in ("active", "pending"):
             raise LiveProblem(401, "UNAUTHENTICATED", "Sign in again.")
+        if user["status"] == "pending" and not (parts == ["me"] and method == "GET"):
+            raise LiveProblem(403, "PENDING_APPROVAL", "Your registration is waiting for approval.")
         name = parts[0] if parts else ""
         handler = getattr(self, "r_" + name.replace("-", "_"), None)
         if handler is None:
@@ -210,17 +224,66 @@ class LiveAPI:
             raise LiveProblem(405, "METHOD_NOT_ALLOWED", "Use POST.")
         if rest == ["code"]:
             only(body, ("email",), ("email",))
-            self.auth.request_code(body["email"], self.user_by_email)
-            return 202, {"sent": True, "message": "If this email is invited, a code is on its way."}
+            self.auth.request_code(body["email"], self.may_sign_in)
+            return 202, {"sent": True, "message": "If this email is registered, a code is on its way."}
+        if rest == ["register"]:
+            return self.register(body)
         if rest == ["verify"]:
             only(body, ("email", "code"), ("email", "code"))
-            token, user = self.auth.verify(body["email"], body["code"], self.user_by_email)
+            token, user = self.auth.verify(body["email"], body["code"], self.finish_sign_in)
             self.audit(user, "auth.sign_in", user["user_id"])
             return 200, {"token": token, "user": self.public(user)}
         if rest == ["sign-out"]:
             self.auth.sign_out(authorization)
             return 200, {"signed_out": True}
         raise LiveProblem(404, "NOT_FOUND", "Unknown route.")
+
+    # ---------- self-registration ----------
+    def may_sign_in(self, email):
+        user = self.user_by_email(email)
+        if user:
+            return user["status"] in ("active", "pending")
+        return bool(self.store.get("LIVE#SIGNUP", email))
+
+    def finish_sign_in(self, email):
+        """After a correct code: the existing user, or a new pending farmer from a registration."""
+        user = self.user_by_email(email)
+        if user:
+            return user if user["status"] in ("active", "pending") else None
+        signup = self.store.get("LIVE#SIGNUP", email)
+        if not signup:
+            return None
+        if sum(u["status"] == "pending" for u in self.rows("USERS")) >= MAX_PENDING:
+            raise LiveProblem(503, "TOO_MANY_REQUESTS", "Too many registrations are waiting. Try again later.")
+        if signup["village_id"] not in {v["village_id"] for v in self.rows("VILLAGES")}:
+            return None
+        user = self._create_user(None, {"email": email, "name": signup["name"], "role": "farmer",
+                                        "village_ids": [signup["village_id"]], "language": signup["language"]},
+                                 status="pending", extra={"source": "self", "requested_at": utc_now(),
+                                                          "consent": signup["consent"]})
+        self.store.delete("LIVE#SIGNUP", email)
+        return self.store.get("LIVE#USERS", user["user_id"])
+
+    def register(self, body):
+        """A farmer asks to join a village. Same answer for known and new emails."""
+        only(body, ("email", "name", "village_id", "language", "consent_version"),
+             ("email", "name", "village_id", "language", "consent_version"))
+        email = normal_email(body["email"])
+        name = text(body, "name")
+        if body["language"] not in LANGS:
+            bad("language must be hi or en.")
+        if body["consent_version"] != CONSENT_VERSION:
+            bad("Accept the current data notice.")
+        self.one("VILLAGES", body["village_id"])
+        if not self.user_by_email(email):
+            if len(self.store.query("LIVE#SIGNUP")) >= MAX_OPEN_SIGNUPS:
+                raise LiveProblem(503, "TOO_MANY_REQUESTS", "Too many registrations right now. Try again later.")
+            # Storage expiry is in real time, like sign-in codes and sessions.
+            self.store.put({"pk": "LIVE#SIGNUP", "sk": email, "name": name, "village_id": body["village_id"],
+                            "language": body["language"], "expires_at": int(time.time() + SIGNUP_TTL),
+                            "consent": {"version": CONSENT_VERSION, "at": utc_now()}})
+        self.auth.request_code(email, self.may_sign_in)
+        return 202, {"sent": True, "message": "Check your email for a 6-digit code to confirm it is yours."}
 
     # ---------- /v2/me ----------
     def r_me(self, method, rest, user, body, query):
@@ -284,10 +347,12 @@ class LiveAPI:
                     bad("Unknown village.")
                 changes["village_ids"] = sorted(set(body["village_ids"]))
             if "status" in body:
-                if body["status"] not in ("active", "disabled"):
-                    bad("status must be active or disabled.")
+                allowed = {"pending": ("active", "rejected"), "active": ("disabled",),
+                           "disabled": ("active",), "rejected": ("active",)}[target["status"]]
+                if body["status"] != target["status"] and body["status"] not in allowed:
+                    bad(f"A {target['status']} account can become: {', '.join(allowed)}.")
                 if target["user_id"] == user["user_id"]:
-                    bad("You cannot disable yourself.")
+                    bad("You cannot change your own status.")
                 changes["status"] = body["status"]
             if "language" in body:
                 if body["language"] not in LANGS:
@@ -300,8 +365,12 @@ class LiveAPI:
                 admins = [u for u in self.rows("USERS") if u["role"] == "admin" and u["status"] == "active"]
                 if len(admins) <= 1:
                     bad("Keep at least one active admin.")
+            if target["status"] == "pending" and merged["status"] == "active":
+                merged["approved_by"], merged["approved_at"] = user["user_id"], utc_now()
             saved = self.save("USERS", target["user_id"], merged, body["revision"])
-            self.audit(user, "user.update", target["user_id"], changes)
+            action = {("pending", "active"): "user.approve", ("pending", "rejected"): "user.reject"}.get(
+                (target["status"], merged["status"]), "user.update")
+            self.audit(user, action, target["user_id"], changes)
             return 200, {"user": self.public(saved)}
         raise LiveProblem(405, "METHOD_NOT_ALLOWED", "Unsupported method.")
 
@@ -350,7 +419,8 @@ class LiveAPI:
         if rest == [] and method == "GET":
             if user["role"] == "farmer":
                 zones = {f["zone_id"] for f in self.rows("FARMS") if f["owner_id"] == user["user_id"]}
-                rows = [z for z in self.rows("ZONES") if z["zone_id"] in zones]
+                rows = [z for z in self.rows("ZONES") if z["zone_id"] in zones
+                        or z["village_id"] in user["village_ids"]]
             else:
                 rows = [z for z in self.rows("ZONES") if z["village_id"] in mine]
             return 200, {"zones": [self.zone_view(z) for z in rows]}
@@ -473,10 +543,20 @@ class LiveAPI:
                     and (f["status"] == "active" or user["role"] != "farmer")]
             return 200, {"farms": [self.public(f) for f in rows]}
         if rest == [] and method == "POST":
-            self.staff(user)
-            only(body, ("name", "village_id", "zone_id", "owner_id", "fields", "resources"),
-                 ("name", "village_id", "zone_id", "owner_id", "fields"))
-            if body["village_id"] not in self.villages_of(user):
+            if user["role"] == "farmer":
+                # A farmer adds their own farm, in their own village, up to a small limit.
+                only(body, ("name", "village_id", "zone_id", "fields", "resources"),
+                     ("name", "village_id", "zone_id", "fields"))
+                if body["village_id"] not in user["village_ids"]:
+                    forbid("Choose your own village.")
+                owned = [f for f in self.rows("FARMS") if f["owner_id"] == user["user_id"]]
+                if len(owned) >= FARMS_PER_FARMER:
+                    bad(f"You can add up to {FARMS_PER_FARMER} farms. Ask your coordinator for more.")
+                body = {**body, "owner_id": user["user_id"]}
+            else:
+                only(body, ("name", "village_id", "zone_id", "owner_id", "fields", "resources"),
+                     ("name", "village_id", "zone_id", "owner_id", "fields"))
+            if body["village_id"] not in self.villages_of(user) and user["role"] != "farmer":
                 forbid("Choose one of your villages.")
             zone = self.one("ZONES", body["zone_id"])
             if zone["village_id"] != body["village_id"]:
@@ -588,7 +668,9 @@ class LiveAPI:
         counts = {"farms": len(farms), "at_risk": sum(f["at_risk"] for f in farms),
                   "alerts": sum(bool(f["alert"]) and f["alert"]["status"] == "active" for f in farms),
                   "opened": sum(bool(f["alert"] and f["alert"].get("opened_at")) for f in farms),
-                  "not_checked": sum(f["status"] == "not_checked" for f in farms)}
+                  "not_checked": sum(f["status"] == "not_checked" for f in farms),
+                  "requests": sum(u["status"] == "pending" and u["role"] == "farmer"
+                                  and bool(set(u["village_ids"]) & mine) for u in users.values())}
         return 200, {"night": night, "as_of": self.now().isoformat(), "counts": counts, "farms": farms}
 
     # ---------- /v2/audit ----------
