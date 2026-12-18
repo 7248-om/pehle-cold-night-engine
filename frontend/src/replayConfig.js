@@ -1,23 +1,24 @@
 // Shared replay settings for the app, story mode and tests.
 // Screens of the Night Desk. `short` is the bottom-bar label on phones.
 export const TABS = [
+  { id: "alert", label: "Frost alert", short: "संदेश / Alert", icon: "farmer" },
   { id: "overview", label: "Overview", short: "आज / Today", icon: "overview" },
   { id: "forecast", label: "Forecast & cutoffs", short: "Weather", icon: "forecast" },
   { id: "fields", label: "Field plan", short: "खेत / Field", icon: "fields" },
-  { id: "farmer", label: "Farmer phone", short: "संदेश / Alert", icon: "farmer" },
+  { id: "farmer", label: "Farmer phone", short: "फ़ोन / Phone", icon: "farmer" },
   { id: "community", label: "Community", short: "Village", icon: "community" },
   { id: "report", label: "Dawn report", short: "Report", icon: "report" },
 ];
 
 // 4 simple farmer-facing bottom tabs; official/detail screens live under "More".
 export const NAV_TABS = [
-  { id: "overview", hi: "आज", en: "Today", icon: "overview" },
+  { id: "alert", hi: "संदेश", en: "Message", icon: "farmer" },
   { id: "fields", hi: "खेत", en: "My field", icon: "fields" },
-  { id: "farmer", hi: "संदेश", en: "Message", icon: "farmer" },
+  { id: "overview", hi: "आज", en: "Today", icon: "overview" },
   { id: "more", hi: "और", en: "More", icon: "more" },
 ];
 
-export const OFFICIAL_TAB_IDS = new Set(["forecast", "community", "report"]);
+export const OFFICIAL_TAB_IDS = new Set(["forecast", "farmer", "community", "report"]);
 
 // Older links used these ids; they still open the matching screen.
 const TAB_ALIASES = { "cost-loss": "forecast", dashboard: "community" };
@@ -31,6 +32,9 @@ export const REPLAY_TICKS = [
   { iso: "2026-01-15T03:00:00+05:30", chip: "03:00", label: "3:00 AM", short: "3:00 AM · coldest hour check" },
   { iso: "2026-01-15T05:00:00+05:30", chip: "05:00", label: "5:00 AM", short: "5:00 AM · dawn" },
 ];
+
+// The one farm with its own fields. Its nightly check drives the alert.
+export const FARM = { farmId: "farm-F07", farmerId: "F07" };
 
 export const FARMER_PROFILES = [
   { farmerId: "F07", label: "Sita (F07) · Potato · Market" },

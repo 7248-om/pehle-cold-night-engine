@@ -7,7 +7,7 @@ import { readLang, writeLang } from "./coordLabels.js";
 import { DEPLOYMENT } from "./deployment.js";
 import { STORY } from "./story.js";
 import { skyFor } from "./sky.js";
-import { OFFICIAL_TAB_IDS, FARMER_PROFILES, REPLAY_TICKS, linkedView } from "./replayConfig.js";
+import { FARM, OFFICIAL_TAB_IDS, FARMER_PROFILES, REPLAY_TICKS, linkedView } from "./replayConfig.js";
 import { formatTime12, readUiLang, uiText, writeUiLang } from "./copy.js";
 import { LanguageProvider } from "./langContext.jsx";
 import Masthead from "./shell/Masthead.jsx";
@@ -15,6 +15,7 @@ import PrimaryNav from "./shell/PrimaryNav.jsx";
 import PresenterRail from "./shell/PresenterRail.jsx";
 import DangerBanner from "./ui/DangerBanner.jsx";
 import { Button, Disclosure, ErrorPanel, Icon } from "./ui/index.jsx";
+import AlertScreen from "./screens/AlertScreen.jsx";
 import OverviewScreen from "./screens/OverviewScreen.jsx";
 import ForecastScreen from "./screens/ForecastScreen.jsx";
 import FarmerScreen from "./screens/FarmerScreen.jsx";
@@ -26,6 +27,8 @@ import {
   fetchAlert,
   fetchDashboard,
   fetchDecisions,
+  fetchNight,
+  openFarmAlert,
   startRun,
 } from "./apiClient.js";
 
@@ -61,7 +64,7 @@ const DEPLOYMENT_LABEL = DEPLOYMENT === "aws" ? "AWS demo · synthetic data" : "
 
 export default function App() {
   const [linked] = useState(viewFromAddress);
-  const [activeTab, setActiveTab] = useState(linked.tab ?? "overview");
+  const [activeTab, setActiveTab] = useState(linked.tab ?? "alert");
   const [tickIndex, setTickIndex] = useState(2); // 21:15 IST default
   const [farmerId, setFarmerId] = useState("F07");
 
@@ -70,6 +73,8 @@ export default function App() {
   const [prevDecisionsData, setPrevDecisionsData] = useState(null);
   const [alertData, setAlertData] = useState(null);
   const [dashboardData, setDashboardData] = useState(null);
+
+  const [nightData, setNightData] = useState(null);
 
   const [loading, setLoading] = useState(false);
   const [actionBusy, setActionBusy] = useState(false);
@@ -126,6 +131,7 @@ export default function App() {
     setPrevDecisionsData(null);
     setAlertData(null);
     setDashboardData(null);
+    setNightData(null);
     try {
       if (asOfIso === REPLAY_TICKS[0].iso) {
         throw { code: "FORECAST_UNAVAILABLE", message: "The first forecast arrives at 21:00 IST." };
@@ -139,8 +145,9 @@ export default function App() {
       const prevReq = prevTickIso
         ? fetchDecisions(runId, { asOf: prevTickIso, farmerId: selectedFarmer }).catch(() => null)
         : Promise.resolve(null);
-      const [prevDecRes, [alertRes, dashRes]] = await Promise.all([
+      const [prevDecRes, nightRes, [alertRes, dashRes]] = await Promise.all([
         prevReq,
+        fetchNight(runId, { ...FARM, asOf: asOfIso }),
         decRes.read_only ? Promise.resolve([null, null]) : Promise.all([
           // Forecast-driven runs create an alert only inside an open window, so 404 means none was sent.
           quiet ? null : fetchAlert(runId, selectedFarmer.replace(/^F/, "A"), selectedFarmer)
@@ -153,6 +160,7 @@ export default function App() {
       setPrevDecisionsData(prevDecRes);
       setAlertData(alertRes);
       setDashboardData(dashRes);
+      setNightData(nightRes);
     } catch (err) {
       if (generationId !== generation.current) return;
       setError({
@@ -232,6 +240,23 @@ export default function App() {
     }
   }, [tapQueue, runMeta?.run_id]);
 
+  const handleOpenAlert = async () => {
+    if (!runMeta?.run_id || confirming.current) return;
+    confirming.current = true;
+    setActionBusy(true);
+    const startedAt = generation.current;
+    try {
+      const opened = await openFarmAlert(runMeta.run_id, FARM);
+      if (startedAt === generation.current) setNightData(opened);
+    } catch (err) {
+      setError({ status: err.status, code: err.code, message: err.message, retryable: err.retryable });
+    } finally {
+      confirming.current = false;
+      setActionBusy(false);
+      setTraceVersion(v => v + 1);
+    }
+  };
+
   const handleConfirmDone = async () => {
     if (offline && runMeta?.run_id && alertData && alertData.status !== "CONFIRMED") {
       setTapQueue(q => enqueueTap(q, { alertId: alertData.alert_id, farmerId: alertData.farmer_id, tappedAt: currentTick.iso }));
@@ -290,7 +315,11 @@ export default function App() {
   };
 
   let screen;
-  if (activeTab === "overview") {
+  if (activeTab === "alert") {
+    screen = <AlertScreen night={nightData} loading={loading || !runMeta && !error} busy={actionBusy}
+      beforeForecast={tickIndex === 0} onFirstForecast={() => setTickIndex(1)}
+      onOpen={handleOpenAlert} onNext={() => goTo("fields")} />;
+  } else if (activeTab === "overview") {
     screen = <OverviewScreen forecast={decisionsData} dashboard={dashboardData} practice={practice}
       atEnd={atEnd} busy={actionBusy} onGo={goTo} onFirstForecast={() => setTickIndex(1)} />;
   } else if (activeTab === "forecast") {
@@ -314,7 +343,7 @@ export default function App() {
       atEnd={atEnd} busy={actionBusy} onDawn={() => setTickIndex(REPLAY_TICKS.length - 1)} />;
   }
 
-  const isFarmerScreen = activeTab === "overview" || activeTab === "fields" || activeTab === "farmer";
+  const isFarmerScreen = activeTab === "overview" || activeTab === "fields";
   const isOfficialScreen = OFFICIAL_TAB_IDS.has(activeTab);
 
   return (

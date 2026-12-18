@@ -34,6 +34,14 @@ export default function MoreScreen({
             <span>{dashboard ? t("cardVillageCount", { confirmed, total: sent }) : t("cardVillageSub")}</span>
           </button>
 
+          <button type="button" className="more-card" onClick={() => onGo("farmer")}>
+            <div className="more-card-top">
+              <Icon name="farmer" size={22} />
+            </div>
+            <strong>{t("cardPhones")}</strong>
+            <span>{t("cardPhonesSub")}</span>
+          </button>
+
           <button type="button" className="more-card" onClick={() => onGo("forecast")}>
             <div className="more-card-top">
               <Icon name="forecast" size={22} />

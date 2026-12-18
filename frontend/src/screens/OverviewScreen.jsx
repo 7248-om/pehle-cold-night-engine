@@ -9,7 +9,7 @@ import { formatTime12 } from "../copy.js";
 import { percent } from "../format.js";
 import { useLang } from "../langContext.jsx";
 
-const GO_TAB = { farmer: ["farmer", "openMessage"] };
+const GO_TAB = { farmer: ["alert", "openMessage"] };
 const WHY_KEY = { farmer: "whyFarmer" };
 const STEP_STATE = {
   done: ["done", "stepDone"],
@@ -74,7 +74,7 @@ export default function OverviewScreen({ forecast, dashboard, practice, atEnd, b
               <strong>{t("farmerCtaTitle")}</strong>
               <span>{t("farmerCtaBody")}</span>
             </div>
-            <Button variant="primary" className="btn-lg" disabled={busy} onClick={() => onGo("farmer")}>
+            <Button variant="primary" className="btn-lg" disabled={busy} onClick={() => onGo("alert")}>
               {t("openMessage")} <Icon name="arrow" size={18} />
             </Button>
           </div>

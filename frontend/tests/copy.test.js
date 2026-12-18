@@ -32,7 +32,7 @@ test("fieldOutcomeSummary formats plain Hindi and English outcomes", () => {
 });
 
 test("bottom navigation stays at 4 farmer-facing tabs", () => {
-  assert.deepEqual(NAV_TABS.map(t => t.id), ["overview", "fields", "farmer", "more"]);
+  assert.deepEqual(NAV_TABS.map(t => t.id), ["alert", "fields", "overview", "more"]);
   assert.ok(OFFICIAL_TAB_IDS.has("forecast"));
   assert.ok(OFFICIAL_TAB_IDS.has("community"));
   assert.ok(!OFFICIAL_TAB_IDS.has("dispatch"));
