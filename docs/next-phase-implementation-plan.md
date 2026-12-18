@@ -1,6 +1,6 @@
 # Pehle: next-phase implementation plan
 
-**Status:** plan only. Nothing in this document has been built. No production code changes until the plan is approved.
+**Status:** plan approved with the recommended decisions (see the decisions log at the end). Nothing in this document has been built yet.
 **Written:** Fri 18 Dec 2026, against `main` at `235aa19` (Night Desk UI merged from PR #7).
 **Inputs:** three implementation guides (Multi-Field Triage Optimizer, Hyperlocal Frost Window & Fuel Scheduler, Post-Freeze Salvage & Claim Packager), checked against the code, data and tests on `main`.
 **Deadline context:** feature freeze Sun 20 Dec 2026, 12:00 IST. Submission 22:00 IST the same day. About 40 wall-clock hours are left at the time of writing, shared by three people.
@@ -1265,4 +1265,19 @@ Sun 20 Dec 12:00 IST. After that only copy, doc and README changes are allowed, 
 | D9 | Allowed to add `?crew_hours=&pump_hours=` what-if overrides (read-only) in Scope A? | **Yes** (needed for the "+1 crew" moment) |
 
 ### Decisions log
-_(Empty until the user answers D1–D9.)_
+
+**Fri 18 Dec 2026:** the user approved the plan and accepted the recommended answer for every decision:
+
+| ID | Decision taken |
+|---|---|
+| D1 | Scope A |
+| D2 | Keep the shelter, blanket and volunteer flows |
+| D3 | New Field plan tab, falling back to a Forecast section if 360 px fails |
+| D4 | Demo farm Sita (F07) with fields A potato, B mustard, C wheat |
+| D5 | Placeholder parameters as listed, labelled on screen |
+| D6 | Redeploy if teammate access is available by Sat 18:00; append a 30 s clip; keep the 103 s video |
+| D7 | Post-freeze evidence record as a roadmap slide only |
+| D8 | Build on branch `feature/field-plan` and merge by PR |
+| D9 | Read-only crew/pump what-if overrides allowed |
+
+Implementation has **not started**. The user paused it after approval; the plan is the only deliverable so far.
