@@ -1,4 +1,4 @@
-"""Lambda handler: score risk and apply cost-loss thresholds across audiences."""
+"""Lambda handler: score crop risk and apply the farmer cost-loss threshold."""
 
 import json
 from dataclasses import asdict, replace
@@ -15,7 +15,7 @@ CROPS = json.loads((DATA / "crops.json").read_text(encoding="utf-8"))["crops"]
 POLICY = json.loads((DATA / "cost_loss.demo.json").read_text(encoding="utf-8"))
 
 
-def _explain_alerts(decisions, forecasts, crop, zone):
+def _explain_alerts(decisions, forecasts, crop):
     """Re-score the same night with a uniform shift preserving dew-point spread."""
     pending = [d for d in decisions if d["should_alert"]]
     for step in range(1, 11):
@@ -27,13 +27,9 @@ def _explain_alerts(decisions, forecasts, crop, zone):
                            dew_point_c=row.dew_point_c + delta) for row in series]
             for name, series in forecasts.items()
         }
-        scores = {
-            "crop": assess_night_risk(warmer, crop["damage_threshold_c"],
-                                      crop.get("minimum_exposure_hours", 0)).p_event,
-            "zone_air": assess_zone_exposure(warmer, zone["threshold_c"])["p_event"],
-        }
+        score = assess_night_risk(warmer, crop["damage_threshold_c"],
+                                  crop.get("minimum_exposure_hours", 0)).p_event
         for decision in pending:
-            score = scores[decision["basis"]]
             if score <= decision["threshold"]:
                 decision["sensitivity_note"] = (
                     f"If all hourly temperatures and dew points rose by {delta:g}°C, "
@@ -49,7 +45,7 @@ def _explain_alerts(decisions, forecasts, crop, zone):
 
 
 def _score(event: dict[str, Any], crops, policy) -> dict[str, Any]:
-    """Evaluate one night's forecast across farmer, shelter, and volunteer thresholds."""
+    """Evaluate one night's forecast against the farmer threshold."""
     if event.get("status") == "error":
         return event
     forecast = event.get("snapshot", event)
@@ -88,12 +84,10 @@ def _score(event: dict[str, Any], crops, policy) -> dict[str, Any]:
     crop = {**crop, "cost_weight": audiences[0].cost_weight, "loss_weight": audiences[0].loss_weight}
     decisions = []
     for cfg in audiences:
-        farmer = cfg.audience == "farmer"
-        likelihood = assessment.p_event if farmer else zone["p_event"]
-        decision = asdict(evaluate_cost_loss(likelihood, cfg))
-        decision["basis"] = "crop" if farmer else "zone_air"
+        decision = asdict(evaluate_cost_loss(assessment.p_event, cfg))
+        decision["basis"] = "crop"
         decisions.append(decision)
-    _explain_alerts(decisions, model_forecasts, crop, zone)
+    _explain_alerts(decisions, model_forecasts, crop)
 
     return {
         "status": "ok",

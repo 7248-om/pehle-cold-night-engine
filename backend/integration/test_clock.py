@@ -93,9 +93,18 @@ class ClockTests(unittest.TestCase):
         stepped = advance(self.demo, self.run, THREE)
         self.assertEqual(jumped["decisions"], stepped["decisions"])
         self.assertEqual([r["first_crossing"] for r in stepped["decisions"]],
-                         ["2026-01-14T21:00:00+05:30", "2026-01-15T00:00:00+05:30",
-                          "2026-01-15T03:00:00+05:30"])
+                         ["2026-01-14T21:00:00+05:30"])
         self.assertEqual(advance(self.demo, self.run, THREE, "F03")["crop_rule"]["crop"], "wheat")
+
+    def test_jump_to_midnight_records_reminder_and_flag_times(self):
+        advance(self.demo, self.run, MIDNIGHT)
+        def alert():
+            return next(a for a in self.demo.rows(self.run, "ALERT") if a["alert_id"] == "A08")
+        flagged = alert()
+        self.assertEqual((flagged["status"], flagged["reminded_at"]),
+                         ("FLAGGED", "2026-01-14T22:00:00+05:30"))
+        advance(self.demo, self.run, START)
+        self.assertEqual(alert(), flagged)
 
     def test_corrupt_future_capture_not_read_early(self):
         row = list(self.demo.rows(self.run, "FORECAST"))[-1]

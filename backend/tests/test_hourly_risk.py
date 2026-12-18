@@ -55,10 +55,8 @@ class HourlyRiskTests(unittest.TestCase):
         self.assertEqual([r.risk_level for r in result.hourly["a"]], ["WATCH", "HIGH", "LOW"])
         self.assertIn("wind", result.hourly["a"][1].reason)
 
-    def test_crop_choice_cannot_change_dispatch(self):
+    def test_crop_choice_cannot_change_zone_air(self):
         series = [point(0, -2)]
         potato, wheat = [evaluate(crop, series) for crop in ("potato", "wheat")]
         self.assertNotEqual(potato["decisions"][0]["should_alert"], wheat["decisions"][0]["should_alert"])
         self.assertEqual(potato["zone_exposure"], wheat["zone_exposure"])
-        self.assertEqual(potato["decisions"][1:], wheat["decisions"][1:])
-        self.assertEqual(wheat["decisions"][1]["basis"], "zone_air")

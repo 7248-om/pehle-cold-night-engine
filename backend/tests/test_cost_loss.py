@@ -55,9 +55,7 @@ class CostLossTests(unittest.TestCase):
             for decision in result["decisions"]:
                 self.assertEqual(decision["p_event"], 1 / 3)
                 self.assertTrue(decision["heuristic"])
-        self.assertEqual([d["should_alert"] for d in market["decisions"]], [True, False, False])
-        self.assertEqual([d["should_alert"] for d in north["decisions"]], [True, True, False])
-        self.assertEqual(canal["decisions"][2]["threshold"], 0.6)
+        self.assertEqual([d["should_alert"] for d in market["decisions"]], [True])
         with self.assertRaises(ValueError):
             evaluate_night.handler({**data, "zone_id": "unknown"})
 
@@ -69,7 +67,6 @@ class CostLossTests(unittest.TestCase):
         other_stage = audience_configs(policy, north, {**crop, "stage": "test-stage"})
         self.assertEqual(configs[0].cost_weight, 0.30)
         self.assertEqual(other_stage[0].cost_weight, 0.25)
-        self.assertEqual(configs[1:], other_stage[1:])
-        broken = {**policy, "zones": {north: {"shelter": {"loss_weight": 1}}}}
+        broken = {**policy, "zones": {north: {"farmer": {"mustard": {"pod_filling": {"loss_weight": 1}}}}}}
         with self.assertRaises(ValueError):
             audience_configs(broken, north, crop)

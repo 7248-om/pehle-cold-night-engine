@@ -58,9 +58,6 @@ def main():
             auth = "Bearer " + api.session(run, actor)["token"]
             return api.request(method, f"/v1/runs/review/{path}", auth, body)[1]
 
-        def stock():
-            return next(s["quantity"] for s in demo.rows(run, "STOCK") if s["point_id"] == "P1")
-
         dashboard = request("C1", "GET", "dashboard")
         before = dashboard["confirmed"]
         check((dashboard["total"], dashboard["community_size"]) == (8, 10), "Unexpected alert count")
@@ -72,23 +69,9 @@ def main():
         for clock in ("2026-01-15T00:00:00+05:30", "2026-01-15T03:00:00+05:30"):
             result = advance(demo, run, clock)
         for d in result["decisions"]:
-            print(f"Market | {d['audience']:10} | first crossing {d['first_crossing'][11:16]} IST")
+            print(f"Market | {d['audience']} | first crossing {d['first_crossing'][11:16]} IST")
         check({d["audience"]: d["first_crossing"][11:16] for d in result["decisions"]} ==
-              {"farmer": "21:00", "shelter": "00:00", "volunteer": "03:00"}, "Unexpected crossing")
-        start = stock()
-        for actor in ("V1", "V2"):
-            try:
-                request(actor, "PUT", "bundles/B1/claim", {"volunteer_id": actor})
-            except Problem as exc:
-                if actor != "V2" or exc.status != 409:
-                    raise
-                alternative = exc.body["error"]["alternative_bundle_id"]
-                check(alternative == "B2", "Expected B2 reroute")
-                print(f"B1 reserved by V1 | V2 gets HTTP 409 and an offer of {alternative}")
-            else:
-                check(actor == "V1", "Duplicate reservation")
-        check(start == 10 and stock() == 5 and len(list(demo.rows(run, "CLAIM"))) == 1, "Inventory mismatch")
-        print(f"Market hall | {start} → {stock()} blankets | one reservation")
+              {"farmer": "21:00"}, "Unexpected crossing")
         for name in ("PutObject", "GetObject", "TransactWriteItems"):
             check(name in calls, f"Missing SDK operation {name}")
             print(f"{name} × {calls.count(name)}")
