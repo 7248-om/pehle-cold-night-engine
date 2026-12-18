@@ -77,3 +77,75 @@ class RiskAssessment:
     worst_effective_c: float
     minimum_exposure_hours: int
     reason: str
+
+
+@dataclass(frozen=True)
+class ActionProfile:
+    action: str
+    effectiveness_pm: int
+    lead_h: int
+    buffer_h: int
+    min_run_h: int
+    rate_l_per_h: int
+    stop_rule_note: str
+    source: str
+
+
+@dataclass(frozen=True)
+class Field:
+    field_id: str
+    farm_id: str
+    crop: str
+    stage: str
+    position: str
+    depression: float
+    area_acres: float
+    value_inr: int
+    allowed_actions: tuple[str, ...]
+    action_costs: dict
+    placeholder: bool
+
+
+@dataclass(frozen=True)
+class ResourceInventory:
+    crew_hours: int
+    pump_hours: int
+
+
+@dataclass(frozen=True)
+class FrostWindow:
+    first: int
+    last: int  # Inclusive hourly sample
+
+
+@dataclass(frozen=True)
+class RunSchedule:
+    start: int
+    stop: int  # Exclusive
+
+    @property
+    def hours(self):
+        return self.stop - self.start
+
+
+@dataclass(frozen=True)
+class ActionOption:
+    field_id: str
+    action: str
+    crew_h: int
+    pump_h: int
+    benefit_inr: int
+    score_pm: int
+
+
+@dataclass(frozen=True)
+class TriageChoice(ActionOption):
+    why: str
+
+
+@dataclass(frozen=True)
+class TriagePlan:
+    chosen: tuple[TriageChoice, ...]
+    skipped: tuple[dict, ...]
+    total_benefit_inr: int
+    combinations_checked: int
