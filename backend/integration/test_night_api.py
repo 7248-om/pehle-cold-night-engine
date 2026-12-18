@@ -151,5 +151,24 @@ class NightApiTests(unittest.TestCase):
         self.assertEqual(self.alert()["status"], "CLEARED")
 
 
-if __name__ == "__main__":
-    unittest.main()
+
+    def inputs(self, revision):
+        return dict(revision=revision, people=3, hours_each=2, cloth_fields=None, diesel_l=None,
+                    pump=[{"from": "2026-01-15T01:00:00+05:30", "to": "2026-01-15T07:00:00+05:30"}])
+
+    def step(self, action, body, actor="F07"):
+        return self.api.request("POST" if action in ("plan", "schedule") else "PUT",
+                                BASE + action, self.auth[actor], body)[1]
+
+    def test_farm_resources(self):
+        body = self.inputs(self.get()["revision"])
+        self.assertEqual(self.refused(lambda: self.step("resources", body))[0], 409)
+        body = self.inputs(self.open()["revision"])
+        self.assertEqual(self.refused(lambda: self.step("resources", body, "F08"))[0], 403)
+        for bad in (dict(people=True), dict(pump=body["pump"]*2), dict(diesel_l=-1)):
+            self.assertEqual(self.refused(lambda: self.step("resources", body | bad))[0], 400)
+        saved = self.step("resources", body)
+        self.assertEqual(saved["state"], "resources_entered")
+        self.assertEqual(self.get()["resources"]["pump_minutes"], 360)
+        self.assertEqual(self.refused(lambda: self.step("resources", body))[0], 409)
+        self.assertNotIn("resources", self.get("?as_of=2026-01-14T21:00:00%2B05:30"))
