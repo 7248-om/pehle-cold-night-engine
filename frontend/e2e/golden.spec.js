@@ -69,16 +69,16 @@ test("golden path: danger banner, Hindi message Done, midnight follow-up, mornin
 
   // Done on the farmer phone moves Village list from 0/8 to 1/8
   await openOfficial(page, "Village list");
-  await expect(page.locator(".community-summary")).toContainText("0 / 8");
+  await expect(page.locator("#confirmations")).toContainText("0 of 8");
   await openOfficial(page, "Farmer phones");
   await page.locator(".farmer-phone").getByRole("button", { name: /Done/i }).first().click();
   await expect(page.locator(".farmer-phone").getByRole("button", { name: /Confirmed/i })).toBeDisabled();
   await openOfficial(page, "Village list");
-  await expect(page.locator(".community-summary")).toContainText("1 / 8");
+  await expect(page.locator("#confirmations")).toContainText("1 of 8");
 
   // 12:00 AM · seven flagged for a call
   await at(page, "00:00", "12:00 AM");
-  await expect(page.locator(".community-summary")).toContainText("7 flagged");
+  await expect(page.locator("#confirmations")).toContainText(/Flagged for a call\s*7/i);
 
   // 5:00 AM · morning report
   await at(page, "05:00", "5:00 AM");
@@ -205,7 +205,7 @@ test("Done works on a 360px phone screen without sideways scrolling @phone", asy
   await expect(page.locator(".farmer-phone").getByRole("button", { name: /पुष्टि दर्ज/ })).toBeDisabled({ timeout: 30_000 });
   await page.getByRole("group", { name: "Language" }).getByRole("button", { name: "English" }).click();
   await openOfficial(page, "Village list");
-  await expect(page.locator(".community-summary")).toContainText("1 / 8");
+  await expect(page.locator("#confirmations")).toContainText("1 of 8");
   const width = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(width).toBeLessThanOrEqual(0);
 });
