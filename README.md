@@ -10,6 +10,7 @@
 2. Keep three people, two hours each and pump availability from 1 to 7 AM. **Save resources**, then **Make plan**. Blank diesel and cover limits are unrestricted. Zero means none.
    At the top of **My field**, **Play the night** shows the forecast temperature of each field hour by hour, with the saved work drawn on it. The drawing is an illustration; it does not predict that the work succeeds.
    At 8:00 AM, mark a field as **Visible changes** and save. You can then add photos and press **Make claim document** for a page to print or save as a PDF. It supports a claim; it is not an official form or proof of frost damage. Photos stay in the browser tab.
+   **Is a plant sick?** on My field sends one photo to Google's Gemini API and shows a plain-language answer with safe next steps. It is off until `GEMINI_API_KEY` is set in `.env` and the server is restarted. The server removes location data, refuses answers that name a chemical or dose, and never lets the answer change the frost plan. On Google's free plan, photos may be used to improve Google's products and seen by reviewers.
 3. Use **Demo** to advance to midnight. Compare the saved potato cover task with the new irrigation proposal. Select **Recalculate plan** to replace the schedule.
 4. Advance to 8 AM and record the simulated work. Return to 5 AM to check the earlier read-only view.
 
