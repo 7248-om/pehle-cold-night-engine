@@ -53,6 +53,16 @@ On **My farm**, a farmer can add photos of their crop (camera or gallery), optio
 - A failed email never stops the night's checks; it is recorded as `email.failed`.
 - Email is the only outgoing channel. WhatsApp and SMS are not built. The Hindi email wording has not been reviewed by a fluent speaker yet.
 
+## Practice weather (training and demo videos)
+
+On most nights the real forecast shows no frost, so nobody gets an alert. To train coordinators or record a demo video, an admin can press **Use practice cold night for <zone>** on the Tonight board.
+
+- Only that zone's forecast is replaced, by a simulated cold night (it falls to about 1 °C by 5 AM). Accounts, registrations, farms, approvals, emails and the audit log stay real.
+- The zone's farms are re-checked at once, so frost alerts and alert emails follow as on a real cold night.
+- Everything is labelled: a yellow banner on the board, "practice weather" on each farm row and zone, "Practice weather: a simulated cold night for training. Not a real warning." on the farmer's screen, "Practice weather · simulated" on the farm drawing, and "[Demo]" / "[अभ्यास]" plus a line saying it is not a real warning in every email.
+- **Use real weather for <zone>** switches back and re-checks at once; a practice alert is then cleared if the real forecast shows no frost. Both switches are in the audit log (`zone.weather`).
+- Only admins can switch. Switch back after training or recording: farmers in that zone keep getting practice alerts until you do.
+
 ## Crop rules
 
 **Crop rules** lists each crop stage's damage temperature, its source and whether it is still a placeholder. Admins can change the temperature, source and placeholder flag; each save needs a reason and becomes a new version (v1, v2, …) with who changed it and when. A value can only be marked as reviewed (not a placeholder) with an `https://` source link. The next check uses the new value. `crops.json` stays as version 0. Coordinators can see the rules and their history.
@@ -107,6 +117,6 @@ Crop damage thresholds come from the cited sources in `crops.json`. **Field cool
 
 ## Tests
 
-- `backend/tests/test_live.py`: 35 tests (sign-in limits, sessions, roles, consent, validation, revisions, forecast outage, alerts, self-registration and approval, photo checks and location removal, alert emails, reminders, coordinator flags, pause, settings, crop rule versions, data export and account deletion, DynamoDB store with Moto).
+- `backend/tests/test_live.py`: 38 tests (sign-in limits, sessions, roles, consent, validation, revisions, forecast outage, alerts, self-registration and approval, photo checks and location removal, alert emails, reminders, coordinator flags, pause, settings, crop rule versions, data export and account deletion, DynamoDB store with Moto).
 - `backend/integration/test_hosted_live.py`: 6 tests of live mode through the hosted Lambda adapter with Moto (SES codes, DynamoDB, encrypted S3 photos, SSM secret, scheduler and bootstrap events, expiry). `test_template.py` checks `infra/live.yaml` (retained data, backups, scoped permissions, schedule).
-- `frontend/e2e/live.spec.js`: 7 browser tests (alert email, pause switch and crop rule versions; data download and account deletion; crop photo upload and delete, admin setup through the UI, farmer alert and read receipt, 360 px phone editing, wrong codes, role checks, self-registration through approval to tonight's alert, axe). The test server uses a throwaway store and a **synthetic** cold forecast, labelled *Test forecast* on screen; it never calls Open-Meteo or sends email (codes and notices go to a test file).
+- `frontend/e2e/live.spec.js`: browser tests (practice weather for a demo video; alert email, pause switch and crop rule versions; data download and account deletion; crop photo upload and delete, admin setup through the UI, farmer alert and read receipt, 360 px phone editing, wrong codes, role checks, self-registration through approval to tonight's alert, axe). The test server uses a throwaway store and a **synthetic** cold forecast, labelled *Test forecast* on screen; it never calls Open-Meteo or sends email (codes and notices go to a test file).

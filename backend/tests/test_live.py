@@ -466,6 +466,54 @@ class TestFollowUp(Live):
         self.assertIn("email.failed", actions)
 
 
+class TestPracticeWeather(Live):
+    """A simulated cold night per zone, for training and videos. Accounts and farms stay real."""
+
+    def setUp(self):
+        super().setUp()
+        self.kind[0] = "mild"  # the real provider says: no frost
+        v, z = self.setup_village()
+        self.z = z
+        self.ravi, self.rt = self.farmer(v["village_id"])
+        self.farm_row = self.farm(v["village_id"], z["zone_id"], self.ravi["user_id"])
+        self.ok(self.call("POST", f"/v2/zones/{z['zone_id']}/refresh", self.a, {}))
+
+    def tonight(self):
+        return self.ok(self.call("GET", f"/v2/farms/{self.farm_row['farm_id']}/tonight", self.rt))
+
+    def weather(self, mode, revision, token=None):
+        return self.call("PUT", f"/v2/zones/{self.z['zone_id']}", token or self.a, {"revision": revision, "weather": mode})
+
+    def test_switching_to_practice_alerts_with_labels_then_back_to_real_clears(self):
+        self.assertFalse(self.tonight()["at_risk"])
+        result = self.ok(self.weather("practice", 1))
+        self.assertEqual(result["zone"]["weather"], "practice")
+        self.assertTrue(result["refresh"]["fetched"])
+        night = self.tonight()
+        self.assertTrue(night["at_risk"])
+        self.assertTrue(night["simulated"])
+        self.assertEqual(night["forecast_source"], "Practice forecast: simulated cold night")
+        self.assertTrue(night["alert"]["simulated"])
+        subject = [s for e, s in self.mail.sent if e == "ravi@example.org" and not s.isdigit()][-1]
+        self.assertTrue(subject.startswith("[अभ्यास]"))  # Ravi reads Hindi; the email says it is practice
+        board = self.ok(self.call("GET", "/v2/board", self.a))
+        self.assertTrue(board["farms"][0]["simulated"])
+        self.assertEqual(self.ok(self.call("GET", "/v2/zones", self.a))["zones"][0]["weather"], "practice")
+        self.ok(self.weather("real", 2))
+        night = self.tonight()
+        self.assertNotEqual(night["forecast_source"], "Practice forecast: simulated cold night")
+        self.assertFalse(night["at_risk"])
+        self.assertEqual(night["alert"]["status"], "cleared")
+        actions = [e["action"] for e in self.ok(self.call("GET", "/v2/audit", self.a))["events"]]
+        self.assertEqual(actions.count("zone.weather"), 2)
+
+    def test_only_admins_switch_and_values_are_checked(self):
+        self.assertEqual(self.weather("practice", 1, self.rt)[0], 403)
+        self.assertEqual(self.weather("sunny", 1)[0], 400)
+        self.assertEqual(self.weather("practice", 9)[0], 409)
+        self.assertEqual(self.ok(self.weather("real", 1))["refresh"], None)  # unchanged: no refetch
+
+
 class TestCropRules(Live):
     URL = "/v2/crops/potato/green_foliage"
 

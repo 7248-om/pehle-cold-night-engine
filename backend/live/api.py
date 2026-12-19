@@ -15,7 +15,7 @@ from urllib.parse import parse_qs, urlsplit
 from .auth import Auth, AuthError, normal_email
 from .night import (POSITIONS, crop_rules, default_costs, fetch_forecast, ist_now, night_key,
                     refresh_due, tonight)
-from . import notify
+from . import notify, practice
 from .photos import PhotoError, clean_jpeg
 from .store import Conflict
 
@@ -601,6 +601,10 @@ class LiveAPI:
             out["lat"] = round(number(body, "lat", 6.0, 37.5), 4)
         if "lon" in body or not partial:
             out["lon"] = round(number(body, "lon", 68.0, 97.5), 4)
+        if "weather" in body:
+            if body["weather"] not in practice.MODES:
+                bad("weather must be real or practice.")
+            out["weather"] = body["weather"]
         return out
 
     def r_zones(self, method, rest, user, body, query):
@@ -622,7 +626,7 @@ class LiveAPI:
             return 200, self.refresh(zone, actor=user, force=True)
         self.admin(user)
         if rest == [] and method == "POST":
-            only(body, ("village_id", "name", "lat", "lon"), ("village_id", "name", "lat", "lon"))
+            only(body, ("village_id", "name", "lat", "lon", "weather"), ("village_id", "name", "lat", "lon"))
             self.one("VILLAGES", body["village_id"])
             zone_id = new_id("z")
             saved = self.save("ZONES", zone_id, {"zone_id": zone_id, "village_id": body["village_id"],
@@ -631,11 +635,15 @@ class LiveAPI:
             return 201, {"zone": self.zone_view(saved)}
         if len(rest) == 1 and method == "PUT":
             row = self.one("ZONES", rest[0])
-            only(body, ("revision", "name", "lat", "lon"), ("revision",))
+            only(body, ("revision", "name", "lat", "lon", "weather"), ("revision",))
             changes = self._zone_body(body, partial=True)
             saved = self.save("ZONES", row["zone_id"], {**row, **changes}, body["revision"])
             self.audit(user, "zone.update", row["zone_id"], changes)
-            return 200, {"zone": self.zone_view(saved)}
+            result = None
+            if changes.get("weather", row.get("weather", "real")) != row.get("weather", "real"):
+                self.audit(user, "zone.weather", row["zone_id"], {"weather": changes["weather"]})
+                result = self.refresh(saved, actor=user, force=True)  # farms see the switch at once
+            return 200, {"zone": self.zone_view(saved), "refresh": result}
         raise LiveProblem(405, "METHOD_NOT_ALLOWED", "Unsupported method.")
 
     def captures(self, zone_id, night):
@@ -645,7 +653,7 @@ class LiveAPI:
         now = self.now()
         caps = self.captures(zone["zone_id"], night_key(now))
         status = self.store.get("LIVE#FETCH", zone["zone_id"]) or {}
-        return {**self.public(zone), "forecast": {
+        return {**self.public(zone), "weather": zone.get("weather", "real"), "forecast": {
             "night": night_key(now), "captures": len(caps),
             "latest_fetched_at": max((c["fetched_at"] for c in caps), default=None),
             "last_error": status.get("error"), "last_error_at": status.get("error_at")}}
@@ -657,7 +665,8 @@ class LiveAPI:
         if not force and not refresh_due(self.captures(zone["zone_id"], night), now):
             return {"zone_id": zone["zone_id"], "fetched": False, "reason": "recent"}
         try:
-            snapshot = fetch_forecast(zone, now, self.fetcher)
+            fetcher = practice.practice_fetcher() if zone.get("weather") == "practice" else self.fetcher
+            snapshot = fetch_forecast(zone, now, fetcher)
         except Exception as error:  # provider down, timeout or bad shape: keep the last good capture
             self.store.put({"pk": "LIVE#FETCH", "sk": zone["zone_id"], "error": type(error).__name__,
                             "error_at": utc_now()})
@@ -962,6 +971,7 @@ class LiveAPI:
                           "checked_at": row.get("checked_at"), "status": result.get("status", "not_checked"),
                           "at_risk": bool(result.get("at_risk")), "stale": bool(result.get("stale")),
                           "forecast_fetched_at": result.get("forecast_fetched_at"),
+                          "simulated": bool(result.get("simulated")),
                           "alert": alert})
         counts = {"farms": len(farms), "at_risk": sum(f["at_risk"] for f in farms),
                   "alerts": sum(bool(f["alert"]) and f["alert"]["status"] == "active" for f in farms),

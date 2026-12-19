@@ -17,7 +17,7 @@ function Table({ label, head, children }) {
 }
 
 export function Board() {
-  const { say } = useLive();
+  const { say, user } = useLive();
   const board = useResource("/board");
   const zones = useResource("/zones");
   const act = useAction();
@@ -31,9 +31,25 @@ export function Board() {
       : r.message || say("Not fetched.", "नहीं आया।"));
     board.reload(); zones.reload();
   });
+  const practice = z => z.weather === "practice";
+  const switchWeather = zone => {
+    const to = practice(zone) ? "real" : "practice";
+    if (to === "practice" && !window.confirm(say(
+      `Use a simulated cold night for ${zone.name}? Farmers in this zone get practice frost alerts and emails, marked "practice". Use it for training or a demo video, then switch back.`,
+      `${zone.name} के लिए नकली ठंडी रात चलाएँ? इस क्षेत्र के किसानों को "अभ्यास" लिखी चेतावनी और ईमेल मिलेंगे। प्रशिक्षण या डेमो वीडियो के बाद वापस बदलें।`))) return;
+    act.run(async () => {
+      await live(`/zones/${zone.zone_id}`, { method: "PUT", body: { revision: zone.revision, weather: to } });
+      setNote(to === "practice" ? say(`${zone.name}: practice cold night is on.`, `${zone.name}: अभ्यास की ठंडी रात चालू।`)
+        : say(`${zone.name}: back to real weather.`, `${zone.name}: असली मौसम पर वापस।`));
+      board.reload(); zones.reload();
+    });
+  };
   return <>
     <Section title={say(`Tonight · ${night}`, `आज रात · ${night}`)} id="board"
       actions={<Button onClick={() => { board.reload(); zones.reload(); }}>{say("Refresh", "ताज़ा करें")}</Button>}>
+      {zones.data.zones.some(practice) && <p className="live-warn" role="status">{say(
+        `Practice weather is on for ${zones.data.zones.filter(practice).map(z => z.name).join(", ")}. Alerts there are simulated, not real warnings.`,
+        `${zones.data.zones.filter(practice).map(z => z.name).join(", ")} में अभ्यास मौसम चालू है। वहाँ की चेतावनी नकली है।`)}</p>}
       {sending?.paused && <p className="live-warn" role="status">{say("Alert emails are paused by an admin. Alerts still show in the app.",
         "एडमिन ने चेतावनी ईमेल रोके हैं। चेतावनी ऐप में अब भी दिखती है।")}{sending.paused_reason ? ` · ${sending.paused_reason}` : ""}</p>}
       <dl className="kpis live-kpis">
@@ -53,7 +69,7 @@ export function Board() {
           {farms.map(f => <tr key={f.farm_id}>
             <th scope="row">{f.name}</th><td>{f.owner}</td>
             <td>{f.status === "not_checked" ? say("Not checked", "जाँच नहीं") : f.status === "no_forecast" ? say("No forecast", "पूर्वानुमान नहीं")
-              : f.at_risk ? <strong className="live-risk">{say("Frost risk", "पाले का खतरा")}</strong> : say("Clear", "ठीक")}{f.stale && " · " + say("old forecast", "पुराना")}</td>
+              : f.at_risk ? <strong className="live-risk">{say("Frost risk", "पाले का खतरा")}</strong> : say("Clear", "ठीक")}{f.stale && " · " + say("old forecast", "पुराना")}{f.simulated && f.status !== "not_checked" && " · " + say("practice weather", "अभ्यास मौसम")}</td>
             <td>{f.alert ? `${f.alert.status === "active" ? say("Active", "सक्रिय") : say("Cleared", "हटी")} · ${f.alert.opened_at
               ? say(`read ${time12(f.alert.opened_at)}`, `पढ़ी ${time12(f.alert.opened_at)}`) : say("not read", "नहीं पढ़ी")}${
               f.alert.emailed_at ? say(" · emailed", " · ईमेल गया") : ""}${
@@ -66,10 +82,13 @@ export function Board() {
         "दोपहर 3 से सुबह 7 तक हर घंटे अपने आप आता है।")}>
       {zones.data.zones.length === 0 ? <p>{say("No zones yet.", "अभी कोई क्षेत्र नहीं।")}</p> :
         <ul className="live-list">{zones.data.zones.map(z => (
-          <li key={z.zone_id}><span><strong>{z.name}</strong> · {z.lat}, {z.lon} · {z.forecast.captures
+          <li key={z.zone_id}><span><strong>{z.name}</strong>{practice(z) && <em className="live-practice"> · {say("practice weather", "अभ्यास मौसम")}</em>} · {z.lat}, {z.lon} · {z.forecast.captures
             ? say(`last ${when(z.forecast.latest_fetched_at)}`, `पिछला ${when(z.forecast.latest_fetched_at)}`) : say("none tonight", "आज कोई नहीं")}
             {z.forecast.last_error && <em> · {say(`last attempt failed ${when(z.forecast.last_error_at)}`, `पिछला प्रयास विफल`)}</em>}</span>
-            <Button busy={act.busy} onClick={() => refresh(z)}>{say(`Fetch forecast for ${z.name}`, `${z.name} का पूर्वानुमान लाएँ`)}</Button></li>))}</ul>}
+            <Button busy={act.busy} onClick={() => refresh(z)}>{say(`Fetch forecast for ${z.name}`, `${z.name} का पूर्वानुमान लाएँ`)}</Button>
+            {user.role === "admin" && <Button busy={act.busy} onClick={() => switchWeather(z)}>{practice(z)
+              ? say(`Use real weather for ${z.name}`, `${z.name} के लिए असली मौसम`)
+              : say(`Use practice cold night for ${z.name}`, `${z.name} के लिए अभ्यास ठंडी रात`)}</Button>}</li>))}</ul>}
       {note && <p role="status">{note}</p>}
       <Notice error={act.error} />
     </Section>
