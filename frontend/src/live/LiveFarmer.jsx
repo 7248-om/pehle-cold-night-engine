@@ -4,6 +4,7 @@ import { Button, EmptyState, Section } from "../ui/index.jsx";
 import { ACTIONS, POSITIONS, blankField, fieldPayload, live, rupees, time12, when } from "./liveApi.js";
 import { Notice, useAction, useLive, useResource } from "./context.jsx";
 import CropPhotos from "./CropPhotos.jsx";
+import { LiveNight } from "../NightScene.jsx";
 
 function cropLabel(crops, crop, stage) {
   const row = crops?.find(c => c.crop === crop && c.stage === stage);
@@ -47,6 +48,7 @@ export function TonightCard({ farm, crops, canOpen }) {
         <p className="small muted">{say(`Forecast from ${when(data.forecast_fetched_at)} (${data.forecast_age_h} h old)`,
           `पूर्वानुमान ${when(data.forecast_fetched_at)} का (${data.forecast_age_h} घंटे पुराना)`)}
           {data.stale && <strong> · {say("Old forecast, treat with care", "पुराना पूर्वानुमान, सावधानी रखें")}</strong>}</p>
+        <LiveNight data={data} lang={lang} />
         {data.tasks.length > 0 && <>
           <h3>{say("What to do", "क्या करें")}</h3>
           <ol className="live-tasks">{data.tasks.map(t => (

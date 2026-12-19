@@ -69,16 +69,16 @@ test("golden path: danger banner, Hindi message Done, midnight follow-up, mornin
 
   // Done on the farmer phone moves Village list from 0/8 to 1/8
   await openOfficial(page, "Village list");
-  await expect(page.locator(".community-summary")).toContainText("0 / 8");
+  await expect(page.locator("#confirmations")).toContainText("0 of 8");
   await openOfficial(page, "Farmer phones");
   await page.locator(".farmer-phone").getByRole("button", { name: /Done/i }).first().click();
   await expect(page.locator(".farmer-phone").getByRole("button", { name: /Confirmed/i })).toBeDisabled();
   await openOfficial(page, "Village list");
-  await expect(page.locator(".community-summary")).toContainText("1 / 8");
+  await expect(page.locator("#confirmations")).toContainText("1 of 8");
 
   // 12:00 AM · seven flagged for a call
   await at(page, "00:00", "12:00 AM");
-  await expect(page.locator(".community-summary")).toContainText("7 flagged");
+  await expect(page.locator("#confirmations")).toContainText(/Flagged for a call\s*7/i);
 
   // 5:00 AM · morning report
   await at(page, "05:00", "5:00 AM");
@@ -166,19 +166,39 @@ test("weather & danger levels ladder shows when the farmer alert started", async
   await expect(ladder.locator('.ladder-row[data-audience="farmer"]')).toContainText("from the 21:00 IST capture");
 });
 
+test("the alarm comparison shows each field's deadline and how midnight moved it @phone", async ({ page }, testInfo) => {
+  if (testInfo.project.name === "phone") await page.setViewportSize({ width: 360, height: 800 });
+  await freshRun(page);
+  await openOfficial(page, "Weather & danger levels");
+  const compare = page.getByTestId("alarm-compare");
+  const row = crop => compare.locator("tbody tr", { hasText: crop });
+  await expect(row("Potato")).toContainText("finish by 2:00 AM");
+  await expect(row("Wheat")).toContainText("No frost work needed");
+  await expect(compare).toContainText("Mustard danger level: demo placeholder");
+  await expect(compare).not.toContainText("1:00 AM to");
+  await at(page, "00:00", "12:00 AM");
+  await expect(compare).toContainText("moved the potato deadline from 2:00 AM to 1:00 AM");
+  await at(page, "05:00", "5:00 AM");
+  await openOfficial(page, "Morning report");
+  await expect(row("Potato")).toContainText("finish by 1:00 AM");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+});
+
 test("story mode moves through beats with the keyboard and never writes", async ({ page }) => {
   await freshRun(page);
   await openDemoDrawer(page);
   await page.getByRole("button", { name: "Story mode" }).click();
   const rail = page.getByRole("region", { name: "Story mode" });
-  await expect(rail).toContainText("1. Is there frost risk tonight?");
+  await expect(rail).toContainText("1/9 · One farm, one pump");
   await page.locator("body").press("ArrowRight");
-  await expect(rail).toContainText("2. Sita’s Hindi advisory");
+  await expect(rail).toContainText("2/9 · Is there frost risk tonight?");
+  await page.locator("body").press("ArrowRight");
+  await expect(rail).toContainText("3/9 · Sita’s Hindi advisory");
   await expect(page.getByRole("navigation", { name: "Screens" }).getByRole("button", { name: /More/ })).toHaveAttribute("aria-current", "page");
   await expect(page.locator(".farmer-phone").getByRole("button", { name: /Done/i })).toBeEnabled();
-  await rail.getByRole("button", { name: "6. Dawn" }).click();
+  await rail.getByRole("button", { name: "8. Dawn report" }).click();
   await expect(clock(page)).toContainText("5:00 AM", { timeout: 30_000 });
-  await rail.getByRole("button", { name: "Exit story" }).click();
+  await rail.getByRole("button", { name: "Skip", exact: true }).click();
   await expect(rail).toHaveCount(0);
 });
 
@@ -195,7 +215,7 @@ test("Done works on a 360px phone screen without sideways scrolling @phone", asy
   await expect(page.locator(".farmer-phone").getByRole("button", { name: /पुष्टि दर्ज/ })).toBeDisabled({ timeout: 30_000 });
   await page.getByRole("group", { name: "Language" }).getByRole("button", { name: "English" }).click();
   await openOfficial(page, "Village list");
-  await expect(page.locator(".community-summary")).toContainText("1 / 8");
+  await expect(page.locator("#confirmations")).toContainText("1 of 8");
   const width = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(width).toBeLessThanOrEqual(0);
 });
@@ -332,12 +352,46 @@ test("saved schedule plays offline and syncs a completion on reconnect", async (
   await expect(page.locator(".farm-work")).toContainText("✓");
 });
 
+test("the night scene plays, shows frost per field and compares both plans at midnight @phone", async ({ page }, testInfo) => {
+  if (testInfo.project.name === "phone") await page.setViewportSize({ width: 360, height: 800 });
+  await freshRun(page);
+  const click = name => page.getByRole("button", { name }).click();
+  await click("Open message");
+  await click(/See what to do/);
+  await click("Save resources");
+  await click("Make plan");
+  await expect(page.locator(".farm-work")).toContainText("Saved schedule");
+  const scene = page.locator(".night-scene");
+  const field = crop => scene.locator("li", { hasText: crop });
+  await expect(page.getByTestId("scene-clock")).toHaveText("9:15 PM");
+  await expect(scene).toContainText("Simulated data");
+  await expect(scene).toContainText("Mustard danger level: demo placeholder");
+  await scene.getByRole("button", { name: "Play the night" }).click();
+  await expect(page.getByTestId("scene-clock")).toHaveText("5:00 AM", { timeout: 40_000 });
+  await expect(page.getByTestId("scene-caption")).toContainText("The forecast ends here");
+  await expect(field("Potato")).toContainText("Frost danger");
+  await expect(field("Potato")).toContainText("Plan: covered");
+  await expect(field("Wheat")).not.toContainText("Frost danger");
+  await at(page, "00:00", "12:00 AM");
+  await expect(scene).toContainText("needs 4 work hours. Only 3 are left before 1:00 AM");
+  await scene.getByRole("button", { name: "New plan" }).click();
+  await scene.getByRole("slider", { name: "Time of night" }).press("ArrowRight");
+  await expect(page.getByTestId("scene-clock")).toHaveText("1:00 AM");
+  await expect(field("Potato")).toContainText("Plan: pump on");
+  await at(page, "05:00", "5:00 AM");
+  await expect(field("Potato")).toContainText("Not marked done");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  const results = await new AxeBuilder({ page }).include(".night-scene").withTags(["wcag2a", "wcag2aa"]).analyze();
+  expect(results.violations.map(v => v.id)).toEqual([]);
+});
+
 test("compare strategies, resource advice and a pump outage what-if @phone", async ({ page }, testInfo) => {
   if (testInfo.project.name === "phone") await page.setViewportSize({ width: 360, height: 800 });
   await freshRun(page);
   await tab(page, "My field");
   await at(page, "00:00", "12:00 AM");
   const panel = page.locator('[data-story-focus="fields"]');
+  await panel.locator("summary", { hasText: "Farm layout" }).click();
   await expect(page.getByTestId("farm-map-detail")).toContainText("A · Potato");
   await panel.getByRole("button", { name: /^B · Mustard/ }).click();
   await expect(page.getByTestId("farm-map-detail")).toContainText("B · Mustard · Middle");
@@ -385,6 +439,67 @@ test("a pump outage replans the saved schedule and the farm report prints it", a
   await expect(report).toContainText("Plan revisions");
   await expect(report).toContainText("pump off");
   await expect(report.locator("tbody tr")).toHaveCount(2);
+});
+
+test("damage photos stay in the tab and make a claim document that prints alone @phone", async ({ page }, testInfo) => {
+  const phone = testInfo.project.name === "phone";
+  if (phone) await page.setViewportSize({ width: 360, height: 800 });
+  await freshRun(page);
+  const click = name => page.getByRole("button", { name }).click();
+  await click("Open message");
+  await click(/See what to do/);
+  await click("Save resources");
+  await click("Make plan");
+  const work = page.locator(".farm-work");
+  await expect(work).toContainText("Saved schedule");
+  await at(page, "08:00", "8:00 AM");
+  await click("I completed this");
+  await expect(work).toContainText("✓");
+  await expect(page.getByTestId("claim")).toHaveCount(0);
+  await work.getByLabel("A · Potato").selectOption("changes");
+  await click("Save observations");
+  const claim = page.getByTestId("claim");
+  await expect(claim.locator("fieldset")).toHaveCount(1);
+
+  const uploads = [];
+  page.on("request", r => { if (r.method() !== "GET") uploads.push(r.url()); });
+  const base64 = await page.evaluate(() => {
+    const c = document.createElement("canvas");
+    c.width = 2000; c.height = 1500;
+    c.getContext("2d").fillRect(0, 0, 2000, 1500);
+    return c.toDataURL("image/jpeg").split(",")[1];
+  });
+  const photo = name => ({ name, mimeType: "image/jpeg", buffer: Buffer.from(base64, "base64") });
+  await claim.getByLabel(/Add photos/).setInputFiles([photo("1.jpg"), photo("2.jpg"), photo("3.jpg"), photo("4.jpg")]);
+  await expect(claim.locator(".claim-photos img")).toHaveCount(3);
+  await claim.getByRole("button", { name: /Remove photo 3/ }).click();
+  await claim.getByLabel(/What do you see/).fill("Leaves turned black");
+  await claim.getByLabel(/Add photos/).setInputFiles({ name: "bad.jpg", mimeType: "image/jpeg", buffer: Buffer.from("not a photo") });
+  await expect(claim.getByRole("alert")).toContainText("could not be opened");
+
+  // Photos survive another screen, then go into the document.
+  await tab(page, "Today");
+  await tab(page, "My field");
+  await claim.getByRole("button", { name: "Make claim document" }).click();
+  const doc = page.getByTestId("claim-doc");
+  for (const text of ["PRACTICE RECORD", "Not an official claim form", "Leaves turned black", "opened 9:15 PM IST",
+    "Cover the crop", "marked it done at 8:00 AM", "does not prove that frost caused the damage", "Policy or application number"]) {
+    await expect(doc).toContainText(text);
+  }
+  await expect(doc.locator("figure img")).toHaveCount(2);
+  expect(await doc.locator("img").first().evaluate(img => img.naturalWidth)).toBe(1600);
+  expect(uploads).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  const results = await new AxeBuilder({ page }).include('[data-testid="claim"]').withTags(["wcag2a", "wcag2aa"]).analyze();
+  expect(results.violations.map(v => v.id)).toEqual([]);
+
+  await page.evaluate(() => { window.print = () => {}; });
+  await claim.getByRole("button", { name: "Print or save as PDF" }).click();
+  await page.emulateMedia({ media: "print" });
+  await expect(doc).toBeVisible();
+  await expect(page.locator(".night-scene")).toBeHidden();
+  await expect(claim.locator("fieldset")).toBeHidden();
+  await page.emulateMedia({ media: "screen" });
 });
 
 test("live weather is separate and survives a provider outage", async ({ page }) => {

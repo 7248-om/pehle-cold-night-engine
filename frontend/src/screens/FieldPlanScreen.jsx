@@ -3,6 +3,7 @@ import FarmCompare from "./FarmCompare.jsx";
 import MultiNightPlan from "./MultiNightPlan.jsx";
 import FarmSuggestions from "./FarmSuggestions.jsx";
 import FarmMap from "../FarmMap.jsx";
+import NightScene from "../NightScene.jsx";
 import { waitingFieldLine } from "../impactSummary.js";
 import React, { useEffect, useState } from "react";
 import { errorNotice, STALE_MINUTES } from "../serviceNotice.js";
@@ -172,8 +173,6 @@ export default function FieldPlanScreen({ runId, asOf, onReset, night, onSaved, 
           {data.fields.map(f => <FieldCard key={f.field_id} field={f} plan={plan} />)}
         </div>
 
-        <FarmMap fields={data.fields} plan={plan} />
-
         <FarmSuggestions farmId={data.farm_id} fields={data.fields}
           currentNight={night?.night ?? asOf?.slice(0, 10)} refreshKey={night?.observed_at ?? 0} />
 
@@ -197,6 +196,7 @@ export default function FieldPlanScreen({ runId, asOf, onReset, night, onSaved, 
           {compareOpen && <FarmCompare runId={runId} asOf={asOf} crewHours={options.crewHours} pumpHours={options.pumpHours}
             fieldCount={data.fields.length} />}
         </Disclosure>
+        <Disclosure summary={lang === "en" ? "Farm layout" : "खेतों का नक्शा"} className="field-details"><FarmMap fields={data.fields} plan={plan} /></Disclosure>
         <Disclosure summary={lang === "en" ? "Compare multiple nights" : "कई रातों की तुलना"} className="field-details"
           onToggle={e => setMultiNightOpen(e.currentTarget.open)}>
           {multiNightOpen && <MultiNightPlan runId={runId} crewHours={options.crewHours} pumpHours={options.pumpHours}
@@ -209,6 +209,7 @@ export default function FieldPlanScreen({ runId, asOf, onReset, night, onSaved, 
   }
   const opened = night?.alert?.opened_at;
   return <div className="stack" data-story-focus="fields">
+    <NightScene runId={runId} asOf={asOf} night={night} />
     {opened && <FarmSchedule offlineStatus={offlineStatus} key={night.now + "/" + night.revision} night={night} runId={runId}
       onSaved={onSaved} locked={loading || night.read_only || Date.parse(asOf) !== Date.parse(night.now)} />}
     {opened ? <details className="card"><summary>{lang === "en" ? "Explore a separate what-if scenario" : "अलग स्थिति आज़माएँ"}</summary>

@@ -25,6 +25,7 @@ import PrimaryNav from "./shell/PrimaryNav.jsx";
 import PresenterRail from "./shell/PresenterRail.jsx";
 import DangerBanner from "./ui/DangerBanner.jsx";
 import { Button, Disclosure, ErrorPanel, Icon } from "./ui/index.jsx";
+import { clearDraft } from "./claimRecord.js";
 import LoginScreen from "./screens/LoginScreen.jsx";
 import AlertScreen from "./screens/AlertScreen.jsx";
 import OverviewScreen from "./screens/OverviewScreen.jsx";
@@ -98,6 +99,7 @@ export default function App() {
   const signOut = () => {
     clearPrivateData(globalThis.localStorage, globalThis.sessionStorage);
     started.current = false;
+    clearDraft();
     setStoryOn(false);
     setTapQueue([]);
     setNightData(null);
@@ -394,7 +396,7 @@ export default function App() {
       storyOn={storyOn} onToggleStory={() => { if (storyOn) setStoryOn(false); else { setStoryOn(true); goToBeat(0); } }}
       onOpenDemo={() => { setDrawerOpen(true); window.scrollTo?.({ top: 0 }); }} />;
   } else {
-    screen = <ReportScreen forecast={decisionsData} dashboard={dashboardData} practice={practice}
+    screen = <ReportScreen runId={runMeta?.run_id} forecast={decisionsData} dashboard={dashboardData} practice={practice}
       atEnd={atEnd} busy={actionBusy} onDawn={() => setTickIndex(REPLAY_TICKS.length - 1)} />;
   }
 

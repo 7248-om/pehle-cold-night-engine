@@ -1,4 +1,5 @@
 import React from "react";
+import Counterfactual from "./Counterfactual.jsx";
 import { dawnReport, nightLog } from "./dawnReport.js";
 
 const clock = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit" });
@@ -14,7 +15,7 @@ const PILOT = [
 ];
 
 // End-of-night summary of the local replay. Records what the demo did, not real outcomes.
-export default function DawnReport({ forecast, dashboard }) {
+export default function DawnReport({ runId, forecast, dashboard }) {
   const report = dawnReport({ forecast, dashboard });
   if (!report) return null;
   const { alerts } = report;
@@ -44,7 +45,6 @@ export default function DawnReport({ forecast, dashboard }) {
             <ul>
               {report.actions.map(a => <li key={a.audience}>{a.label}: <strong>{at(a.firstCrossing)}</strong></li>)}
             </ul>
-            {report.singleRule && <span>A single cold alarm that ignores the crop would have rung at {at(report.singleRule)}.</span>}
           </dd>
         </div>
         <div>
@@ -57,6 +57,7 @@ export default function DawnReport({ forecast, dashboard }) {
           </dd>
         </div>
       </dl>
+      <Counterfactual runId={runId} forecast={forecast} />
       <h4>What a field pilot would need to measure</h4>
       <p className="dawn-note">This replay cannot show any of these. They are the open questions, not results.</p>
       <ul className="dawn-pilot">

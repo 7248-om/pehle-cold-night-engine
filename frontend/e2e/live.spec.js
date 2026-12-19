@@ -295,6 +295,38 @@ test("live: a farmer adds a crop photo, location data is removed, staff can see 
   await expect(page.getByText("No photos yet.")).toBeVisible();
 });
 
+test("live: the night scene draws the farmer's own fields, three or many @phone", async ({ page, request }, testInfo) => {
+  if (testInfo.project.name === "phone") await page.setViewportSize({ width: 360, height: 800 });
+  const { admin, email, farm } = await seed(request);
+  const fits = async () => expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  await signIn(page, request, email);
+  await acceptNotice(page);
+  const scene = page.locator(".night-scene");
+  const field = name => scene.locator("li", { hasText: name });
+  await expect(scene).toContainText("Test forecast");
+  await expect(scene).toContainText("placeholder cooling values, not measured");
+  await expect(scene.locator("li")).toHaveCount(2);
+  if (testInfo.project.name === "phone") await expect(scene.locator(".ns-number").first()).toBeVisible();
+  await scene.getByRole("slider", { name: "Time of night" }).focus();
+  for (let i = 0; i < 9; i++) await page.keyboard.press("ArrowRight");
+  await expect(page.getByTestId("scene-clock")).toHaveText("5:00 AM");
+  await expect(field("Low potato")).toContainText("Frost danger");
+  const night = await call(request, admin, "GET", `/v2/farms/${farm.farm_id}/tonight`);
+  const last = night.fields[0].hourly.at(-1).field_c;
+  await expect(field("Low potato")).toContainText(`${last.toFixed(1).replace("-", "−")}°C`);
+  await fits();
+
+  const { farm: now } = await call(request, admin, "GET", `/v2/farms/${farm.farm_id}`);
+  const keep = ({ name, crop, stage, position, area_acres, value_inr }) => ({ name, crop, stage, position, area_acres, value_inr });
+  await call(request, admin, "PUT", `/v2/farms/${farm.farm_id}`, { revision: now.revision, name: now.name, zone_id: now.zone_id, resources: now.resources,
+    fields: [...now.fields.map(keep), ...[1, 2, 3, 4, 5].map(n => ({ ...keep(now.fields[n % 2]), name: `Extra ${n}` }))] });
+  await page.getByRole("button", { name: "Check again" }).click();
+  await expect(scene.locator("li")).toHaveCount(7);
+  await expect(scene.locator(".ns-number")).toHaveCount(7);
+  await fits();
+  expect(await seriousViolations(page)).toEqual([]);
+});
+
 function notices(email) {
   if (!fs.existsSync(OUTBOX)) return [];
   return fs.readFileSync(OUTBOX, "utf8").split("\n").filter(l => l.startsWith(`${email} NOTICE `));
@@ -303,7 +335,7 @@ function notices(email) {
 test("live: alert email, admin pause switch and crop rule versions", async ({ page, request }) => {
   const { admin, email } = await seed(request);
   // The cold forecast created an alert, and the farmer (language en) was emailed once.
-  await expect.poll(() => notices(email)).toEqual([`${email} NOTICE Pehle: frost risk tonight on Test farm`]);
+  await expect.poll(() => notices(email)).toEqual([`${email} NOTICE [Demo] Pehle: frost risk tonight on Test farm`]);
 
   await signIn(page, request, ADMIN);
   await acceptNotice(page);

@@ -4,7 +4,7 @@ import NightTimeline from "../NightTimeline.jsx";
 import { Button, EmptyState, Section } from "../ui/index.jsx";
 import { useLang } from "../langContext.jsx";
 
-export default function ReportScreen({ forecast, dashboard, practice, atEnd, onDawn, busy }) {
+export default function ReportScreen({ runId, forecast, dashboard, practice, atEnd, onDawn, busy }) {
   const { t } = useLang();
   const ready = atEnd && !practice && forecast && dashboard;
   return (
@@ -16,7 +16,7 @@ export default function ReportScreen({ forecast, dashboard, practice, atEnd, onD
         </div>
       </div>
       {ready ? (
-        <div data-story-focus="report"><DawnReport forecast={forecast} dashboard={dashboard} /></div>
+        <div data-story-focus="report"><DawnReport runId={runId} forecast={forecast} dashboard={dashboard} /></div>
       ) : (
         <Section title="Not written yet">
           <EmptyState icon="report" title={practice ? "Practice mode has no morning report" : "Report is ready at 5:00 AM"}

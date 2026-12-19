@@ -43,6 +43,9 @@
 .compare tbody td:nth-child(2) { color: #9a3412; font-weight: 600; }
 .compare tbody td[data-open=true] { color: #0f766e; font-weight: 700; }
 .compare p { margin: .6rem 0 0; color: #475569; font-size: .85rem; }
+.compare .compare-lead { margin: 0 0 .6rem; color: #1e293b; font-size: 1rem; line-height: 1.5; }
+.compare td small { display: block; margin-top: .15rem; color: #475569; font-weight: 500; }
+.dawn .compare { margin: 1rem 0; }
 @media (max-width: 640px) {
   .story-steps button { min-width: 44px; }
   .story-steps .story-title { display: none; }

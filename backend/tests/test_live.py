@@ -240,6 +240,19 @@ class TestTonight(Live):
         self.assertEqual(actions.count("alert.created"), 1)
         self.assertIn("alert.opened", actions)
 
+    def test_each_field_has_the_planner_hours_for_the_night_scene(self):
+        v, z = self.setup_village()
+        ravi, rt = self.farmer(v["village_id"])
+        farm = self.farm(v["village_id"], z["zone_id"], ravi["user_id"])
+        self.ok(self.call("POST", f"/v2/zones/{z['zone_id']}/refresh", self.a, {}))
+        night = self.ok(self.call("GET", f"/v2/farms/{farm['farm_id']}/tonight", rt))
+        self.assertEqual([f["position"] for f in night["fields"]], ["low", "high"])
+        for field in night["fields"]:
+            hours = [h["hour"][11:16] for h in field["hourly"]]
+            self.assertEqual((len(hours), hours[0], hours[-1]), (9, "21:00", "05:00"))
+            self.assertEqual(round(min(h["field_c"] for h in field["hourly"]), 1), field["lowest_field_c"])
+            self.assertIsInstance(field["threshold_is_placeholder"], bool)
+
     def test_mild_night_clears_and_outage_keeps_last_forecast(self):
         v, z = self.setup_village()
         ravi, rt = self.farmer(v["village_id"])
