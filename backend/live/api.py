@@ -143,9 +143,11 @@ class LiveAPI:
         """Email one person about an alert, unless sending is paused or off. Returns True if sent."""
         if settings["paused"] or not settings["email_alerts"] or not user or user["status"] != "active":
             return False
-        subject, body = notify.alert_message(kind, user.get("language", "hi"), farm, alert, **extra)
+        lang = user.get("language", "hi")
+        subject, body = notify.alert_message(kind, lang, farm, alert, **extra)
         try:
-            self.auth.mailer.send_notice(user["email"], subject, body)
+            self.auth.mailer.send_notice(user["email"], subject, body,
+                                         html=notify.alert_html(kind, lang, farm, alert, **extra))
         except Exception as error:  # one failed email must not stop the night's checks
             self.audit(None, "email.failed", farm["farm_id"], {"kind": kind, "error": type(error).__name__})
             return False
@@ -219,7 +221,8 @@ class LiveAPI:
             if age >= settings["reminder_minutes"] and not alert.get("reminded_at"):
                 owner = users.get(farm["owner_id"])
                 if owner and owner["status"] == "active":
-                    emailed = self.post(owner, "reminder", farm, alert, settings)
+                    emailed = self.post(owner, "reminder", farm, alert, settings,
+                                        tasks=(row.get("result") or {}).get("tasks"))
                     alert["reminded_at"] = self.stamp()  # in the app always; by email only if allowed
                     self.audit(None, "alert.reminded", farm["farm_id"], {"night": night, "emailed": emailed})
                     changed = True
@@ -229,7 +232,8 @@ class LiveAPI:
                 village = villages.get(farm["village_id"], {}).get("name", "")
                 told = [u["user_id"] for u in users.values() if u["role"] == "coordinator"
                         and farm["village_id"] in u.get("village_ids", [])
-                        and self.post(u, "coordinator", farm, alert, settings, farmer=farmer, village=village)]
+                        and self.post(u, "coordinator", farm, alert, settings, farmer=farmer, village=village,
+                                      tasks=(row.get("result") or {}).get("tasks"))]
                 alert["coordinators_told"] = len(told)
                 self.audit(None, "alert.escalated", farm["farm_id"], {"night": night, "told": len(told)})
                 changed = True
@@ -1043,7 +1047,7 @@ class LiveAPI:
                          updated_at=self.stamp(), forecast_fetched_at=result["forecast_fetched_at"])
             if new:
                 owner = self.store.get("LIVE#USERS", farm["owner_id"])
-                if self.post(owner, "alert", farm, alert, self.settings()):
+                if self.post(owner, "alert", farm, alert, self.settings(), tasks=result.get("tasks")):
                     alert["emailed_at"] = self.stamp()
                     alert["channel"] = "in_app+email"
         elif alert and alert.get("status") == "active" and result["status"] == "ok":

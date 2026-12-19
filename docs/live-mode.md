@@ -51,6 +51,7 @@ On **My farm**, a farmer can add photos of their crop (camera or gallery), optio
 - Reminders are checked with each hourly forecast refresh, so they can arrive up to an hour later than set.
 - **Settings** (admin): pause every outgoing email with a reason shown on the board, turn alert emails off, and change the two timings. Alerts still show in the app while emails are paused, and the board still flags who has not read theirs.
 - A failed email never stops the night's checks; it is recorded as `email.failed`.
+- Every email has a plain-text part and a styled **HTML** part (`backend/live/email_html.py`): a header, the message, a practice banner when the weather is simulated, tonight's plan (for example "Cover the crop · Potato · finish by 1:00 AM") and an **Open Pehle** button when `PEHLE_SITE_URL` is set. Styles are inline and the layout is a 600 px table, so it works in Gmail and Outlook; farm, field and people's names are escaped. The sign-in code email has an HTML part too, in English and Hindi.
 - Email is the only outgoing channel. WhatsApp and SMS are not built. The Hindi email wording has not been reviewed by a fluent speaker yet.
 
 ## Messages (farmer inbox)
