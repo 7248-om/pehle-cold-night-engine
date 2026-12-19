@@ -451,6 +451,7 @@ if __name__ == "__main__":
         demo.seed(server.current)
         if messenger:
             demo.use_messenger(messenger)
+            server.live.phone = messenger.send
         print("Pehle local replay at http://127.0.0.1:8765/ · Ctrl+C to stop", flush=True)
         print(f"Live mode: /v2 · store {LIVE_DIR} · sign-in codes print here · forecast refresh "
               f"{'every %d min' % refresh if refresh > 0 else 'off'}", flush=True)

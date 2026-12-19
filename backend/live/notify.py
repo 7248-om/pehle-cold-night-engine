@@ -1,7 +1,7 @@
 """Alert emails, reminders and coordinator follow-up for live mode.
 
-Email is the only outgoing channel today (SES on AWS, the server terminal locally). WhatsApp and SMS
-are not built. The admin's pause switch stops every outgoing message; the app itself still shows risk.
+Email goes to every farmer (SES on AWS, the server terminal locally). On a local machine a new alert
+can also go to one phone, set in .env (backend/whatsapp.py). The admin's pause switch stops every outgoing message; the app itself still shows risk.
 The Hindi wording has not been reviewed by a fluent speaker yet.
 """
 
