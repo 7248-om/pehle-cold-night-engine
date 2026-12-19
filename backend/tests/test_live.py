@@ -474,6 +474,28 @@ class TestFollowUp(Live):
         self.assertTrue(board["sending"]["paused"])
         self.assertEqual(board["counts"]["needs_call"], 1)  # the board still flags who has not read it
 
+    def test_one_phone_message_when_risk_starts_or_returns_and_none_while_paused(self):
+        sent = []
+        self.api.phone = lambda key, text: sent.append((key, text))
+        self.refresh()
+        self.at(19)
+        self.refresh()
+        self.assertEqual(len(sent), 1)
+        self.assertIn("पाले का खतरा", sent[0][1])
+        self.assertIn("असली चेतावनी नहीं है", sent[0][1])  # a test forecast is never sent as a real warning
+        night = self.api.store.query("LIVE#NIGHT#" + self.api.now().date().isoformat())[0]
+        night["alert"]["status"] = "cleared"
+        self.api.store.put(night)
+        self.at(20)
+        self.api.check(self.farm_row)
+        self.assertEqual(len({key for key, _ in sent}), 2)
+        self.api.settings = lambda: {"paused": True}
+        night = self.api.store.query(night["pk"])[0]
+        night["alert"]["status"] = "cleared"
+        self.api.store.put(night)
+        self.api.check(self.farm_row)
+        self.assertEqual(len(sent), 2)
+
     def test_settings_are_checked(self):
         for body in ({"revision": 0, "reminder_minutes": 5}, {"revision": 0, "paused": "yes"},
                      {"revision": 0, "reminder_minutes": 90, "coordinator_minutes": 60},

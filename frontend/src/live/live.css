@@ -29,6 +29,10 @@
 .live-ok { margin: 0; padding: var(--s2) var(--s3); border-radius: var(--radius-sm); background: var(--success-bg); color: var(--success); }
 .live-alert { display: grid; gap: var(--s2); padding: var(--s3); border-radius: var(--radius-sm); background: var(--attention-bg); color: var(--attention); border-left: 6px solid var(--attention); }
 .live-alert .btn { justify-self: start; }
+/* One even gap between every part of the farm card, so the dark night drawing never touches its neighbours. */
+.live-tonight { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); }
+.live-tonight > *, .live-tonight > .card-head { margin: 0; }
+.live-tonight > .night-scene { margin: var(--s2) 0; }
 .live-risk { color: var(--attention); }
 .live-tasks { display: grid; gap: var(--s2); padding-left: var(--s4); }
 .live-tasks li span { display: block; color: var(--ink-muted); }

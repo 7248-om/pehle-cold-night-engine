@@ -13,7 +13,7 @@ from urllib.error import HTTPError
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import whatsapp
 from pehle_engine.hindi import farm_alert_hi
-from whatsapp import BODY, MAX_MESSAGES, SAMPLE, WhatsApp, alert_values, from_settings, load_settings
+from whatsapp import BODY, MAX_MESSAGES, SAMPLE, MacMessages, TwilioWhatsApp, WhatsApp, alert_values, from_settings, load_settings
 
 GOOD = {"PEHLE_WHATSAPP": "on", "WHATSAPP_TOKEN": "secret-token", "WHATSAPP_PHONE_ID": "111222333",
         "WHATSAPP_ACCOUNT_ID": "444555666", "WHATSAPP_TO": "+91 00000 12345"}
@@ -129,6 +129,88 @@ class WhatsAppTests(unittest.TestCase):
             self.assertIn(farm_alert_hi(["potato", "mustard"], at), text)
         self.assertIn("यह एक अभ्यास है", BODY)
         self.assertIn("नकली डेटा", BODY)
+
+    def twilio(self, *replies):
+        self.calls, queue = [], list(replies)
+
+        def call(path, body=None):
+            self.calls.append((path, body))
+            reply = queue.pop(0) if len(queue) > 1 else queue[0]
+            if isinstance(reply, Exception):
+                raise reply
+            return reply
+        return TwilioWhatsApp("AC1", "secret-token", "+15550000000", "+910000012345", call=call,
+                              start=lambda work: work(), wait=lambda seconds: None)
+
+    def test_twilio_is_chosen_by_name_and_needs_its_own_settings(self):
+        good = {"PEHLE_WHATSAPP": "twilio", "TWILIO_ACCOUNT_SID": "AC1", "TWILIO_AUTH_TOKEN": "secret-token",
+                "TWILIO_WHATSAPP_FROM": "whatsapp:+1 555 000 0000", "WHATSAPP_TO": "+91 00000 12345"}
+        sender, note = from_settings(good)
+        self.assertIsInstance(sender, TwilioWhatsApp)
+        self.assertEqual((sender.sender, sender.recipient), ("+15550000000", "+910000012345"))
+        self.assertNotIn("secret-token", note)
+        for name in whatsapp.TWILIO_NAMES:
+            self.assertIsNone(from_settings({**good, name: ""})[0])
+
+    def test_twilio_says_delivered_only_after_twilio_does(self):
+        sender = self.twilio({"sid": "SM1", "status": "queued"}, {"sid": "SM1", "status": "sent"},
+                             {"sid": "SM1", "status": "delivered"})
+        sender.send("run", SAMPLE)
+        self.assertEqual(self.calls[0][1]["To"], "whatsapp:+910000012345")
+        self.assertIn(SAMPLE["crops"], self.calls[0][1]["Body"])
+        self.assertEqual(self.calls[1], ("/Messages/SM1.json", None))
+        self.assertEqual(sender.status("run")["status"], "delivered")
+        for later in ({"sid": "SM1", "status": "sent"}, OSError("offline")):
+            sender = self.twilio({"sid": "SM1", "status": "queued"}, later)
+            sender.send("run", SAMPLE)
+            self.assertEqual(sender.status("run"),
+                             {"channel": "whatsapp", "status": "accepted", "reason": None, "pending": False})
+
+    def test_a_trial_sends_twilios_ready_made_message(self):
+        sender = self.twilio({"sid": "SM1", "status": "delivered"})
+        sender.content = "HX1"
+        sender.send("run", SAMPLE)
+        self.assertEqual(self.calls[0][1]["ContentSid"], "HX1")
+        self.assertNotIn("Body", self.calls[0][1])
+
+    def test_twilio_failures_give_a_plain_reason(self):
+        for replies, reason in ((({"sid": "SM1", "status": "queued"},
+                                  {"sid": "SM1", "status": "undelivered", "error_code": 63016}), "join"),
+                                (({"error_code": 20003},), "keys"), ((OSError("offline"),), "other"), (({},), "other")):
+            sender = self.twilio(*replies)
+            sender.send("run", SAMPLE)
+            self.assertEqual((sender.status("run")["status"], sender.status("run")["reason"]), ("failed", reason))
+
+    def test_mac_messages_needs_only_the_phone_and_says_sent_not_delivered(self):
+        sender, note = from_settings({"PEHLE_WHATSAPP": "imessage", "WHATSAPP_TO": "+91 00000 12345"})
+        self.assertIsInstance(sender, MacMessages)
+        self.assertNotIn("12345", note)
+        self.assertIsNone(from_settings({"PEHLE_WHATSAPP": "sms", "WHATSAPP_TO": ""})[0])
+        for result, status, reason in ((True, "accepted", None), (False, "failed", "mac"),
+                                       (OSError("no osascript"), "failed", "mac")):
+            calls = []
+
+            def call(phone, text):
+                calls.append((phone, text))
+                if isinstance(result, Exception):
+                    raise result
+                return result
+            sender = MacMessages("imessage", "+910000012345", call=call, start=lambda work: work())
+            sender.send("run", SAMPLE)
+            sender.send("run", SAMPLE)
+            self.assertEqual(len(calls), 1)
+            self.assertIn(SAMPLE["crops"], calls[0][1])
+            self.assertNotRegex(calls[0][1], r"[*_]")
+            self.assertEqual(sender.status("run"),
+                             {"channel": "messages", "status": status, "reason": reason, "pending": False})
+
+    def test_a_ready_message_goes_as_it_is(self):
+        sender = self.twilio({"sid": "SM1", "status": "read"})
+        sender.send("live", "Frost tonight")
+        self.assertEqual(self.calls[0][1]["Body"], "Frost tonight")
+        sender = self.sender(SENT)
+        sender.send("live", "Frost tonight")
+        self.assertEqual([body["text"]["body"] for _, body in self.calls], ["Frost tonight"])
 
 
 if __name__ == "__main__":

@@ -95,6 +95,8 @@ class LiveAPI:
         self.auth = Auth(store, secret, mailer, codes_per_window=codes_per_window)
         self.now = now
         self.fetcher = fetcher
+        # Local only: sends a new frost alert to the one phone in .env. See backend/whatsapp.py.
+        self.phone = None
 
     def stamp(self):
         """The API clock as a UTC timestamp (alerts and follow-up use it, so tests can move time)."""
@@ -1039,6 +1041,7 @@ class LiveAPI:
             first = min(w["from"] for f in result["fields"] for w in f["frost_windows"])
             risky = [f["name"] for f in result["fields"] if f["at_risk"]]
             new = not alert
+            rising = new or alert.get("status") == "cleared"
             if new:
                 alert = {"created_at": self.stamp(), "opened_at": None, "channel": "in_app"}
                 self.audit(None, "alert.created", farm["farm_id"], {"night": night})
@@ -1050,6 +1053,8 @@ class LiveAPI:
                 if self.post(owner, "alert", farm, alert, self.settings(), tasks=result.get("tasks")):
                     alert["emailed_at"] = self.stamp()
                     alert["channel"] = "in_app+email"
+            if rising:
+                self.call_phone(farm, alert, result.get("tasks"))
         elif alert and alert.get("status") == "active" and result["status"] == "ok":
             alert.update(status="cleared", updated_at=self.stamp())
             # Good news goes to the inbox only; no email.
@@ -1058,6 +1063,14 @@ class LiveAPI:
         row.update(alert=alert, result=result, checked_at=utc_now(), village_id=farm["village_id"])
         self.store.put(row)
         return {**result, "alert": alert}
+
+    def call_phone(self, farm, alert, tasks):
+        """One phone message when frost risk starts, or comes back. The pause switch stops it too."""
+        owner = self.phone and self.store.get("LIVE#USERS", farm["owner_id"])
+        if not owner or owner["status"] != "active" or self.settings()["paused"]:
+            return
+        subject, body = notify.alert_message("alert", owner.get("language", "hi"), farm, alert, tasks=tasks)
+        self.phone(f"live/{farm['farm_id']}/{alert['updated_at']}", f"*{subject}*\n\n{body}")
 
     # ---------- /v2/board ----------
     def r_board(self, method, rest, user, body, query):

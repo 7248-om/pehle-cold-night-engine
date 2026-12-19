@@ -1,4 +1,4 @@
-.night-scene { border-radius: 1.25rem; overflow: hidden; color: #f4f8ff; background: linear-gradient(#0a1430, #17305a 60%); box-shadow: 0 14px 34px rgb(8 20 45 / .28); }
+.night-scene { border-radius: 1.25rem; overflow: hidden; color: #f4f8ff; background: linear-gradient(#0a1430, #17305a 60%); box-shadow: 0 2px 8px rgb(8 20 45 / .16); }
 .night-scene header { display: flex; justify-content: space-between; gap: 1rem; padding: 1.1rem 1.3rem 0; position: relative; z-index: 1; }
 .night-scene :is(h2, h3) { margin: 0 0 .35rem; color: inherit; font-size: clamp(1.25rem, 3.4vw, 1.75rem); }
 .ns-sim { display: inline-block; font-size: .8rem; font-weight: 600; padding: .2rem .65rem; border-radius: 1rem; background: #0a1430; border: 1px solid #5d7299; }
