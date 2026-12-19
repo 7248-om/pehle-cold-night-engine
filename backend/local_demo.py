@@ -211,6 +211,9 @@ def route(server, method, path, headers, read_body):
                 if not isinstance(body, dict):
                     invalid("Expected a JSON object.")
             return live.handle(method, path, headers.get("Authorization"), body)
+        plant = re.fullmatch(r"/v1/runs/([^/?]+)/plant-check", path)
+        if plant:
+            return plant_route(server, method, plant[1], headers, read_body)
         if path.startswith("/v1/") or path == "/local/session":
             body = None
             if method != "GET":
@@ -248,6 +251,34 @@ def route(server, method, path, headers, read_body):
         return 404, Problem(404, "NOT_FOUND", "Unknown record.").body
     except ClientError:
         return 503, Problem(503, "STORAGE_UNAVAILABLE", "Retry the request.").body
+
+
+def plant_route(server, method, run_id, headers, read_body):
+    """Sick-plant photo question. Reads nothing from and writes nothing to the replay."""
+    import plant_check
+
+    session = server.api.lookup(headers.get("Authorization"))
+    if not session:
+        raise Problem(401, "UNAUTHENTICATED", "Select a local demo profile.")
+    if session[0].run_id != run_id:
+        raise Problem(403, "FORBIDDEN", "This profile belongs to another replay.")
+    checker = getattr(server, "plant", None)
+    if method == "GET":
+        return 200, {"on": checker is not None}
+    if method != "POST":
+        raise Problem(405, "METHOD_NOT_ALLOWED", "Unsupported method.")
+    if checker is None:
+        raise Problem(503, "AI_OFF", "The plant photo helper is not set up on this server.")
+    length = int(headers.get("Content-Length") or "0")
+    if not 0 < length <= plant_check.MAX_BODY or content_type(headers) != "application/json":
+        invalid("Send one JPEG photo of at most 2 MB.")
+    body = json.loads(read_body(length))
+    if not isinstance(body, dict):
+        invalid("Expected a JSON object.")
+    try:
+        return 200, checker.check(body)
+    except plant_check.PlantError as error:
+        raise Problem(error.status, error.code, str(error)) from None
 
 
 def status_route(server, path):
@@ -401,11 +432,14 @@ if __name__ == "__main__" and sys.argv[1:2] == ["bootstrap-admin"]:
     sys.exit(0)
 
 if __name__ == "__main__":
+    import plant_check
     from whatsapp import from_settings, load_settings
 
     messenger, messenger_note = from_settings(load_settings())
+    plant, plant_note = plant_check.from_settings(load_settings(names=plant_check.NAMES))
     with HTTPServer(("127.0.0.1", 8765), LocalHandler) as server, offline_stack() as demo:
         server.demo = demo
+        server.plant = plant
         server.api = LocalAPI(demo)
         server.trace = SdkTrace()
         server.trace.attach(demo.client, demo.table.meta.client, demo.s3)
@@ -421,6 +455,7 @@ if __name__ == "__main__":
         print(f"Live mode: /v2 · store {LIVE_DIR} · sign-in codes print here · forecast refresh "
               f"{'every %d min' % refresh if refresh > 0 else 'off'}", flush=True)
         print(messenger_note, flush=True)
+        print(plant_note, flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:
