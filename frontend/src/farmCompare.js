@@ -109,6 +109,82 @@ export function planChange(saved, proposal) {
   };
 }
 
+export function skippedExplanationText(entry, lang = "en") {
+  if (!entry) return "";
+  if (lang === "hi" && entry.text_hi) return entry.text_hi;
+  if (entry.text_en) return entry.text_en;
+  if (entry.why) return entry.why;
+  return entry.reason ?? "";
+}
+
+// Phase 2: diff baseline vs preview recommended plans so Sita sees which field gains or loses a slot and why.
+export function resourceDiff(baseline, preview, lang = "en") {
+  const baseRec = baseline?.strategies?.find(s => s.strategy === "recommended");
+  const prevRec = preview?.strategies?.find(s => s.strategy === "recommended");
+  const baseTasks = baseRec?.tasks ?? [];
+  const prevTasks = prevRec?.tasks ?? [];
+  const baseSkip = new Map((baseline?.skipped ?? []).map(s => [s.field_id, s]));
+  const prevSkip = new Map((preview?.skipped ?? []).map(s => [s.field_id, s]));
+  const ids = [...new Set([
+    ...baseTasks.map(t => t.field_id),
+    ...prevTasks.map(t => t.field_id),
+    ...baseSkip.keys(),
+    ...prevSkip.keys(),
+  ])].sort();
+
+  const say = (en, hi) => lang === "en" ? en : hi;
+  const rows = ids.map(field_id => {
+    const before = baseTasks.find(t => t.field_id === field_id)?.action ?? null;
+    const after = prevTasks.find(t => t.field_id === field_id)?.action ?? null;
+    let change = "same";
+    let why = "";
+    if (!before && after) {
+      change = "gained";
+      why = say(
+        `Gained ${ACTIONS[after]?.en ?? after} slot under the preview resources.`,
+        `झलक संसाधनों में ${ACTIONS[after]?.hi ?? after} का काम जुड़ गया।`
+      );
+      const prevReason = baseSkip.get(field_id)?.binding_constraint;
+      if (prevReason === "crew_only") why += say(" (Extra crew hours unlocked it.)", " (ज़्यादा काम के घंटों से संभव हुआ।)");
+      else if (prevReason === "pump_only") why += say(" (Extra pump hours unlocked it.)", " (ज़्यादा पंप घंटों से संभव हुआ।)");
+      else if (prevReason === "both_crew_and_pump") why += say(" (Extra crew and pump hours unlocked it.)", " (काम और पंप दोनों के ज़्यादा घंटों से संभव हुआ।)");
+    } else if (before && !after) {
+      change = "lost";
+      why = skippedExplanationText(prevSkip.get(field_id), lang)
+        || say(`Lost ${ACTIONS[before]?.en ?? before} slot under the preview resources.`,
+          `झलक संसाधनों में ${ACTIONS[before]?.hi ?? before} का काम हट गया।`);
+    } else if (before && after && before !== after) {
+      change = "switched";
+      why = say(
+        `Switched from ${ACTIONS[before]?.en ?? before} to ${ACTIONS[after]?.en ?? after} for the highest illustrative benefit within limits.`,
+        `सीमा के भीतर बेहतर अनुमानित लाभ के लिए ${ACTIONS[before]?.hi ?? before} से बदलकर ${ACTIONS[after]?.hi ?? after} हुआ।`
+      );
+    } else if (!before && !after) {
+      why = skippedExplanationText(prevSkip.get(field_id) ?? baseSkip.get(field_id), lang);
+    } else {
+      why = say("Unchanged.", "कोई बदलाव नहीं।");
+    }
+    return { field_id, before, after, change, why };
+  });
+
+  const baseCrew = baseline?.resources?.crew_hours ?? 0;
+  const prevCrew = preview?.resources?.crew_hours ?? baseCrew;
+  const basePump = baseline?.resources?.pump_hours ?? 0;
+  const prevPump = preview?.resources?.pump_hours ?? basePump;
+  const baseBenefit = baseRec?.net_benefit_inr ?? 0;
+  const prevBenefit = prevRec?.net_benefit_inr ?? 0;
+  return {
+    changed: rows.some(r => r.change !== "same") || baseCrew !== prevCrew || basePump !== prevPump
+      || Boolean(baseline?.pump_down) !== Boolean(preview?.pump_down)
+      || baseline?.pump_down?.from !== preview?.pump_down?.from
+      || baseline?.pump_down?.to !== preview?.pump_down?.to,
+    crewDelta: prevCrew - baseCrew,
+    pumpDelta: prevPump - basePump,
+    benefitDelta: prevBenefit - baseBenefit,
+    rows,
+  };
+}
+
 // B05: rows for the printable report. Only what the night view at `now` contains.
 export function reportSections(night) {
   const tasks = night.tasks ?? [];
