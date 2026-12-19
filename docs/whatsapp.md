@@ -1,6 +1,31 @@
-# WhatsApp frost alert
+# Frost alert on a real phone
 
-The local demo can send Sita's frost alert to one real phone that you own. It uses a free test number from [Meta's WhatsApp Cloud API](https://developers.facebook.com/documentation/business-messaging/whatsapp/get-started). It is off by default. The hosted website cannot send messages.
+The local app can send a frost alert to one real phone that you own. It is off by default. The hosted website cannot send messages.
+
+- **Farmer demo:** a new night finds the frost risk and sends Sita's practice alert.
+- **Live mode:** a farm's frost alert is sent when it starts, or when the risk comes back after clearing. The admin's pause switch stops it.
+
+## Quickest way: this Mac's Messages app
+
+1. Sign in to Messages on this Mac.
+2. In `.env`, set `PEHLE_WHATSAPP=imessage` and `WHATSAPP_TO` to the phone, with its country code. No other settings are needed. If the phone does not use iMessage, set `sms` instead; that needs an iPhone with **Text Message Forwarding** to this Mac, and normal SMS charges apply.
+3. Run `backend/.venv/bin/python backend/whatsapp.py`. If the Mac asks to control Messages, allow it.
+
+The message comes from your own Apple account or number, in our own words. Messages does not report back, so check the chat on this Mac: a red **Not Delivered** means it failed. A phone on the same Apple account as this Mac gets the message as one you sent yourself, usually without an alert.
+
+## WhatsApp through Twilio
+
+1. From the phone that should get alerts, send the join message shown in the Twilio Console's WhatsApp trial page (for example `join twilio-trial`) to the Twilio number. Wait for the reply.
+2. In `.env`, set `PEHLE_WHATSAPP=twilio`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_WHATSAPP_FROM` (the Twilio number) and `WHATSAPP_TO` (the phone).
+3. Run `backend/.venv/bin/python backend/whatsapp.py`. It sends one test alert and says whether it was delivered.
+
+On a free trial the phone must be verified in the Twilio Console, and [Twilio's trial rules](https://www.twilio.com/docs/usage/trials/try-out-whatsapp) allow only its ready-made messages, so our own wording needs an upgraded account. On a trial, copy the `ContentSid` (`HX...`) of a ready-made message from the Console's **Try out WhatsApp** page into `TWILIO_CONTENT_SID`. That message does not mention frost; it only tells the farmer to look. We have not yet had a frost alert delivered this way.
+
+Alerts reach the phone only within 24 hours of its last message to the Twilio number, so send the join message again shortly before a demo. If the screen or terminal says `join`, that is the fix.
+
+## WhatsApp through Meta
+
+This uses a free test number from [Meta's WhatsApp Cloud API](https://developers.facebook.com/documentation/business-messaging/whatsapp/get-started), with `PEHLE_WHATSAPP=on`.
 
 ## How the message is made
 
@@ -49,7 +74,7 @@ This sends one test alert. Then start the demo with `./scripts/demo.sh` and sign
 - Only `WHATSAPP_TO` gets a message. The farmers are fictional and have no numbers.
 - The message says it is practice and uses simulated data.
 - At most 20 messages each time the server starts.
-- The screen says WhatsApp accepted the message. It never says delivered, because Meta reports delivery only to a public web address and this demo has none.
+- With Twilio the screen says the message reached the phone only after Twilio confirms it. With Meta it only says accepted, because Meta reports delivery only to a public web address and this demo has none.
 - The browser tests refuse to run while this is on.
 
 The 10 PM reminder stays in the app. WhatsApp replies do not mark the alert as opened.

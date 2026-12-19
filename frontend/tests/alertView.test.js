@@ -30,6 +30,10 @@ test("the WhatsApp note never claims more than the server knows", () => {
   assert.equal(messageNote(undefined), null);
   assert.equal(messageNote({ status: "sending" }).key, "waSending");
   assert.equal(messageNote({ status: "accepted" }).key, "waAccepted");
+  assert.equal(messageNote({ channel: "messages", status: "accepted" }).key, "macSent");
+  assert.deepEqual(messageNote({ channel: "messages", status: "failed", reason: "mac" }), { tone: "warn", key: "macFailed" });
+  assert.equal(messageNote({ status: "delivered" }).key, "waDelivered");
+  assert.equal(messageNote({ status: "failed", reason: "join" }).key, "waJoin");
   assert.deepEqual(messageNote({ status: "failed", reason: "not_allowed" }), { tone: "warn", key: "waNotAllowed" });
   assert.equal(messageNote({ status: "failed", reason: "other" }).key, "waFailed");
 });
