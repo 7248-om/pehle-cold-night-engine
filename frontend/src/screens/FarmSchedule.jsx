@@ -6,7 +6,7 @@ import { useLang } from "../langContext.jsx";
 import { Button } from "../ui/index.jsx";
 import { CROP_META, formatTime12 } from "../copy.js";
 import { money } from "../fieldPlan.js";
-import { OUTAGES, outageTimes, planChange } from "../farmCompare.js";
+import { formatPumpWindows, OUTAGES, outageTimes, planChange, pumpHoursTotal, resolvePumpWindows } from "../farmCompare.js";
 import FarmReport from "./FarmReport.jsx";
 import "./farmSchedule.css";
 
@@ -27,7 +27,11 @@ export default function FarmSchedule({ night, runId, onSaved, locked, offlineSta
   const [editing, edit] = useState(!limits);
   const [safe, setSafe] = useState(!!night.conservative);
   const recorded = Object.keys(night.completed ?? {}).length;
-  const pumpWindow = limits?.pump[0];
+  const existingPump = limits?.pump ?? [];
+  const hasSplitWindows = existingPump.length > 1;
+  const pumpWindow = existingPump[0];
+  const [pumpEnabled, setPumpEnabled] = useState(!limits || existingPump.length > 0);
+  const [replaceSplit, setReplaceSplit] = useState(false);
   const closed = night.now.slice(11, 16) === "08:00";
   const disabled = locked || busy;
 
@@ -53,8 +57,14 @@ export default function FarmSchedule({ night, runId, onSaved, locked, offlineSta
       setError(say("Use up to 24 total work hours.", "कुल काम के घंटे 24 तक रखें।"));
       return;
     }
-    save("resources", { people: +v.people, hours_each: +v.hours,
-      pump: v.pump ? [{ from: instant(night.night, v.from), to: instant(night.night, v.to) }] : [],
+    const pump = resolvePumpWindows({
+      existingWindows: existingPump,
+      pumpEnabled,
+      replaceSplit,
+      fromIso: v.from ? instant(night.night, v.from) : null,
+      toIso: v.to ? instant(night.night, v.to) : null,
+    });
+    save("resources", { people: +v.people, hours_each: +v.hours, pump,
       cloth_fields: v.cloth === "" ? null : +v.cloth, diesel_l: v.fuel === "" ? null : +v.fuel });
   }
 
@@ -73,16 +83,30 @@ export default function FarmSchedule({ night, runId, onSaved, locked, offlineSta
           <label>{say("Diesel (L)", "डीज़ल (लीटर)")}<input name="fuel" type="number" min="0" max="1000" defaultValue={limits?.diesel_l ?? ""}/></label>
         </div>
         <p>{say("Leave covers or diesel blank for no limit. Zero means none.", "सीमा न हो तो खाली छोड़ें। शून्य मतलब उपलब्ध नहीं।")}</p>
-        <label><input name="pump" type="checkbox" defaultChecked={!limits || !!pumpWindow}/> {say("One pump available · 9 PM to 7 AM IST", "एक पंप उपलब्ध · रात 9 से सुबह 7 बजे")}</label>
-        <div className="farm-inputs">
+        <label><input name="pump" type="checkbox" checked={pumpEnabled} onChange={e => {
+          setPumpEnabled(e.target.checked);
+          if (!e.target.checked) setReplaceSplit(false);
+        }}/> {say("One pump available · 9 PM to 7 AM IST", "एक पंप उपलब्ध · रात 9 से सुबह 7 बजे")}</label>
+        {hasSplitWindows && pumpEnabled && <div className="stack" data-testid="split-pump-windows">
+          <p className="small"><strong>{say("Saved pump windows kept:", "सहेजे गए पंप के समय:")}</strong>{" "}
+            {formatPumpWindows(existingPump, lang)} ({pumpHoursTotal(existingPump)} h {say("total", "कुल")})</p>
+          <p className="small muted">{say(
+            "Saving unrelated changes (people, hours, covers, diesel) keeps all saved pump windows unchanged.",
+            "लोग, घंटे, ढकने या डीज़ल बदलने पर पंप के सभी सहेजे गए समय बने रहेंगे।"
+          )}</p>
+          <label><input type="checkbox" name="replace_split" checked={replaceSplit}
+            onChange={e => setReplaceSplit(e.target.checked)} data-testid="replace-split-windows"/>{" "}
+            {say("Replace all saved windows with one new window", "सभी सहेजे गए समय को एक नए समय से बदलें")}</label>
+        </div>}
+        {pumpEnabled && (!hasSplitWindows || replaceSplit) && <div className="farm-inputs">
           <label>{say("Available from", "कब से")}<input name="from" type="time" required defaultValue={pumpWindow?.from.slice(11,16) ?? "01:00"}/></label>
           <label>{say("Until", "कब तक")}<input name="to" type="time" required defaultValue={pumpWindow?.to.slice(11,16) ?? "07:00"}/></label>
-        </div>
+        </div>}
         <Button type="submit" variant="primary">{say("Save resources", "संसाधन सहेजें")}</Button>
-        {limits && <Button onClick={() => edit(false)}>{say("Cancel", "रद्द करें")}</Button>}
+        {limits && <Button onClick={() => { setReplaceSplit(false); setPumpEnabled(existingPump.length > 0); edit(false); }}>{say("Cancel", "रद्द करें")}</Button>}
       </fieldset>
     </form> : limits ? <>
-      <p>{say("Work", "काम")} · {limits.crew_minutes / 60} h · {say("Pump", "पंप")} · {limits.pump_minutes} min</p>
+      <p data-testid="resource-summary">{say("Work", "काम")} · {limits.crew_minutes / 60} h · {say("Pump", "पंप")} · {limits.pump_minutes / 60} h ({limits.pump_minutes} min) · {formatPumpWindows(existingPump, lang)}</p>
       {night.outdated && <strong role="status">{say("Forecast changed. Review the old schedule before acting.", "पूर्वानुमान बदल गया है। पुरानी योजना की जाँच करें।")}</strong>}
       {night.proposal && safe === night.conservative && <section className="farm-comparison">
         <h3>{say("If you replan now", "अभी योजना बदलने पर")}</h3>
@@ -94,7 +118,7 @@ export default function FarmSchedule({ night, runId, onSaved, locked, offlineSta
           return <p key={id}><b>{id}</b> · {describe(night.tasks.find(task => task.field_id === id))}
             {" → "}{describe(night.proposal.tasks.find(task => task.field_id === id))}</p>;
         })}
-        <p>{say("Illustrative benefit", "अनुमानित लाभ")} · {money(night.benefit)} → {money(night.proposal.benefit)}</p>
+        <p>{say("Estimated benefit before diesel (illustrative)", "डीज़ल से पहले अनुमानित लाभ")} · {money(night.benefit)} → {money(night.proposal.benefit)}</p>
         {(() => { const c = planChange(night, night.proposal); return <>
           <p>{say("Work hours", "काम के घंटे")} · {c.crew[0]} → {c.crew[1]} · {say("Pump hours", "पंप घंटे")} · {c.pump[0]} → {c.pump[1]}</p>
           <p className="small">{say("Nothing changes until you press Recalculate plan. Keep the saved plan by doing nothing.",
@@ -153,7 +177,7 @@ export default function FarmSchedule({ night, runId, onSaved, locked, offlineSta
         {night.skipped.map(s => <p key={s.field_id}>{s.field_id} · {s.reason === "no_window" ? t("fieldNoFrost")
           : s.reason === "too_late" ? t("fieldDo_late") : s.reason === "no_resources"
             ? say("Available resources or timing do not fit", "समय या संसाधन पर्याप्त नहीं हैं") : t("fieldDo_costly")}</p>)}
-        <details><summary>{say("Illustrative benefit", "अनुमानित लाभ")}</summary>
+        <details><summary>{say("Estimated benefit before diesel (illustrative)", "डीज़ल से पहले अनुमानित लाभ")}</summary>
           <p>{say("Best combination", "सर्वोत्तम संयोजन")} {money(night.benefit)} · {say("Greedy", "क्रम से चयन")} {money(night.greedy)}</p>
           <p>{t("fieldPlaceholders")}</p>
         </details>
