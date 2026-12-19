@@ -41,7 +41,7 @@ function DecisionCard({ d, onGo, busy, readOnly }) {
           <span>{t("dangerLevelWord")} <strong>{percent(d.threshold)}</strong></span>
         </div>
       </div>
-      <Button variant={open ? "primary" : "secondary"} disabled={busy || readOnly} onClick={() => onGo(tab)}>
+      <Button variant={open ? "primary" : "secondary"} className="btn-lg" disabled={busy || readOnly} onClick={() => onGo(tab)}>
         {t(ctaKey)} <Icon name="arrow" size={16} />
       </Button>
     </article>
@@ -62,23 +62,11 @@ export default function OverviewScreen({ forecast, dashboard, practice, atEnd, b
   }
   const k = overviewKpis({ dashboard });
   const steps = journeySteps({ forecast, dashboard, atEnd });
-  const farmerOpen = forecast.decisions.some(d => d.audience === "farmer" && d.timing_state === "OPEN");
   return (
     <>
       <Section tone="night" className="hero" eyebrow={t("overviewEyebrow", { time: formatTime12(forecast.as_of) })}
         title={t("overviewTitle")} id="decisions">
         <p className="lede">{t("overviewLede")}</p>
-        {farmerOpen && !forecast.read_only && (
-          <div className="hero-farmer-cta">
-            <div>
-              <strong>{t("farmerCtaTitle")}</strong>
-              <span>{t("farmerCtaBody")}</span>
-            </div>
-            <Button variant="primary" className="btn-lg" disabled={busy} onClick={() => onGo("alert")}>
-              {t("openMessage")} <Icon name="arrow" size={18} />
-            </Button>
-          </div>
-        )}
         <div className="decision-cards" data-story-focus="decisions">
           {forecast.decisions.map(d => (
             <DecisionCard key={d.audience} d={d} onGo={onGo} busy={busy} readOnly={forecast.read_only} />

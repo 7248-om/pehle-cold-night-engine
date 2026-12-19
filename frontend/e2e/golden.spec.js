@@ -381,6 +381,7 @@ test("compare strategies, resource advice and a pump outage what-if @phone", asy
   await tab(page, "My field");
   await at(page, "00:00", "12:00 AM");
   const panel = page.locator('[data-story-focus="fields"]');
+  await panel.locator("summary", { hasText: "Farm layout" }).click();
   await expect(page.getByTestId("farm-map-detail")).toContainText("A · Potato");
   await panel.getByRole("button", { name: /^B · Mustard/ }).click();
   await expect(page.getByTestId("farm-map-detail")).toContainText("B · Mustard · Middle");

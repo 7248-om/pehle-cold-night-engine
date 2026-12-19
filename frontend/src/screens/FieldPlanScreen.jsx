@@ -168,8 +168,6 @@ export default function FieldPlanScreen({ runId, asOf, onReset, night, onSaved, 
           {data.fields.map(f => <FieldCard key={f.field_id} field={f} plan={plan} />)}
         </div>
 
-        <FarmMap fields={data.fields} plan={plan} />
-
         <section className="card fp-haves" aria-labelledby="fp-have-title">
           <div>
             <h3 id="fp-have-title">{t("fieldHaveTitle")}</h3>
@@ -190,6 +188,7 @@ export default function FieldPlanScreen({ runId, asOf, onReset, night, onSaved, 
           {compareOpen && <FarmCompare runId={runId} asOf={asOf} crewHours={options.crewHours} pumpHours={options.pumpHours}
             fieldCount={data.fields.length} />}
         </Disclosure>
+        <Disclosure summary={lang === "en" ? "Farm layout" : "खेतों का नक्शा"} className="field-details"><FarmMap fields={data.fields} plan={plan} /></Disclosure>
         <Disclosure summary={t("fieldDetails")} className="field-details"><Numbers data={data} asOf={asOf} /></Disclosure>
         <p className="small muted">{t("alertAdvisory")} {t("fieldForecastEnds")}</p>
       </>

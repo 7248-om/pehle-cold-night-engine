@@ -1,8 +1,8 @@
 /* My field: one plain answer per field. */
-.fp-hero { display: grid; gap: var(--s2); justify-items: start; padding: var(--s5); border-radius: var(--radius); color: var(--on-night); background: radial-gradient(circle at 88% 18%, #f8e7b0 0 1.4rem, transparent 1.5rem), linear-gradient(150deg, var(--night) 30%, #1c5a63); }
-.fp-hero > * { margin: 0; max-width: calc(100% - 3.5rem); }
-.fp-hero h2 { font-size: var(--fs-2xl); line-height: 1.25; }
-.fp-hero p { color: var(--on-night-muted); font-size: var(--fs-sm); }
+.fp-hero { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); padding: var(--s2) var(--s1) 0; }
+.fp-hero > * { margin: 0; }
+.fp-hero h2 { flex-basis: 100%; font-size: var(--fs-2xl); line-height: 1.25; }
+.fp-hero p { color: var(--ink-2); font-size: var(--fs-sm); }
 .fp-cards { display: grid; gap: var(--s4); grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); }
 .fp-card { --tone: var(--closed); display: flex; flex-direction: column; gap: var(--s3); padding: var(--s4); background: var(--surface); border: 1px solid var(--line); border-top: 6px solid var(--tone); border-radius: var(--radius); box-shadow: var(--shadow); }
 .fp-card[data-kind="irrigate"] { --tone: var(--info); }
