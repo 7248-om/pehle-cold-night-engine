@@ -428,3 +428,29 @@ test("live: an admin turns on practice weather for a video; the farmer sees a la
   const zones = (await call(request, admin, "GET", "/v2/zones")).zones.filter(z => z.zone_id === farm.zone_id);
   await call(request, admin, "PUT", `/v2/zones/${farm.zone_id}`, { revision: zones[0].revision, weather: "real" });
 });
+
+test("live: the farmer reads the frost alert message in the app @phone", async ({ page, request }, testInfo) => {
+  if (testInfo.project.name === "phone") await page.setViewportSize({ width: 360, height: 800 });
+  const { admin, email, farm } = await seed(request);
+  await signIn(page, request, email);
+  await acceptNotice(page);
+  const unread = page.locator(".live-unread");
+  await expect(unread).toContainText("1 new message · [Demo] Pehle: frost risk tonight on Test farm");
+  await unread.getByRole("button", { name: "Open messages" }).click();
+  const message = page.locator(".live-message").first();
+  await expect(message).toContainText("Frost alert");
+  await expect(message).toContainText("New");
+  await expect(message).toContainText("Practice");  // the test forecast is not real weather, and says so
+  await expect(message).toContainText("Frost risk tonight on Test farm");
+  await expect(message).toContainText("Advice is guidance only");
+  expect(await seriousViolations(page)).toEqual([]);
+  if (testInfo.project.name === "phone") {
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  }
+  await message.getByRole("button", { name: "I have read this" }).click();
+  await expect(page.locator("#messages")).toContainText("All read");
+  await expect(message).not.toContainText("New");
+  // Reading the message counts as opening the alert on the coordinator's board.
+  const board = await call(request, admin, "GET", "/v2/board");
+  expect(board.farms.find(f => f.farm_id === farm.farm_id).alert.opened_at).toBeTruthy();
+});

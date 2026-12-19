@@ -64,7 +64,7 @@ export function fieldPayload(rows) {
 
 export function navFor(role) {
   const mine = ["data", "My data", "मेरा डेटा"];
-  if (role === "farmer") return [["tonight", "Tonight", "आज रात"], ["farm", "My farm", "मेरा खेत"], mine];
+  if (role === "farmer") return [["tonight", "Tonight", "आज रात"], ["messages", "Messages", "संदेश"], ["farm", "My farm", "मेरा खेत"], mine];
   const staff = [["board", "Tonight board", "आज रात"], ["farms", "Farms", "खेत"], ["people", "People", "लोग"],
     ["places", "Villages & zones", "गाँव और क्षेत्र"], ["crops", "Crop rules", "फसल नियम"]];
   return role === "admin" ? [...staff, ["settings", "Settings", "सेटिंग"], ["audit", "Audit log", "रिकॉर्ड"], mine] : [...staff, mine];

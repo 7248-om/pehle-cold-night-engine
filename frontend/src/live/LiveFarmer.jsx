@@ -4,6 +4,7 @@ import { Button, EmptyState, Section } from "../ui/index.jsx";
 import { ACTIONS, POSITIONS, blankField, fieldPayload, live, rupees, time12, when } from "./liveApi.js";
 import { Notice, useAction, useLive, useResource } from "./context.jsx";
 import CropPhotos from "./CropPhotos.jsx";
+import { UnreadMessages } from "./LiveMessages.jsx";
 import { LiveNight } from "../NightScene.jsx";
 
 function cropLabel(crops, crop, stage) {
@@ -88,7 +89,10 @@ export function FarmerTonight() {
   if (!farms.data) return <p aria-busy="true">…</p>;
   if (!farms.data.farms.length) return <EmptyState title={say("No farm yet", "अभी कोई खेत नहीं")}>
     {say("Add your fields under My farm to get tonight's frost check.", "आज रात की पाला जाँच के लिए “मेरा खेत” में अपने खेत जोड़ें।")}</EmptyState>;
-  return farms.data.farms.map(f => <TonightCard key={f.farm_id} farm={f} crops={crops.data?.crops} canOpen />);
+  return <>
+    <UnreadMessages />
+    {farms.data.farms.map(f => <TonightCard key={f.farm_id} farm={f} crops={crops.data?.crops} canOpen />)}
+  </>;
 }
 
 export function FieldsEditor({ rows, setRows, crops }) {
