@@ -53,6 +53,25 @@ On **My farm**, a farmer can add photos of their crop (camera or gallery), optio
 - A failed email never stops the night's checks; it is recorded as `email.failed`.
 - Email is the only outgoing channel. WhatsApp and SMS are not built. The Hindi email wording has not been reviewed by a fluent speaker yet.
 
+## Messages (farmer inbox)
+
+Farmers have a **Messages** tab. Every frost alert, reminder and "all clear" for their farms appears there in their language, with the time, a *Practice* tag when the weather was simulated, and whether it was also emailed. Coordinators get their "farmer needs a call" messages in their own inbox (API only for now).
+
+- Messages are saved even when alert emails are paused or turned off: the pause switch stops emails, not the app. The "all clear" is sent to the app only, never by email.
+- **Tonight** shows "N new messages" with a button to open them.
+- **I have read this** on a message marks tonight's alert as opened, so the board shows it as read and no reminder follows. Pressing it on the alert itself also marks the matching messages read.
+- Each person sees only their own messages. They are included in **Download my data** and removed with **Delete my account**.
+
+## Practice weather (training and demo videos)
+
+On most nights the real forecast shows no frost, so nobody gets an alert. To train coordinators or record a demo video, an admin can press **Use practice cold night for <zone>** on the Tonight board.
+
+- Only that zone's forecast is replaced, by a simulated cold night (it falls to about 1 °C by 5 AM). Accounts, registrations, farms, approvals, emails and the audit log stay real.
+- The zone's farms are re-checked at once, so frost alerts and alert emails follow as on a real cold night.
+- Everything is labelled: a yellow banner on the board, "practice weather" on each farm row and zone, "Practice weather: a simulated cold night for training. Not a real warning." on the farmer's screen, "Practice weather · simulated" on the farm drawing, and "[Demo]" / "[अभ्यास]" plus a line saying it is not a real warning in every email.
+- **Use real weather for <zone>** switches back and re-checks at once; a practice alert is then cleared if the real forecast shows no frost. Both switches are in the audit log (`zone.weather`).
+- Only admins can switch. Switch back after training or recording: farmers in that zone keep getting practice alerts until you do.
+
 ## Crop rules
 
 **Crop rules** lists each crop stage's damage temperature, its source and whether it is still a placeholder. Admins can change the temperature, source and placeholder flag; each save needs a reason and becomes a new version (v1, v2, …) with who changed it and when. A value can only be marked as reviewed (not a placeholder) with an `https://` source link. The next check uses the new value. `crops.json` stays as version 0. Coordinators can see the rules and their history.
@@ -86,8 +105,9 @@ Everyone must accept the data notice (versioned, stored with a timestamp) before
 - **Sign-in** (`backend/live/auth.py`): only invited emails receive a code; uninvited addresses get the same answer, so addresses cannot be probed. Codes are 6 digits, stored only as an HMAC, valid 10 minutes, 5 tries, 3 codes per 15 minutes. Sessions are random tokens stored as a SHA-256 hash, valid 12 hours, removed on sign-out, and refused at once for a disabled user.
 - **Storage** (`backend/live/store.py`): `FileStore` locally, `DynamoStore` for the existing DynamoDB table (keys start with `LIVE#`, so they never touch replay runs). Every edit carries the revision it read; a stale edit gets **409** instead of overwriting someone else's change.
 - **Forecast** (`backend/live/night.py`): Open-Meteo GFS and ICON for the zone's point, 9 PM–5 AM. If the provider fails, the last good forecast is kept and the board shows the failure.
+- **Night scene**: the Tonight page draws the farm's own fields (up to 10) hour by hour from the same check. `tonight` returns each field's `hourly` planner temperatures before any protection; the drawing is an illustration.
 - **Tonight's check**: the unchanged engine (`build_field_plan`) runs on the stored farm. Each farm gets at most one alert per night; it is updated if the forecast changes and marked *cleared* if the risk goes away. Farmers see it **in the app**.
-- **API**: `/v2/public/villages`, `/v2/auth/{register,code,verify,sign-out}`, `/v2/me`, `/v2/me/consent`, `/v2/users`, `/v2/villages`, `/v2/zones`, `/v2/zones/{id}/refresh`, `/v2/crops`, `/v2/farms`, `/v2/farms/{id}`, `/v2/farms/{id}/tonight`, `/v2/farms/{id}/photos` (GET list, POST raw JPEG with `?field_id=&caption=`), `/v2/farms/{id}/photos/{photo}` (GET image, DELETE), `/v2/farms/{id}/alert/opened`, `/v2/board`, `/v2/audit`, `/v2/settings` (GET, PUT), `/v2/crops/{crop}/{stage}` (PUT) and `/history`, `/v2/me/export`, `/v2/me/delete`, `DELETE /v2/users/{id}`.
+- **API**: `/v2/public/villages`, `/v2/auth/{register,code,verify,sign-out}`, `/v2/me`, `/v2/me/consent`, `/v2/users`, `/v2/villages`, `/v2/zones`, `/v2/zones/{id}/refresh`, `/v2/crops`, `/v2/farms`, `/v2/farms/{id}`, `/v2/farms/{id}/tonight`, `/v2/farms/{id}/photos` (GET list, POST raw JPEG with `?field_id=&caption=`), `/v2/farms/{id}/photos/{photo}` (GET image, DELETE), `/v2/farms/{id}/alert/opened`, `/v2/board`, `/v2/audit`, `/v2/settings` (GET, PUT), `/v2/crops/{crop}/{stage}` (PUT) and `/history`, `/v2/me/export`, `/v2/me/delete`, `/v2/messages` (GET), `/v2/messages/{id}/read` (PUT), `DELETE /v2/users/{id}`.
 - **On AWS** (`backend/hosted_app.py`, `backend/lambdas/hosted.py`, `infra/live.yaml`): the same `/v2` API in the hosted Lambda with `DynamoStore`, `S3Photos` and `SesMailer`. The sign-in secret is read from SSM. EventBridge Scheduler invokes the Lambda hourly with `{"pehle_live": "refresh"}` (forecasts, then reminders); `{"pehle_live": "bootstrap-admin", …}` creates the first admin. Neither can come through API Gateway. Live routes keep working after the demo's expiry date. Tested with Moto only; not deployed. See [live-mode-deployment.md](live-mode-deployment.md).
 
 ## What is still a placeholder
@@ -106,6 +126,6 @@ Crop damage thresholds come from the cited sources in `crops.json`. **Field cool
 
 ## Tests
 
-- `backend/tests/test_live.py`: 35 tests (sign-in limits, sessions, roles, consent, validation, revisions, forecast outage, alerts, self-registration and approval, photo checks and location removal, alert emails, reminders, coordinator flags, pause, settings, crop rule versions, data export and account deletion, DynamoDB store with Moto).
+- `backend/tests/test_live.py`: 43 tests (sign-in limits, sessions, roles, consent, validation, revisions, forecast outage, alerts, self-registration and approval, photo checks and location removal, alert emails, reminders, coordinator flags, pause, settings, crop rule versions, data export and account deletion, DynamoDB store with Moto).
 - `backend/integration/test_hosted_live.py`: 6 tests of live mode through the hosted Lambda adapter with Moto (SES codes, DynamoDB, encrypted S3 photos, SSM secret, scheduler and bootstrap events, expiry). `test_template.py` checks `infra/live.yaml` (retained data, backups, scoped permissions, schedule).
-- `frontend/e2e/live.spec.js`: 7 browser tests (alert email, pause switch and crop rule versions; data download and account deletion; crop photo upload and delete, admin setup through the UI, farmer alert and read receipt, 360 px phone editing, wrong codes, role checks, self-registration through approval to tonight's alert, axe). The test server uses a throwaway store and a **synthetic** cold forecast, labelled *Test forecast* on screen; it never calls Open-Meteo or sends email (codes and notices go to a test file).
+- `frontend/e2e/live.spec.js`: browser tests (the farmer's message inbox; practice weather for a demo video; alert email, pause switch and crop rule versions; data download and account deletion; crop photo upload and delete, admin setup through the UI, farmer alert and read receipt, 360 px phone editing, wrong codes, role checks, self-registration through approval to tonight's alert, axe). The test server uses a throwaway store and a **synthetic** cold forecast, labelled *Test forecast* on screen; it never calls Open-Meteo or sends email (codes and notices go to a test file).

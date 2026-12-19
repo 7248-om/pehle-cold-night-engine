@@ -12,28 +12,11 @@ const day = new Intl.DateTimeFormat("en-IN", {
 
 export default function CommunityDashboard({ data, lang = "en" }) {
   const t = (key, vars) => label(lang, key, vars);
-  const { confirmed, total, follow_up: queue, history, not_alerted: notAlerted = [] } = data;
-  const flagged = queue.filter(row => row.status === "FLAGGED");
+  const { follow_up: queue, history, not_alerted: notAlerted = [] } = data;
   const load = alertLoad(data.alert_events ?? [], history ?? []);
   const sorted = [...queue].sort((a, b) => stages[a.status].rank - stages[b.status].rank);
   return (
     <div className="community" lang={lang}>
-      <section className="community-summary" aria-label="Confirmation progress">
-        <div className="community-line">
-          <div><strong>{confirmed} / {total}</strong> {t(data.forecast_driven ? "alertsConfirmed" : "farmersConfirmed")}</div>
-          <span>{t("awaiting", { n: queue.length })}</span>
-        </div>
-        {data.forecast_driven && <p>{t("screened", { n: data.community_size, m: data.community_size - total })}</p>}
-        <progress aria-label="Farmers confirmed" max={total || 1} value={confirmed} />
-        <div className="community-line">
-          <span>{t("pending", { n: queue.filter(r => r.status === "PENDING").length })}</span>
-          <span>{t("reminded", { n: queue.filter(r => r.status === "REMINDED").length })}</span>
-          <span>{t("flagged", { n: flagged.length })}</span>
-        </div>
-      </section>
-      {flagged.length > 0 && (
-        <p role="alert"><strong>{t("followUpNeeded")}</strong> · {t("noReplyFrom", { names: flagged.map(r => r.name).join(", ") })}</p>
-      )}
       <div className="community-columns">
         <section>
           <h3>{t("followUpQueue")}</h3>

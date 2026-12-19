@@ -60,3 +60,16 @@
 .live-check input { width: 1.25rem; height: 1.25rem; margin-top: 0.15rem; flex: none; }
 .live-rules li { flex-wrap: wrap; }
 .live-rules li > form { flex-basis: 100%; }
+.live-practice { color: var(--dawn-ink); font-weight: 600; }
+.live-messages { display: grid; gap: var(--s3); margin: 0; padding: 0; list-style: none; }
+.live-message { display: grid; gap: var(--s2); padding: var(--s3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); border-left-width: 4px; }
+.live-message-alert, .live-message-reminder, .live-message-coordinator { border-left-color: var(--attention); }
+.live-message-cleared { border-left-color: var(--success); }
+.live-message.is-new { box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand) 35%, transparent); }
+.live-message-head { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; }
+.live-message-subject { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.live-message-body { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+.live-new, .live-tag { font-size: 0.8rem; font-weight: 700; padding: 0 var(--s2); border-radius: 999px; }
+.live-new { background: var(--brand); color: #fff; }
+.live-tag { background: var(--warn-bg); color: var(--dawn-ink); }
+.live-unread { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; justify-content: space-between; margin: 0 0 var(--s3); padding: var(--s2) var(--s3); border-radius: var(--radius-sm); background: var(--warn-bg); color: var(--dawn-ink); overflow-wrap: anywhere; }

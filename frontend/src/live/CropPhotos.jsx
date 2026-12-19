@@ -1,23 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
+import { shrinkPhoto } from "../shrinkPhoto.js";
 import { Button } from "../ui/index.jsx";
-import { fitWithin, live, liveImageUrl, liveUpload, when } from "./liveApi.js";
+import { live, liveImageUrl, liveUpload, when } from "./liveApi.js";
 import { Notice, useAction, useLive, useResource } from "./context.jsx";
-
-// Re-encode in the browser: smaller uploads, and the camera's EXIF (including GPS) is not copied.
-async function shrink(file) {
-  if (!file.type.startsWith("image/")) throw new Error("Choose a photo.");
-  let bitmap;
-  try { bitmap = await createImageBitmap(file); }
-  catch { throw new Error("This photo format cannot be opened here. Try a JPEG or PNG."); }
-  const { width, height } = fitWithin(bitmap.width, bitmap.height);
-  const canvas = document.createElement("canvas");
-  canvas.width = width; canvas.height = height;
-  canvas.getContext("2d").drawImage(bitmap, 0, 0, width, height);
-  bitmap.close?.();
-  const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/jpeg", 0.82));
-  if (!blob) throw new Error("Could not prepare the photo.");
-  return blob;
-}
 
 function Photo({ farmId, photo, fieldName, canDelete, onDeleted }) {
   const { say } = useLive();
@@ -66,7 +51,7 @@ export default function CropPhotos({ farm, canAdd, canDelete }) {
     const file = e.target.files?.[0];
     setDone(false); act.setError(null);
     if (!file) return setPreview(null);
-    act.run(async () => { const blob = await shrink(file); setPreview({ blob, url: URL.createObjectURL(blob) }); });
+    act.run(async () => { const blob = await shrinkPhoto(file); setPreview({ blob, url: URL.createObjectURL(blob) }); });
   };
   const upload = e => {
     e.preventDefault();

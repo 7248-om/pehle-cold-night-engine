@@ -263,7 +263,7 @@ h2.card-title { font-size: var(--fs-xl); }
 }
 .hero-farmer-cta div { display: grid; gap: .15rem; }
 .hero-farmer-cta span { font-size: var(--fs-sm); color: var(--ink-muted); }
-.decision-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s3); margin-top: var(--s4); }
+.decision-cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); margin-top: var(--s4); }
 .decision {
   display: grid; gap: var(--s2); align-content: start; padding: var(--s4); border-radius: var(--radius);
   background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.14); color: var(--on-night);
@@ -287,6 +287,12 @@ h2.card-title { font-size: var(--fs-xl); }
 .decision-when { margin: 0; font-size: var(--fs-sm); }
 .decision:not([data-open="true"]) .decision-when { color: var(--on-night-muted); }
 .decision .btn { justify-self: start; }
+@media (min-width: 769px) {
+  .decision { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: var(--s5); }
+  .decision-top { grid-column: 1 / -1; }
+  .decision-meter-box { grid-column: 2; grid-row: 2 / span 3; align-content: center; }
+  .decision .btn { grid-column: 1; }
+}
 .decision:not([data-open="true"]) .btn { background: transparent; color: var(--on-night); border-color: rgba(255,255,255,.35); }
 
 .journey { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--s2); counter-reset: step; }

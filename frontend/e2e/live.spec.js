@@ -70,7 +70,7 @@ async function seriousViolations(page) {
 async function seed(request) {
   const admin = await apiToken(request, ADMIN);
   const village = (await call(request, admin, "POST", "/v2/villages", { name: "Test village", district: "Agra", state: "Uttar Pradesh" })).village;
-  const zone = (await call(request, admin, "POST", "/v2/zones", { village_id: village.village_id, name: "Test zone", lat: 27.32, lon: 78.08 })).zone;
+  const zone = (await call(request, admin, "POST", "/v2/zones", { village_id: village.village_id, name: `Zone ${Date.now().toString(36)}`, lat: 27.32, lon: 78.08 })).zone;
   const email = unique("farmer");
   const farmer = (await call(request, admin, "POST", "/v2/users", { email, name: "Test Farmer", role: "farmer",
     village_ids: [village.village_id], language: "en" })).user;
@@ -79,7 +79,7 @@ async function seed(request) {
       { name: "Low potato", crop: "potato", stage: "green_foliage", position: "low", area_acres: 1, value_inr: 60000 },
       { name: "High wheat", crop: "wheat", stage: "flowering", position: "high", area_acres: 0.5, value_inr: 30000 }] })).farm;
   await call(request, admin, "POST", `/v2/zones/${zone.zone_id}/refresh`, {});
-  return { admin, email, farm };
+  return { admin, email, farm, zone };
 }
 
 test.beforeAll(async ({ request }) => {
@@ -295,6 +295,38 @@ test("live: a farmer adds a crop photo, location data is removed, staff can see 
   await expect(page.getByText("No photos yet.")).toBeVisible();
 });
 
+test("live: the night scene draws the farmer's own fields, three or many @phone", async ({ page, request }, testInfo) => {
+  if (testInfo.project.name === "phone") await page.setViewportSize({ width: 360, height: 800 });
+  const { admin, email, farm } = await seed(request);
+  const fits = async () => expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  await signIn(page, request, email);
+  await acceptNotice(page);
+  const scene = page.locator(".night-scene");
+  const field = name => scene.locator("li", { hasText: name });
+  await expect(scene).toContainText("Test forecast");
+  await expect(scene).toContainText("placeholder cooling values, not measured");
+  await expect(scene.locator("li")).toHaveCount(2);
+  if (testInfo.project.name === "phone") await expect(scene.locator(".ns-number").first()).toBeVisible();
+  await scene.getByRole("slider", { name: "Time of night" }).focus();
+  for (let i = 0; i < 9; i++) await page.keyboard.press("ArrowRight");
+  await expect(page.getByTestId("scene-clock")).toHaveText("5:00 AM");
+  await expect(field("Low potato")).toContainText("Frost danger");
+  const night = await call(request, admin, "GET", `/v2/farms/${farm.farm_id}/tonight`);
+  const last = night.fields[0].hourly.at(-1).field_c;
+  await expect(field("Low potato")).toContainText(`${last.toFixed(1).replace("-", "−")}°C`);
+  await fits();
+
+  const { farm: now } = await call(request, admin, "GET", `/v2/farms/${farm.farm_id}`);
+  const keep = ({ name, crop, stage, position, area_acres, value_inr }) => ({ name, crop, stage, position, area_acres, value_inr });
+  await call(request, admin, "PUT", `/v2/farms/${farm.farm_id}`, { revision: now.revision, name: now.name, zone_id: now.zone_id, resources: now.resources,
+    fields: [...now.fields.map(keep), ...[1, 2, 3, 4, 5].map(n => ({ ...keep(now.fields[n % 2]), name: `Extra ${n}` }))] });
+  await page.getByRole("button", { name: "Check again" }).click();
+  await expect(scene.locator("li")).toHaveCount(7);
+  await expect(scene.locator(".ns-number")).toHaveCount(7);
+  await fits();
+  expect(await seriousViolations(page)).toEqual([]);
+});
+
 function notices(email) {
   if (!fs.existsSync(OUTBOX)) return [];
   return fs.readFileSync(OUTBOX, "utf8").split("\n").filter(l => l.startsWith(`${email} NOTICE `));
@@ -303,7 +335,7 @@ function notices(email) {
 test("live: alert email, admin pause switch and crop rule versions", async ({ page, request }) => {
   const { admin, email } = await seed(request);
   // The cold forecast created an alert, and the farmer (language en) was emailed once.
-  await expect.poll(() => notices(email)).toEqual([`${email} NOTICE Pehle: frost risk tonight on Test farm`]);
+  await expect.poll(() => notices(email)).toEqual([`${email} NOTICE [Demo] Pehle: frost risk tonight on Test farm`]);
 
   await signIn(page, request, ADMIN);
   await acceptNotice(page);
@@ -369,4 +401,56 @@ test("live: a farmer downloads their data and deletes their account @phone", asy
   expect((await request.post("/v2/auth/code", { data: { email } })).status()).toBe(202);  // same answer as for anyone
   await page.waitForTimeout(500);
   expect(lastCode(email)).toBe(lastBefore);  // but no code is sent to a deleted account
+});
+
+test("live: an admin turns on practice weather for a video; the farmer sees a labelled practice alert", async ({ page, request }) => {
+  const { admin, email, farm, zone } = await seed(request);
+  await signIn(page, request, ADMIN);
+  await acceptNotice(page);
+  await page.getByRole("button", { name: "English" }).click();
+  page.once("dialog", d => d.accept());
+  await page.getByRole("button", { name: `Use practice cold night for ${zone.name}` }).click();
+  await expect(page.locator("#zones")).toContainText("practice cold night is on");
+  await expect(page.locator("#board")).toContainText("Practice weather is on for");
+  await expect(page.locator("#board tr", { hasText: "Test farm" }).last()).toContainText("practice weather");
+  expect(await seriousViolations(page)).toEqual([]);
+  await page.getByRole("button", { name: "Sign out" }).click();
+
+  await signIn(page, request, email);
+  await acceptNotice(page);
+  await expect(page.getByTestId("live-alert")).toContainText("Frost risk tonight");
+  await expect(page.getByText("Practice weather: a simulated cold night for training. Not a real warning.")).toBeVisible();
+  // Alert emails say it is practice too.
+  const lines = fs.readFileSync(OUTBOX, "utf8").split("\n").filter(l => l.startsWith(`${email} NOTICE `));
+  expect(lines.at(-1)).toContain("[Demo]");
+
+  // Switch back so other tests see the usual forecast.
+  const zones = (await call(request, admin, "GET", "/v2/zones")).zones.filter(z => z.zone_id === farm.zone_id);
+  await call(request, admin, "PUT", `/v2/zones/${farm.zone_id}`, { revision: zones[0].revision, weather: "real" });
+});
+
+test("live: the farmer reads the frost alert message in the app @phone", async ({ page, request }, testInfo) => {
+  if (testInfo.project.name === "phone") await page.setViewportSize({ width: 360, height: 800 });
+  const { admin, email, farm } = await seed(request);
+  await signIn(page, request, email);
+  await acceptNotice(page);
+  const unread = page.locator(".live-unread");
+  await expect(unread).toContainText("1 new message · [Demo] Pehle: frost risk tonight on Test farm");
+  await unread.getByRole("button", { name: "Open messages" }).click();
+  const message = page.locator(".live-message").first();
+  await expect(message).toContainText("Frost alert");
+  await expect(message).toContainText("New");
+  await expect(message).toContainText("Practice");  // the test forecast is not real weather, and says so
+  await expect(message).toContainText("Frost risk tonight on Test farm");
+  await expect(message).toContainText("Advice is guidance only");
+  expect(await seriousViolations(page)).toEqual([]);
+  if (testInfo.project.name === "phone") {
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  }
+  await message.getByRole("button", { name: "I have read this" }).click();
+  await expect(page.locator("#messages")).toContainText("All read");
+  await expect(message).not.toContainText("New");
+  // Reading the message counts as opening the alert on the coordinator's board.
+  const board = await call(request, admin, "GET", "/v2/board");
+  expect(board.farms.find(f => f.farm_id === farm.farm_id).alert.opened_at).toBeTruthy();
 });

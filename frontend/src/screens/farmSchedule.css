@@ -5,13 +5,10 @@
 .farm-inputs input { box-sizing: border-box; width: 100%; min-width: 0; min-height: 46px; border: 1px solid #64748b; border-radius: .6rem; padding: .45rem; font: inherit; color: #142f2a; background: white; }
 .farm-work article { border-top: 1px solid currentColor; padding-block: .8rem; }
 .farm-work article p { margin-block: .5rem; }
-.farm-work .farm-comparison { background: var(--night); color: var(--on-night); border-radius: var(--radius); padding: var(--s4); }
-.farm-comparison p { color: var(--on-night-muted); margin-block: .6rem; }
 .farm-work fieldset > button { justify-self: start; }
 .farm-work select { display: block; margin-top: .35rem; width: 100%; min-height: 46px; padding: .5rem; font: inherit; border-radius: .5rem; background: white; color: #142f2a; }
 
 /* Pump outage, comparison, map and printable report */
-.farm-outage fieldset { display: grid; gap: var(--s2); }
 .farm-compare .fc-strategies { display: grid; gap: var(--s3); grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); }
 .fc-strategy h4, .fc-strategy p { margin: 0 0 var(--s1); }
 .fc-advice { padding: var(--s3); border-radius: var(--radius); background: #fffbeb; border: 1px solid #fde68a; }
@@ -60,12 +57,6 @@
 .fs-list p { margin: .25rem 0 0; }
 
 /* Phase 3: explicit change highlights, impact dashboard, and 360px polish */
-.farm-comparison-row { padding: .35rem .5rem; border-left: 3px solid transparent; border-radius: .35rem; transition: background-color 180ms ease, border-color 180ms ease; }
-.farm-comparison-row[data-change="added"] { border-left-color: #4ade80; background: rgba(74, 222, 128, .12); }
-.farm-comparison-row[data-change="removed"] { border-left-color: #f87171; background: rgba(248, 113, 113, .14); }
-.farm-comparison-row[data-change="changed"],
-.farm-comparison-row[data-change="deadline"] { border-left-color: #fbbf24; background: rgba(251, 191, 36, .14); }
-.change-badge { display: inline-block; padding: .1rem .45rem; border-radius: var(--radius-pill); background: rgba(255, 255, 255, .18); color: var(--on-night); font-size: var(--fs-xs); font-weight: 700; }
 .fc-diff-list li { border-left: 3px solid transparent; padding-left: .5rem; transition: background-color 180ms ease, border-color 180ms ease; }
 .fc-diff-list li[data-change="gained"] { border-left-color: #16a34a; }
 .fc-diff-list li[data-change="lost"] { border-left-color: #dc2626; }

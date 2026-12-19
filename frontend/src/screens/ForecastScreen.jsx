@@ -72,6 +72,8 @@ export default function ForecastScreen({ runId, forecast, previous, farmerId, on
             The alert goes out when the share of reports showing frost passes the danger level for that crop.
           </div>
 
+          <Counterfactual runId={runId} forecast={forecast} />
+
           <Section id="ladder" title="Danger level ladder" eyebrow="One danger level for this crop"
             description="The bar is 0–100%. The black line is the danger level. Dots show how weather reports changed tonight.">
             <div data-story-focus="ladder"><CutoffLadder captures={captures} /></div>
@@ -95,7 +97,6 @@ export default function ForecastScreen({ runId, forecast, previous, farmerId, on
 
           <RevisionDiff previous={previous} current={forecast} />
           <div className="card"><ForecastBandChart data={forecast} /></div>
-          <Counterfactual forecast={forecast} />
 
           <Disclosure summary="Explore further: what-if cutoffs, other crops, a mild night, crop evidence">
             <div className="stack">
