@@ -261,6 +261,19 @@ class LocalAPI:
         farm = re.fullmatch(r"farms/([A-Za-z0-9_-]+)/(.+)", action)
         if farm:
             return self.farm_request(method, run, role, actor, meta, farm[1], farm[2], url.query, body)
+        if action == "field-plan/multi-night":
+            from pehle_engine.multi_night import read_multi_night
+            if method != "GET":
+                raise Problem(405, "METHOD_NOT_ALLOWED", "GET only")
+            args = parse_qs(url.query, keep_blank_values=True, strict_parsing=True) if url.query else {}
+            if any(len(values) != 1 for values in args.values()):
+                invalid("Duplicate parameter")
+            try:
+                return 200, read_multi_night({k: v[0] for k, v in args.items()}, role.lower(), actor)
+            except PermissionError as exc:
+                raise Problem(403, "FORBIDDEN", str(exc)) from exc
+            except ValueError as exc:
+                invalid(str(exc))
         if action == "field-plan/compare":
             from pehle_engine.farm_options import read_compare
             if method != "GET":
