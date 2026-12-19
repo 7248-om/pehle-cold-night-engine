@@ -1,21 +1,58 @@
 # Pehle System Architecture
 
-## Sydney demo
-
-The [direct SAM template](../infra/direct.yaml) defines the deployed replay. The browser sends no real notifications. A visitor controls the clock, and the forecast data and community are synthetic.
+Pehle has **three distinct layers** that must not be conflated: the **hosted replay** (Sydney demo stack), **local live mode** (`/?app=live` on one machine), and **optional / not-deployed services**.
 
 ```mermaid
-flowchart LR
-    Browser -->|HTTPS| API[API Gateway]
-    API --> Handler[Lambda]
-    Handler --> Site[Packaged React app and Hindi MP3s]
-    Handler -->|Snapshot read and write| S3[Private S3 bucket]
-    Handler -->|Sessions and transactions| DB[DynamoDB]
-    Handler --> Logs[CloudWatch Logs]
-    Polly[Amazon Polly Kajal] -->|Before deployment| Site
+flowchart TB
+    subgraph Hosted["1. Hosted replay · Sydney demo (infra/direct.yaml)"]
+        HBrowser["Browser (/)"] -->|HTTPS| HAPI["API Gateway"]
+        HAPI --> HLambda["Lambda (replay + field solver)"]
+        HLambda --> HSite["React build + pre-generated Hindi MP3s"]
+        HLambda --> HS3["Private S3 bucket (snapshots)"]
+        HLambda --> HDB["DynamoDB (sessions, nights, revisions)"]
+        HLambda --> HLogs["CloudWatch Logs"]
+        HPolly["Amazon Polly Kajal (build-time)"] -.-> HSite
+    end
+
+    subgraph Live["2. Local live mode · single machine (/?app=live)"]
+        LBrowser["Browser (/?app=live)"] --> LAPI["Local Python HTTP /v2/*"]
+        LAPI --> LEngine["Shared Pehle frost engine"]
+        LAPI --> LStore["backend/.live/store.json + stripped JPEGs"]
+        LAPI --> LOM["Open-Meteo forecast fetch"]
+        LAPI --> LMail["Console sign-in codes and email log"]
+    end
+
+    subgraph Optional["3. Optional / not deployed on Sydney demo"]
+        OFull["infra/template.yaml (EventBridge, Step Functions)"]
+        OSES["Amazon SES (live email)"]
+        OLivePolly["Runtime VoiceFunction (Amazon Polly)"]
+        OWA["Meta WhatsApp Cloud API (off by default)"]
+        OBedrock["Optional explanation rewriter (not enabled)"]
+    end
 ```
 
-The deployed version predates the removal of shelter and blanket dispatch. The hosted endpoint expires at midnight IST as 21 December begins. Infrastructure teardown is a separate operation.
+## 1. Hosted replay vs. local live mode vs. optional services
+
+| Capability | Hosted replay (Sydney demo) | Local live mode (`/?app=live`) | Optional / not deployed |
+|---|---|---|---|
+| Data source | Synthetic cold-night snapshot + saved December Open-Meteo sample | Live Open-Meteo forecast refresh | Automated EventBridge schedule (`infra/template.yaml`) |
+| Accounts & state | Fictional demo profiles (`F07`–`F09`, `C1`), DynamoDB + S3 (Moto locally) | Email code auth, villages/farms, `backend/.live/store.json` | CloudFront, Step Functions escalation, hosted live stack |
+| Audio | Pre-generated Hindi MP3s bundled at build time (or browser voice fallback) | Text / browser voice | Runtime `VoiceFunction` → Amazon Polly |
+| Messaging | User-reviewed WhatsApp / email drafts only; never auto-sent | Console-printed sign-in codes and email logs | Amazon SES; optional WhatsApp Cloud API (off by default) |
+| Explanations | Deterministic solver-derived EN/HI explanations + validator | Deterministic solver outputs | Optional Bedrock rewrite (disabled; requires access & zero-cost check) |
+| Expiry / limits | Sydney demo expires **21 December 2026 at 00:00 IST** (teardown separate) | Runs only on the local machine | Requires separate AWS rollout and agronomic validation |
+
+## 2. Recording vs. current build
+
+[content/Pehle-farm.mp4](../content/Pehle-farm.mp4) (102 seconds) captures the Sydney demo flow before several later additions on `main`. Use this table when presenting:
+
+| Feature | In `Pehle-farm.mp4` | In current `main` build |
+|---|---|---|
+| Opening alert, resource save, plan, midnight replan, morning review, AWS trace | Shown | Available |
+| Split pump window preservation on crew edits (Phase 1.2) | Not shown | Available |
+| “Estimated benefit before diesel” labels across EN/HI/print (Phase 1.3) | Earlier wording | Available |
+| Interactive crew + pump preview, EN/HI skip explanations, multi-night, persistent offline, farm observations (Phase 2) | Not shown | Available |
+| 9-beat guided walkthrough (Skip + Restart), reconciled impact dashboard, change badges, 360 px polish (Phase 3) | Not shown | Available |
 
 ## Local replay and optional full template
 
