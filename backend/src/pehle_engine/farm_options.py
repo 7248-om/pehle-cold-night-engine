@@ -8,6 +8,7 @@ from datetime import timedelta
 from itertools import product
 
 from .field_plan import prepare
+from .explanations import explain_skipped
 from .models import ActionOption
 from .fields import integer, load_field_fixture
 from .timing import timestamp
@@ -170,11 +171,14 @@ def compare(fixture, captures, as_of, overrides=None, target=None, pump_down=Non
         _summary("conservative", conservative.chosen, fields, profiles, price, resources,
                  note="Exact search with the wider margin."),
     ]
+    runs = {r["field_id"]: r["run"] for r in expected["rows"]}
+    skipped = explain_skipped(fields, expected["options"], expected["reasons"], resources,
+                              expected["feasible"], recommended, runs, blocked)
     return dict(status="ok", simulated=True, as_of=now.isoformat(),
                 forecast_fetched_at=expected["fetched"].isoformat(),
                 resources=dict(crew_hours=resources.crew_hours, pump_hours=resources.pump_hours),
                 pump_down=dict(zip(("from", "to"), blocked[0])) if blocked else None,
-                skipped=[dict(field_id=k, reason=v) for k, v in sorted(expected["reasons"].items())],
+                skipped=skipped,
                 strategies=strategies, resource_advice=resource_advice(
                     fields, expected["options"], resources, expected["feasible"], recommended),
                 scenarios=scenarios,
