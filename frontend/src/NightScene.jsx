@@ -127,7 +127,9 @@ export function LiveNight({ data, lang }) {
   const say = (en, hi) => lang === "en" ? en : hi;
   const scene = useMemo(() => { const night = liveNight(data); return night && { ...night, now: data.as_of }; }, [data]);
   if (!scene) return null;
-  const source = data.simulated ? say("Test forecast", "परीक्षण पूर्वानुमान") : say("Open-Meteo forecast", "Open-Meteo पूर्वानुमान");
+  const source = !data.simulated ? say("Open-Meteo forecast", "Open-Meteo पूर्वानुमान")
+    : data.forecast_source?.startsWith("Practice") ? say("Practice weather · simulated", "अभ्यास मौसम · नकली")
+      : say("Test forecast", "परीक्षण पूर्वानुमान");
   return <NightView scene={scene} lang={lang} tasks={scene.tasks} heading="h3" checked
     badge={`${source} · ${data.forecast_age_h} ${say("h old", "घंटे पुराना")}${data.stale ? " · " + say("old forecast", "पुराना पूर्वानुमान") : ""}`}
     extraNote={say("Field temperatures are estimated from the area forecast with placeholder cooling values, not measured.",

@@ -39,6 +39,9 @@ def alert_message(kind, lang, farm, alert, farmer=None, village=None):
             "reminder": (f"Reminder - Pehle: frost risk tonight on {farm['name']}",
                          [f"Frost risk tonight on {farm['name']} ({fields}), from about {when}.",
                           "You have not opened tonight's alert yet."]),
+            "cleared": (f"Pehle: frost risk has cleared on {farm['name']}",
+                        ["The latest forecast no longer shows frost on your fields tonight.",
+                         "Check again later: forecasts can change."]),
             "coordinator": (f"Pehle: {farmer} has not read tonight's frost alert",
                             [f"{farmer} has not opened the frost alert for {farm['name']} in {village}.",
                              f"Risk from about {when} on {fields}. Please call them."]),
@@ -52,6 +55,9 @@ def alert_message(kind, lang, farm, alert, farmer=None, village=None):
             "reminder": (f"याद दिलाना - पहले: आज रात {farm['name']} पर पाले का खतरा",
                          [f"आज रात {farm['name']} ({fields}) पर लगभग {when} से पाले का खतरा है।",
                           "आपने आज रात की चेतावनी अभी तक नहीं खोली है।"]),
+            "cleared": (f"पहले: {farm['name']} पर पाले का खतरा टल गया",
+                        ["नए पूर्वानुमान में आज रात आपके खेतों पर पाला नहीं दिख रहा।",
+                         "बाद में फिर देखें: पूर्वानुमान बदल सकता है।"]),
             "coordinator": (f"पहले: {farmer} ने आज रात की पाले की चेतावनी नहीं पढ़ी",
                             [f"{farmer} ने {village} में {farm['name']} की चेतावनी नहीं खोली है।",
                              f"{fields} पर लगभग {when} से खतरा। कृपया उन्हें फ़ोन करें।"]),
@@ -60,7 +66,10 @@ def alert_message(kind, lang, farm, alert, farmer=None, village=None):
     if alert.get("simulated"):
         prefix = "[Demo]" if lang == "en" else "[अभ्यास]"
         subject = f"{prefix} {subject}"
-        lines.insert(0, "Test forecast. No real warning." if lang == "en" else "यह अभ्यास है। असली चेतावनी नहीं है।")
+        practice = str(alert.get("source") or "").startswith("Practice")
+        lines.insert(0, ("Practice weather: a simulated cold night for training. Not a real warning." if practice
+                         else "Test forecast. No real warning.") if lang == "en"
+                     else "यह अभ्यास है। असली चेतावनी नहीं है।")
     return subject, "\n".join(lines + ([link] if link else []) + ["", footer])
 
 

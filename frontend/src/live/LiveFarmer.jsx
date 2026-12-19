@@ -4,6 +4,7 @@ import { Button, EmptyState, Section } from "../ui/index.jsx";
 import { ACTIONS, POSITIONS, blankField, fieldPayload, live, rupees, time12, when } from "./liveApi.js";
 import { Notice, useAction, useLive, useResource } from "./context.jsx";
 import CropPhotos from "./CropPhotos.jsx";
+import { UnreadMessages } from "./LiveMessages.jsx";
 import { LiveNight } from "../NightScene.jsx";
 
 function cropLabel(crops, crop, stage) {
@@ -22,8 +23,9 @@ export function TonightCard({ farm, crops, canOpen }) {
     <Section title={farm.name} className="live-tonight" id={`tonight-${farm.farm_id}`}
       eyebrow={say(`Night of ${data.night}`, `${data.night} की रात`)}
       actions={<Button onClick={reload}>{say("Check again", "फिर जाँचें")}</Button>}>
-      {data.simulated && data.status === "ok" && <p className="live-warn">{say(
-        `Test forecast (${data.forecast_source}). Not real weather.`, `परीक्षण पूर्वानुमान (${data.forecast_source})। असली मौसम नहीं।`)}</p>}
+      {data.simulated && data.status === "ok" && <p className="live-warn">{data.forecast_source?.startsWith("Practice")
+        ? say("Practice weather: a simulated cold night for training. Not a real warning.", "अभ्यास मौसम: प्रशिक्षण के लिए नकली ठंडी रात। यह असली चेतावनी नहीं है।")
+        : say(`Test forecast (${data.forecast_source}). Not real weather.`, `परीक्षण पूर्वानुमान (${data.forecast_source})। असली मौसम नहीं।`)}</p>}
       {data.status === "no_forecast" && <EmptyState title={say("No forecast for tonight yet", "आज रात का पूर्वानुमान अभी नहीं")}>
         {say("Forecasts are fetched every hour from 3 PM. Your coordinator can fetch one now.",
           "पूर्वानुमान दोपहर 3 बजे से हर घंटे आता है। आपके समन्वयक अभी ला सकते हैं।")}</EmptyState>}
@@ -87,7 +89,10 @@ export function FarmerTonight() {
   if (!farms.data) return <p aria-busy="true">…</p>;
   if (!farms.data.farms.length) return <EmptyState title={say("No farm yet", "अभी कोई खेत नहीं")}>
     {say("Add your fields under My farm to get tonight's frost check.", "आज रात की पाला जाँच के लिए “मेरा खेत” में अपने खेत जोड़ें।")}</EmptyState>;
-  return farms.data.farms.map(f => <TonightCard key={f.farm_id} farm={f} crops={crops.data?.crops} canOpen />);
+  return <>
+    <UnreadMessages />
+    {farms.data.farms.map(f => <TonightCard key={f.farm_id} farm={f} crops={crops.data?.crops} canOpen />)}
+  </>;
 }
 
 export function FieldsEditor({ rows, setRows, crops }) {

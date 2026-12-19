@@ -55,7 +55,7 @@ def fetch_forecast(zone, now, fetcher=None):
     snapshot.update(zone_id=zone["zone_id"], zone_name=zone["name"], lat=zone["lat"], lon=zone["lon"],
                     night=night_key(now))
     if getattr(fetcher, "synthetic", False):
-        snapshot["source"] = "Synthetic test forecast"
+        snapshot["source"] = getattr(fetcher, "label", "Synthetic test forecast")
     return snapshot
 
 

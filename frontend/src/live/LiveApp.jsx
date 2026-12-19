@@ -5,6 +5,7 @@ import { LiveContext, Notice } from "./context.jsx";
 import { FarmerTonight, MyFarm } from "./LiveFarmer.jsx";
 import { Audit, Board, Farms, People, Places } from "./LiveAdmin.jsx";
 import { CropRules, MyData, Settings } from "./LiveSettings.jsx";
+import { Messages } from "./LiveMessages.jsx";
 import "./live.css";
 
 // Live mode: real accounts, farms and forecasts. The scripted demo stays at "/".
@@ -164,7 +165,7 @@ function Consent({ version, onDone, say, signOut }) {
 }
 
 const SCREENS = { tonight: FarmerTonight, farm: MyFarm, board: Board, farms: Farms, people: People,
-  places: Places, audit: Audit, settings: Settings, crops: CropRules, data: MyData };
+  places: Places, audit: Audit, settings: Settings, crops: CropRules, data: MyData, messages: Messages };
 
 export default function LiveApp() {
   const [user, setUser] = useState(null);
@@ -204,7 +205,7 @@ export default function LiveApp() {
   const current = tab && SCREENS[tab] && nav.some(n => n[0] === tab) ? tab : nav[0][0];
   const Screen = SCREENS[current];
   return (
-    <LiveContext.Provider value={{ user, say, lang, signedOut }}>
+    <LiveContext.Provider value={{ user, say, lang, signedOut, go: setTab }}>
       <div className="app live-app">
         <a className="skip-link" href="#main">{say("Skip to content", "सीधे सामग्री पर जाएँ")}</a>
         <header className="live-header">

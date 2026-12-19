@@ -15,7 +15,7 @@ from urllib.parse import parse_qs, urlsplit
 from .auth import Auth, AuthError, normal_email
 from .night import (POSITIONS, crop_rules, default_costs, fetch_forecast, ist_now, night_key,
                     refresh_due, tonight)
-from . import notify
+from . import notify, practice
 from .photos import PhotoError, clean_jpeg
 from .store import Conflict
 
@@ -151,6 +151,55 @@ class LiveAPI:
             return False
         return True
 
+    def post(self, user, kind, farm, alert, settings, email=True, **extra):
+        """Put a message in the person's in-app inbox (always), then email it if settings allow.
+        Returns True if the email went out."""
+        if not user or user["status"] != "active":
+            return False
+        subject, body = notify.alert_message(kind, user.get("language", "hi"), farm, alert, **extra)
+        at = self.stamp()
+        message_id = new_id("m")
+        record = {"pk": "LIVE#INBOX#" + user["user_id"], "sk": f"{at}#{message_id}", "message_id": message_id,
+                  "kind": kind, "farm_id": farm["farm_id"], "farm_name": farm["name"],
+                  "night": night_key(self.now()), "subject": subject, "body": body,
+                  "simulated": bool(alert.get("simulated")), "created_at": at, "read_at": None}
+        emailed = email and self.tell(user, kind, farm, alert, settings, **extra)
+        self.store.put({**record, "emailed": bool(emailed)})
+        return emailed
+
+    def inbox(self, user):
+        return sorted(self.store.query("LIVE#INBOX#" + user["user_id"]), key=lambda r: r["sk"], reverse=True)
+
+    def r_messages(self, method, rest, user, body, query):
+        self.consented(user)
+        rows = self.inbox(user)
+        if rest == [] and method == "GET":
+            return 200, {"messages": [self.public(r) for r in rows[:50]],
+                         "unread": sum(1 for r in rows if not r["read_at"])}
+        if len(rest) == 2 and rest[1] == "read" and method == "PUT":
+            row = next((r for r in rows if r["message_id"] == rest[0]), None)
+            if not row:
+                raise LiveProblem(404, "NOT_FOUND", "Unknown message.")
+            if not row["read_at"]:
+                row["read_at"] = self.stamp()
+                self.store.put(row)
+                # Reading tonight's alert or reminder counts as opening the alert.
+                if row["kind"] in ("alert", "reminder") and row["night"] == night_key(self.now()):
+                    self.open_alert(user, row["farm_id"])
+            return 200, {"message": self.public(row)}
+        raise LiveProblem(405, "METHOD_NOT_ALLOWED", "Unsupported method.")
+
+    def open_alert(self, user, farm_id):
+        night = night_key(self.now())
+        row = self.store.get("LIVE#NIGHT#" + night, farm_id)
+        if not row or not row.get("alert"):
+            return None
+        if not row["alert"].get("opened_at"):
+            row["alert"]["opened_at"] = utc_now()
+            self.store.put(row)
+            self.audit(user, "alert.opened", farm_id, {"night": night})
+        return row["alert"]
+
     def follow_up(self):
         """Remind farmers who have not opened tonight's alert, then flag them to their coordinators."""
         settings, now = self.settings(), self.now()
@@ -168,9 +217,11 @@ class LiveAPI:
             age = notify.minutes_since(alert["created_at"], now)
             changed = False
             if age >= settings["reminder_minutes"] and not alert.get("reminded_at"):
-                if self.tell(users.get(farm["owner_id"]), "reminder", farm, alert, settings):
-                    alert["reminded_at"] = self.stamp()
-                    self.audit(None, "alert.reminded", farm["farm_id"], {"night": night})
+                owner = users.get(farm["owner_id"])
+                if owner and owner["status"] == "active":
+                    emailed = self.post(owner, "reminder", farm, alert, settings)
+                    alert["reminded_at"] = self.stamp()  # in the app always; by email only if allowed
+                    self.audit(None, "alert.reminded", farm["farm_id"], {"night": night, "emailed": emailed})
                     changed = True
             if age >= settings["coordinator_minutes"] and not alert.get("escalated_at"):
                 alert["escalated_at"] = self.stamp()  # shows on the board even while emails are paused
@@ -178,7 +229,7 @@ class LiveAPI:
                 village = villages.get(farm["village_id"], {}).get("name", "")
                 told = [u["user_id"] for u in users.values() if u["role"] == "coordinator"
                         and farm["village_id"] in u.get("village_ids", [])
-                        and self.tell(u, "coordinator", farm, alert, settings, farmer=farmer, village=village)]
+                        and self.post(u, "coordinator", farm, alert, settings, farmer=farmer, village=village)]
                 alert["coordinators_told"] = len(told)
                 self.audit(None, "alert.escalated", farm["farm_id"], {"night": night, "told": len(told)})
                 changed = True
@@ -514,6 +565,7 @@ class LiveAPI:
                 "photos": [self.public(p) for f in farms for p in self.store.query("LIVE#PHOTOS#" + f["farm_id"])],
                 "nights": [{k: v for k, v in self.public(n).items() if k != "result"} | {
                     "at_risk": bool((n.get("result") or {}).get("at_risk"))} for f in farms for n in self.nights_of(f)],
+                "messages": [self.public(m) for m in self.inbox(user)],
                 "activity": [self.public(a) for a in self.store.query("LIVE#AUDIT")
                              if a["actor"] == user["user_id"] or a["target"] in ids]}
 
@@ -535,6 +587,8 @@ class LiveAPI:
             for night in self.nights_of(farm):
                 self.store.delete(night["pk"], night["sk"])
             self.store.delete("LIVE#FARMS", farm["farm_id"])
+        for message in self.store.query("LIVE#INBOX#" + uid):
+            self.store.delete(message["pk"], message["sk"])
         for session in self.store.query("LIVE#SESSION"):
             if session.get("user_id") == uid:
                 self.store.delete(session["pk"], session["sk"])
@@ -601,6 +655,10 @@ class LiveAPI:
             out["lat"] = round(number(body, "lat", 6.0, 37.5), 4)
         if "lon" in body or not partial:
             out["lon"] = round(number(body, "lon", 68.0, 97.5), 4)
+        if "weather" in body:
+            if body["weather"] not in practice.MODES:
+                bad("weather must be real or practice.")
+            out["weather"] = body["weather"]
         return out
 
     def r_zones(self, method, rest, user, body, query):
@@ -622,7 +680,7 @@ class LiveAPI:
             return 200, self.refresh(zone, actor=user, force=True)
         self.admin(user)
         if rest == [] and method == "POST":
-            only(body, ("village_id", "name", "lat", "lon"), ("village_id", "name", "lat", "lon"))
+            only(body, ("village_id", "name", "lat", "lon", "weather"), ("village_id", "name", "lat", "lon"))
             self.one("VILLAGES", body["village_id"])
             zone_id = new_id("z")
             saved = self.save("ZONES", zone_id, {"zone_id": zone_id, "village_id": body["village_id"],
@@ -631,11 +689,15 @@ class LiveAPI:
             return 201, {"zone": self.zone_view(saved)}
         if len(rest) == 1 and method == "PUT":
             row = self.one("ZONES", rest[0])
-            only(body, ("revision", "name", "lat", "lon"), ("revision",))
+            only(body, ("revision", "name", "lat", "lon", "weather"), ("revision",))
             changes = self._zone_body(body, partial=True)
             saved = self.save("ZONES", row["zone_id"], {**row, **changes}, body["revision"])
             self.audit(user, "zone.update", row["zone_id"], changes)
-            return 200, {"zone": self.zone_view(saved)}
+            result = None
+            if changes.get("weather", row.get("weather", "real")) != row.get("weather", "real"):
+                self.audit(user, "zone.weather", row["zone_id"], {"weather": changes["weather"]})
+                result = self.refresh(saved, actor=user, force=True)  # farms see the switch at once
+            return 200, {"zone": self.zone_view(saved), "refresh": result}
         raise LiveProblem(405, "METHOD_NOT_ALLOWED", "Unsupported method.")
 
     def captures(self, zone_id, night):
@@ -645,7 +707,7 @@ class LiveAPI:
         now = self.now()
         caps = self.captures(zone["zone_id"], night_key(now))
         status = self.store.get("LIVE#FETCH", zone["zone_id"]) or {}
-        return {**self.public(zone), "forecast": {
+        return {**self.public(zone), "weather": zone.get("weather", "real"), "forecast": {
             "night": night_key(now), "captures": len(caps),
             "latest_fetched_at": max((c["fetched_at"] for c in caps), default=None),
             "last_error": status.get("error"), "last_error_at": status.get("error_at")}}
@@ -657,7 +719,8 @@ class LiveAPI:
         if not force and not refresh_due(self.captures(zone["zone_id"], night), now):
             return {"zone_id": zone["zone_id"], "fetched": False, "reason": "recent"}
         try:
-            snapshot = fetch_forecast(zone, now, self.fetcher)
+            fetcher = practice.practice_fetcher() if zone.get("weather") == "practice" else self.fetcher
+            snapshot = fetch_forecast(zone, now, fetcher)
         except Exception as error:  # provider down, timeout or bad shape: keep the last good capture
             self.store.put({"pk": "LIVE#FETCH", "sk": zone["zone_id"], "error": type(error).__name__,
                             "error_at": utc_now()})
@@ -850,15 +913,14 @@ class LiveAPI:
         if rest[1:] == ["alert", "opened"] and method == "PUT":
             if user["user_id"] != farm["owner_id"]:
                 forbid("Only the farmer can mark their alert as read.")
-            night = night_key(self.now())
-            row = self.store.get("LIVE#NIGHT#" + night, farm["farm_id"])
-            if not row or not row.get("alert"):
+            alert = self.open_alert(user, farm["farm_id"])
+            if alert is None:
                 raise LiveProblem(409, "NO_ALERT", "There is no alert tonight.")
-            if not row["alert"].get("opened_at"):
-                row["alert"]["opened_at"] = utc_now()
-                self.store.put(row)
-                self.audit(user, "alert.opened", farm["farm_id"], {"night": night})
-            return 200, {"alert": row["alert"]}
+            for row in self.inbox(user):  # the matching messages count as read too
+                if row["farm_id"] == farm["farm_id"] and row["night"] == night_key(self.now()) \
+                        and row["kind"] in ("alert", "reminder") and not row["read_at"]:
+                    self.store.put({**row, "read_at": self.stamp()})
+            return 200, {"alert": alert}
         raise LiveProblem(405, "METHOD_NOT_ALLOWED", "Unsupported method.")
 
     # ---------- crop photos ----------
@@ -928,15 +990,19 @@ class LiveAPI:
             if new:
                 alert = {"created_at": self.stamp(), "opened_at": None, "channel": "in_app"}
                 self.audit(None, "alert.created", farm["farm_id"], {"night": night})
-            alert.update(status="active", simulated=result["simulated"], first_frost=first, fields=risky,
+            alert.update(status="active", simulated=result["simulated"], source=result.get("forecast_source"),
+                         first_frost=first, fields=risky,
                          updated_at=self.stamp(), forecast_fetched_at=result["forecast_fetched_at"])
             if new:
                 owner = self.store.get("LIVE#USERS", farm["owner_id"])
-                if self.tell(owner, "alert", farm, alert, self.settings()):
+                if self.post(owner, "alert", farm, alert, self.settings()):
                     alert["emailed_at"] = self.stamp()
                     alert["channel"] = "in_app+email"
         elif alert and alert.get("status") == "active" and result["status"] == "ok":
             alert.update(status="cleared", updated_at=self.stamp())
+            # Good news goes to the inbox only; no email.
+            self.post(self.store.get("LIVE#USERS", farm["owner_id"]), "cleared", farm, alert, self.settings(),
+                      email=False)
         row.update(alert=alert, result=result, checked_at=utc_now(), village_id=farm["village_id"])
         self.store.put(row)
         return {**result, "alert": alert}
@@ -962,6 +1028,7 @@ class LiveAPI:
                           "checked_at": row.get("checked_at"), "status": result.get("status", "not_checked"),
                           "at_risk": bool(result.get("at_risk")), "stale": bool(result.get("stale")),
                           "forecast_fetched_at": result.get("forecast_fetched_at"),
+                          "simulated": bool(result.get("simulated")),
                           "alert": alert})
         counts = {"farms": len(farms), "at_risk": sum(f["at_risk"] for f in farms),
                   "alerts": sum(bool(f["alert"]) and f["alert"]["status"] == "active" for f in farms),

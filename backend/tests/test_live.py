@@ -376,7 +376,7 @@ class TestRegistration(Live):
 
 class TestFollowUp(Live):
     def setUp(self):
-        super().setUp()
+        Live.setUp(self)  # shared with TestMessages
         v, z = self.setup_village()
         self.v, self.z = v, z
         self.ravi, self.rt = self.farmer(v["village_id"])
@@ -464,6 +464,121 @@ class TestFollowUp(Live):
         self.assertNotIn("emailed_at", night["alert"])
         actions = [e["action"] for e in self.ok(self.call("GET", "/v2/audit", self.a))["events"]]
         self.assertIn("email.failed", actions)
+
+
+class TestMessages(Live):
+    """The farmer's in-app inbox: alert, reminder and all-clear, in their language."""
+    setUp, notices, at, refresh = TestFollowUp.setUp, TestFollowUp.notices, TestFollowUp.at, TestFollowUp.refresh
+
+    def inbox(self, token=None):
+        return self.ok(self.call("GET", "/v2/messages", token or self.rt))
+
+    def test_alert_reminder_and_all_clear_arrive_in_the_inbox(self):
+        self.refresh()
+        box = self.inbox()
+        self.assertEqual((box["unread"], [m["kind"] for m in box["messages"]]), (1, ["alert"]))
+        alert = box["messages"][0]
+        self.assertIn("पाले का खतरा", alert["body"])  # Ravi reads Hindi
+        self.assertTrue(alert["emailed"])
+        self.at(19)
+        self.api.follow_up()
+        self.assertEqual([m["kind"] for m in self.inbox()["messages"]], ["reminder", "alert"])
+        self.kind[0] = "mild"
+        self.at(21)
+        self.refresh()
+        box = self.inbox()
+        self.assertEqual(box["messages"][0]["kind"], "cleared")
+        self.assertFalse(box["messages"][0]["emailed"])  # good news: in the app only
+        self.assertEqual(len(self.notices("ravi@example.org")), 2)  # alert + reminder emails only
+
+    def test_reading_the_alert_message_opens_the_alert(self):
+        self.refresh()
+        message = self.inbox()["messages"][0]
+        self.ok(self.call("PUT", f"/v2/messages/{message['message_id']}/read", self.rt, {}))
+        self.assertEqual(self.inbox()["unread"], 0)
+        night = self.ok(self.call("GET", f"/v2/farms/{self.farm_row['farm_id']}/tonight", self.rt))
+        self.assertTrue(night["alert"]["opened_at"])
+        self.at(21)
+        self.assertEqual(self.api.follow_up(), [])  # read, so no reminder
+
+    def test_i_have_read_this_marks_messages_read(self):
+        self.refresh()
+        self.ok(self.call("PUT", f"/v2/farms/{self.farm_row['farm_id']}/alert/opened", self.rt, {}))
+        self.assertEqual(self.inbox()["unread"], 0)
+
+    def test_paused_emails_still_reach_the_inbox_and_inboxes_are_private(self):
+        self.ok(self.call("PUT", "/v2/settings", self.a, {"revision": 0, "paused": True}))
+        self.refresh()
+        self.assertEqual(self.notices("ravi@example.org"), [])
+        box = self.inbox()
+        self.assertEqual(len(box["messages"]), 1)
+        self.assertFalse(box["messages"][0]["emailed"])
+        self.assertEqual(self.inbox(self.ct)["messages"], [])  # the coordinator's own inbox
+        mid = box["messages"][0]["message_id"]
+        self.assertEqual(self.call("PUT", f"/v2/messages/{mid}/read", self.ct, {})[0], 404)
+        self.at(19, 30)
+        self.api.follow_up()
+        self.assertEqual([m["kind"] for m in self.inbox(self.ct)["messages"]], ["coordinator"])
+
+    def test_export_and_delete_include_messages(self):
+        self.refresh()
+        self.assertEqual(len(self.ok(self.call("GET", "/v2/me/export", self.rt))["messages"]), 1)
+        self.ok(self.call("POST", "/v2/me/delete", self.rt, {"confirm_email": "ravi@example.org"}))
+        self.assertNotIn("LIVE#INBOX#" + self.ravi["user_id"], (Path(self.dir.name) / "store.json").read_text())
+
+
+class TestPracticeWeather(Live):
+    """A simulated cold night per zone, for training and videos. Accounts and farms stay real."""
+
+    def setUp(self):
+        super().setUp()
+        self.kind[0] = "mild"  # the real provider says: no frost
+        v, z = self.setup_village()
+        self.z = z
+        self.ravi, self.rt = self.farmer(v["village_id"])
+        self.farm_row = self.farm(v["village_id"], z["zone_id"], self.ravi["user_id"])
+        self.ok(self.call("POST", f"/v2/zones/{z['zone_id']}/refresh", self.a, {}))
+
+    def tonight(self):
+        return self.ok(self.call("GET", f"/v2/farms/{self.farm_row['farm_id']}/tonight", self.rt))
+
+    def weather(self, mode, revision, token=None):
+        return self.call("PUT", f"/v2/zones/{self.z['zone_id']}", token or self.a, {"revision": revision, "weather": mode})
+
+    def test_switching_to_practice_alerts_with_labels_then_back_to_real_clears(self):
+        self.assertFalse(self.tonight()["at_risk"])
+        result = self.ok(self.weather("practice", 1))
+        self.assertEqual(result["zone"]["weather"], "practice")
+        self.assertTrue(result["refresh"]["fetched"])
+        night = self.tonight()
+        self.assertTrue(night["at_risk"])
+        self.assertTrue(night["simulated"])
+        self.assertEqual(night["forecast_source"], "Practice forecast: simulated cold night")
+        self.assertTrue(night["alert"]["simulated"])
+        subject = [s for e, s in self.mail.sent if e == "ravi@example.org" and not s.isdigit()][-1]
+        self.assertTrue(subject.startswith("[अभ्यास]"))  # Ravi reads Hindi; the email says it is practice
+        self.ok(self.call("PUT", "/v2/me", self.rt, {"revision": 2, "language": "en"}))
+        body = self.api.inbox(self.ravi)[0]["body"]
+        self.assertIn("यह अभ्यास है", body)  # written when it was sent, in Hindi
+        from live import notify
+        _, english = notify.alert_message("alert", "en", self.farm_row, night["alert"])
+        self.assertIn("Practice weather: a simulated cold night for training. Not a real warning.", english)
+        board = self.ok(self.call("GET", "/v2/board", self.a))
+        self.assertTrue(board["farms"][0]["simulated"])
+        self.assertEqual(self.ok(self.call("GET", "/v2/zones", self.a))["zones"][0]["weather"], "practice")
+        self.ok(self.weather("real", 2))
+        night = self.tonight()
+        self.assertNotEqual(night["forecast_source"], "Practice forecast: simulated cold night")
+        self.assertFalse(night["at_risk"])
+        self.assertEqual(night["alert"]["status"], "cleared")
+        actions = [e["action"] for e in self.ok(self.call("GET", "/v2/audit", self.a))["events"]]
+        self.assertEqual(actions.count("zone.weather"), 2)
+
+    def test_only_admins_switch_and_values_are_checked(self):
+        self.assertEqual(self.weather("practice", 1, self.rt)[0], 403)
+        self.assertEqual(self.weather("sunny", 1)[0], 400)
+        self.assertEqual(self.weather("practice", 9)[0], 409)
+        self.assertEqual(self.ok(self.weather("real", 1))["refresh"], None)  # unchanged: no refetch
 
 
 class TestCropRules(Live):
