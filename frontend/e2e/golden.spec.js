@@ -158,6 +158,24 @@ test("weather & danger levels ladder shows when the farmer alert started", async
   await expect(ladder.locator('.ladder-row[data-audience="farmer"]')).toContainText("from the 21:00 IST capture");
 });
 
+test("the alarm comparison shows each field's deadline and how midnight moved it @phone", async ({ page }, testInfo) => {
+  if (testInfo.project.name === "phone") await page.setViewportSize({ width: 360, height: 800 });
+  await freshRun(page);
+  await openOfficial(page, "Weather & danger levels");
+  const compare = page.getByTestId("alarm-compare");
+  const row = crop => compare.locator("tbody tr", { hasText: crop });
+  await expect(row("Potato")).toContainText("finish by 2:00 AM");
+  await expect(row("Wheat")).toContainText("No frost work needed");
+  await expect(compare).toContainText("Mustard danger level: demo placeholder");
+  await expect(compare).not.toContainText("1:00 AM to");
+  await at(page, "00:00", "12:00 AM");
+  await expect(compare).toContainText("moved the potato deadline from 2:00 AM to 1:00 AM");
+  await at(page, "05:00", "5:00 AM");
+  await openOfficial(page, "Morning report");
+  await expect(row("Potato")).toContainText("finish by 1:00 AM");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+});
+
 test("story mode moves through beats with the keyboard and never writes", async ({ page }) => {
   await freshRun(page);
   await openDemoDrawer(page);

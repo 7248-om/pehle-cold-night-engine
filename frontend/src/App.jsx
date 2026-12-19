@@ -382,7 +382,7 @@ export default function App() {
       storyOn={storyOn} onToggleStory={() => { if (storyOn) setStoryOn(false); else { setStoryOn(true); goToBeat(0); } }}
       onOpenDemo={() => { setDrawerOpen(true); window.scrollTo?.({ top: 0 }); }} />;
   } else {
-    screen = <ReportScreen forecast={decisionsData} dashboard={dashboardData} practice={practice}
+    screen = <ReportScreen runId={runMeta?.run_id} forecast={decisionsData} dashboard={dashboardData} practice={practice}
       atEnd={atEnd} busy={actionBusy} onDawn={() => setTickIndex(REPLAY_TICKS.length - 1)} />;
   }
 
