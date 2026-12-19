@@ -368,6 +368,17 @@ class LiveAPI:
             or (parts == ["me", "delete"] and method == "POST")
         if user["status"] == "pending" and not own:
             raise LiveProblem(403, "PENDING_APPROVAL", "Your registration is waiting for approval.")
+        if parts == ["me", "role"] and method == "PUT":
+            return self.switch_role(session, user, body)
+        if user["role"] == "admin" and self.store.get("LIVE#FARMER_MODE", session["sk"]):
+            if parts[:1] == ["me"] and method != "GET":
+                if parts == ["me", "delete"]:
+                    forbid("Switch to admin to delete the entire account.")
+                # Profile writes must always use the permanent identity.
+                status, result = self.r_me(method, parts[1:], user, body, query)
+                return status, {"user": self.farmer_view(result["user"])}
+            if parts != ["me", "export"]:
+                user = self.farmer_view(user)
         name = parts[0] if parts else ""
         handler = getattr(self, "r_" + name.replace("-", "_"), None)
         if handler is None:
@@ -441,6 +452,43 @@ class LiveAPI:
         return 202, {"sent": True, "message": "Check your email for a 6-digit code to confirm it is yours."}
 
     # ---------- /v2/me ----------
+    @staticmethod
+    def farmer_view(user):
+        return {**user, "role": "farmer", "can_switch_back": True,
+                "village_ids": user.get("farmer_village_ids", [])}
+
+    def switch_role(self, session, user, body):
+        """An active admin can enrol themselves and change only this session's view."""
+        self.admin(user)
+        self.consented(user)
+        only(body, ("role", "village_id"), ("role",))
+        if body["role"] == "admin":
+            self.store.delete("LIVE#FARMER_MODE", session["sk"])
+        elif body["role"] == "farmer":
+            villages = user.get("farmer_village_ids", [])
+            if "village_id" in body:
+                village = text(body, "village_id")
+                self.one("VILLAGES", village)
+                if village not in villages:
+                    user = self.save("USERS", user["user_id"],
+                                     {**user, "farmer_village_ids": villages + [village]}, user["revision"])
+                    self.audit(user, "farmer.enrol", user["user_id"], {"village_id": village})
+            elif not villages:
+                bad("Choose a village to start farming.")
+            self.store.put({"pk": "LIVE#FARMER_MODE", "sk": session["sk"],
+                            "expires_at": session["expires_at"]})
+            user = self.farmer_view(user)
+        else:
+            bad("Choose admin or farmer.")
+        self.audit(user, "role.switch", user["user_id"], {"role": user["role"]})
+        return 200, {"user": self.public(user)}
+
+    @staticmethod
+    def eligible_owner(owner, village):
+        if owner["role"] == "admin":
+            return village in owner.get("farmer_village_ids", [])
+        return owner["role"] == "farmer" and village in owner["village_ids"]
+
     def r_me(self, method, rest, user, body, query):
         if rest == [] and method == "GET":
             return 200, {"user": self.public(user), "consent_version": CONSENT_VERSION}
@@ -864,7 +912,7 @@ class LiveAPI:
             if zone["village_id"] != body["village_id"]:
                 bad("The zone is in another village.")
             owner = self.one("USERS", body["owner_id"])
-            if owner["role"] != "farmer" or body["village_id"] not in owner["village_ids"]:
+            if not self.eligible_owner(owner, body["village_id"]):
                 bad("The owner must be a farmer in this village.")
             farm_id = new_id("farm")
             saved = self.save("FARMS", farm_id, {
@@ -894,7 +942,7 @@ class LiveAPI:
                 changes["zone_id"] = body["zone_id"]
             if "owner_id" in body:
                 owner = self.one("USERS", body["owner_id"])
-                if owner["role"] != "farmer" or farm["village_id"] not in owner["village_ids"]:
+                if not self.eligible_owner(owner, farm["village_id"]):
                     bad("The owner must be a farmer in this village.")
                 changes["owner_id"] = owner["user_id"]
             if "status" in body:

@@ -78,6 +78,36 @@ class Live(unittest.TestCase):
                                "position": "high", "value_inr": 30000}]}), 201)["farm"]
 
 
+class TestAdminFarmer(Live):
+    def test_switch_is_session_scoped_and_farms_are_private(self):
+        v, z = self.setup_village()
+        vid = v["village_id"]
+        other, farmer = self.farmer(vid)
+        theirs = self.farm(vid, z["zone_id"], other["user_id"])
+        admin2 = self.sign_in("admin@example.org")
+        def switch(token, role, **extra):
+            return self.call("PUT", "/v2/me/role", token, {"role": role, **extra})
+        self.assertEqual(switch(farmer, "admin")[0], 403)
+        self.assertEqual(switch(self.a, "farmer")[0], 400)
+        self.assertEqual(switch(self.a, "farmer", village_id="missing")[0], 404)
+        view = self.ok(switch(self.a, "farmer", village_id=vid))["user"]
+        self.assertEqual(view["role"], "farmer")
+        self.assertEqual(self.call("GET", "/v2/users", self.a)[0], 403)
+        self.assertEqual(self.call("GET", "/v2/users", admin2)[0], 200)
+        self.assertEqual(self.call("GET", "/v2/farms/" + theirs["farm_id"], self.a)[0], 404)
+        self.assertEqual(self.call("POST", "/v2/me/delete", self.a, {"confirm_email": view["email"]})[0], 403)
+        self.ok(self.call("PUT", "/v2/me", self.a, {"revision": view["revision"], "name": "Asha"}))
+        mine = self.ok(self.call("POST", "/v2/farms", self.a, {
+            "name": "Home", "village_id": vid, "zone_id": z["zone_id"], "fields": [FIELD]}))["farm"]
+        self.assertEqual(mine["owner_id"], self.admin["user_id"])
+        self.assertEqual(self.ok(switch(self.a, "admin"))["user"]["role"], "admin")
+        self.assertEqual(len(self.ok(self.call("GET", "/v2/farms", self.a))["farms"]), 2)
+        self.ok(switch(self.a, "farmer"))
+        self.assertEqual(self.ok(self.call("GET", "/v2/farms", self.a))["farms"], [mine])
+        self.ok(self.call("POST", "/v2/auth/sign-out", self.a, {}))
+        self.assertEqual(switch(self.a, "admin")[0], 401)
+
+
 class TestStore(Live):
     def test_revision_guard_and_persistence(self):
         self.store.put({"pk": "X", "sk": "1", "revision": 1}, expect=0)
