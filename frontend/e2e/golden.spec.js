@@ -189,14 +189,16 @@ test("story mode moves through beats with the keyboard and never writes", async 
   await openDemoDrawer(page);
   await page.getByRole("button", { name: "Story mode" }).click();
   const rail = page.getByRole("region", { name: "Story mode" });
-  await expect(rail).toContainText("1. Is there frost risk tonight?");
+  await expect(rail).toContainText("1/9 · One farm, one pump");
   await page.locator("body").press("ArrowRight");
-  await expect(rail).toContainText("2. Sita’s Hindi advisory");
+  await expect(rail).toContainText("2/9 · Is there frost risk tonight?");
+  await page.locator("body").press("ArrowRight");
+  await expect(rail).toContainText("3/9 · Sita’s Hindi advisory");
   await expect(page.getByRole("navigation", { name: "Screens" }).getByRole("button", { name: /More/ })).toHaveAttribute("aria-current", "page");
   await expect(page.locator(".farmer-phone").getByRole("button", { name: /Done/i })).toBeEnabled();
-  await rail.getByRole("button", { name: "6. Dawn" }).click();
+  await rail.getByRole("button", { name: "8. Dawn report" }).click();
   await expect(clock(page)).toContainText("5:00 AM", { timeout: 30_000 });
-  await rail.getByRole("button", { name: "Exit story" }).click();
+  await rail.getByRole("button", { name: "Skip", exact: true }).click();
   await expect(rail).toHaveCount(0);
 });
 

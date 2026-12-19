@@ -335,7 +335,7 @@ function notices(email) {
 test("live: alert email, admin pause switch and crop rule versions", async ({ page, request }) => {
   const { admin, email } = await seed(request);
   // The cold forecast created an alert, and the farmer (language en) was emailed once.
-  await expect.poll(() => notices(email)).toEqual([`${email} NOTICE Pehle: frost risk tonight on Test farm`]);
+  await expect.poll(() => notices(email)).toEqual([`${email} NOTICE [Demo] Pehle: frost risk tonight on Test farm`]);
 
   await signIn(page, request, ADMIN);
   await acceptNotice(page);
