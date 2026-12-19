@@ -99,7 +99,9 @@ function NewFarm({ villages, zones, users, crops, onDone }) {
   const { say } = useLive();
   const [village, setVillage] = useState(villages[0]?.village_id || "");
   const vZones = zones.filter(z => z.village_id === village);
-  const owners = users.filter(u => u.role === "farmer" && u.status === "active" && u.village_ids.includes(village));
+  const owners = users.filter(u => u.status === "active" && (
+    (u.role === "farmer" && u.village_ids.includes(village)) ||
+    (u.role === "admin" && u.farmer_village_ids?.includes(village))));
   const [name, setName] = useState("");
   const [zone, setZone] = useState("");
   const [owner, setOwner] = useState("");

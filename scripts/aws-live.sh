@@ -11,6 +11,11 @@ STACK="${PEHLE_LIVE_STACK:-pehle-live}"
 aws ssm get-parameter --name /pehle/live/secret --query Parameter.Name --output text >/dev/null \
   || { echo "Create the /pehle/live/secret SSM parameter first (guide, Part B step 2)." >&2; exit 1; }
 python3 backend/demo_voice.py polly
+# Keep the sign-in notice aligned with the sending region at release time.
+export VITE_SES_SANDBOX=true
+if [[ "$(aws sesv2 get-account --query ProductionAccessEnabled --output text)" == True ]]; then
+  export VITE_SES_SANDBOX=false
+fi
 (cd frontend && VITE_DEPLOYMENT=aws VITE_AWS_REGION="$AWS_REGION" VITE_API_BASE_URL="" npm run build)
 sam build -t infra/live.yaml --build-dir .aws-sam/live
 site=.aws-sam/live/HostedFunction/site

@@ -73,3 +73,8 @@
 .live-new { background: var(--brand); color: #fff; }
 .live-tag { background: var(--warn-bg); color: var(--dawn-ink); }
 .live-unread { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; justify-content: space-between; margin: 0 0 var(--s3); padding: var(--s2) var(--s3); border-radius: var(--radius-sm); background: var(--warn-bg); color: var(--dawn-ink); overflow-wrap: anywhere; }
+
+.live-enrol { display: grid; gap: var(--s3); width: min(100%, 30rem); margin: var(--s4) auto;
+  background: var(--surface); padding: var(--s4); border-radius: var(--radius); border: 1px solid var(--line); }
+.live-enrol > *, .live-enrol .live-form { margin: 0; min-width: 0; }
+.live-enrol select { width: 100%; min-width: 0; }

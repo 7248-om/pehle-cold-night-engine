@@ -454,3 +454,21 @@ test("live: the farmer reads the frost alert message in the app @phone", async (
   const board = await call(request, admin, "GET", "/v2/board");
   expect(board.farms.find(f => f.farm_id === farm.farm_id).alert.opened_at).toBeTruthy();
 });
+
+test("admin uses the same login for a private farmer profile @phone", async ({ page, request }) => {
+  const { zone } = await seed(request);
+  const email = unique("dual");
+  const admin = await apiToken(request, ADMIN);
+  await call(request, admin, "POST", "/v2/users", { email, name: "Dual admin", role: "admin", language: "en" });
+  await signIn(page, request, email);
+  await acceptNotice(page);
+  await page.getByRole("button", { name: "Switch to farmer" }).click();
+  await page.getByLabel("My village").selectOption(zone.village_id);
+  await page.getByRole("button", { name: "Create farmer profile" }).click();
+  await expect(page.getByRole("button", { name: "My farm", exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Back to admin" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "People" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Back to admin" }).click();
+  await expect(page.getByRole("button", { name: "People" })).toBeVisible();
+});

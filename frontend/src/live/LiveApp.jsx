@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Button, Icon } from "../ui/index.jsx";
 import { live, LiveError, navFor, token } from "./liveApi.js";
-import { LiveContext, Notice } from "./context.jsx";
+import { LiveContext, Notice, useAction, useResource } from "./context.jsx";
 import { FarmerTonight, MyFarm } from "./LiveFarmer.jsx";
 import { Audit, Board, Farms, People, Places } from "./LiveAdmin.jsx";
 import { CropRules, MyData, Settings } from "./LiveSettings.jsx";
@@ -89,6 +89,9 @@ function SignIn({ onDone, say, lang, setLang }) {
             <button type="button" aria-pressed={lang === "en"} onClick={() => setLang("en")}>English</button>
           </div></div>
         <h1 id="live-login-title">{say("Sign in to Pehle", "पहले में साइन इन करें")}</h1>
+        {import.meta.env.VITE_SES_SANDBOX === "true" && <p className="live-warn">{say(
+          "Pilot access only. Ask an admin to verify your email with Amazon SES before requesting a code.",
+          "अभी सीमित प्रवेश है। कोड माँगने से पहले एडमिन से Amazon SES में अपना ईमेल सत्यापित करवाएँ।")}</p>}
         {step === "register" && <Register say={say} lang={lang} onCancel={() => setStep("email")}
           onSent={sentTo => { setEmail(sentTo); setStep("code"); }} />}
         {step === "email" && (
@@ -167,17 +170,49 @@ function Consent({ version, onDone, say, signOut }) {
 const SCREENS = { tonight: FarmerTonight, farm: MyFarm, board: Board, farms: Farms, people: People,
   places: Places, audit: Audit, settings: Settings, crops: CropRules, data: MyData, messages: Messages };
 
+function FarmerEnrollment({ say, onJoin, busy, onSetup, onCancel }) {
+  const { data, error } = useResource("/villages");
+  return <section className="live-enrol">
+    <h2>{say("Set up my farmer profile", "अपना किसान प्रोफ़ाइल बनाएँ")}</h2>
+    <Notice error={error} />
+    {!data && !error && <p>{say("Loading villages…", "गाँव लोड हो रहे हैं…")}</p>}
+    {data && (data.villages.length ? <form className="live-form" onSubmit={e => {
+      e.preventDefault(); onJoin(new FormData(e.currentTarget).get("village"));
+    }}>
+      <p>{say("Use the same email. Your admin access stays available.", "ईमेल वही रहेगा। आप फिर से एडमिन बनकर काम कर सकते हैं।")}</p>
+      <label>{say("My village", "मेरा गाँव")}
+        <select name="village" required defaultValue="">
+          <option value="" disabled>{say("Choose a village", "गाँव चुनें")}</option>
+          {data.villages.map(v => <option key={v.village_id} value={v.village_id}>{v.name} · {v.district}, {v.state}</option>)}
+        </select>
+      </label>
+      <Button type="submit" variant="primary" busy={busy}>{say("Create farmer profile", "किसान प्रोफ़ाइल बनाएँ")}</Button>
+    </form> : <>
+      <p>{say("Add a village and weather zone first, then return here.", "पहले गाँव और मौसम क्षेत्र जोड़ें, फिर यहाँ लौटें।")}</p>
+      <Button variant="primary" onClick={onSetup}>{say("Add village and zone", "गाँव और क्षेत्र जोड़ें")}</Button>
+    </>)}
+    <Button onClick={onCancel} disabled={busy}>{say("Cancel", "रद्द करें")}</Button>
+  </section>;
+}
+
 export default function LiveApp() {
   const [user, setUser] = useState(null);
   const [version, setVersion] = useState(null);
   const [lang, setLang] = useState("en");
+  const [joining, setJoining] = useState(false);
+  const change = useAction();
+  const switchRole = village_id => change.run(async () => {
+    const role = user.role === "admin" ? "farmer" : "admin";
+    const result = await live("/me/role", { method: "PUT", body: { role, village_id } });
+    setJoining(false); setTab(null); setUser(result.user);
+  });
   const [tab, setTab] = useState(null);
   const [checking, setChecking] = useState(Boolean(token.get()));
   const say = useCallback((en, hi) => (lang === "hi" ? hi : en), [lang]);
 
   const signOut = useCallback(async () => {
     try { await live("/auth/sign-out", { method: "POST", body: {} }); } catch { /* token removed below anyway */ }
-    token.clear(); setUser(null); setTab(null);
+    token.clear(); setUser(null); setTab(null); setJoining(false);
   }, []);
 
   // After the account is deleted the session is gone on the server too.
@@ -218,15 +253,25 @@ export default function LiveApp() {
               <button type="button" aria-pressed={lang === "hi"} onClick={() => setLang("hi")}>हिन्दी</button>
               <button type="button" aria-pressed={lang === "en"} onClick={() => setLang("en")}>English</button>
             </div>
-            <Button onClick={signOut}>{say("Sign out", "साइन आउट")}</Button>
+            {(user.role === "admin" || user.can_switch_back) &&
+              <Button busy={change.busy} onClick={() => {
+                if (user.role === "admin" && !user.farmer_village_ids?.length) setJoining(true);
+                else switchRole();
+              }}>{user.role === "admin" ? say("Switch to farmer", "किसान बनें") : say("Back to admin", "एडमिन पर लौटें")}</Button>}
+            <Button onClick={signOut} disabled={change.busy}>{say("Sign out", "साइन आउट")}</Button>
           </div>
         </header>
         <nav aria-label={say("Sections", "भाग")} className="live-nav">
           <ul>{nav.map(([id, en, hi]) => (
             <li key={id}><button type="button" aria-current={id === current ? "page" : undefined}
-              onClick={() => setTab(id)}>{say(en, hi)}</button></li>))}</ul>
+              onClick={() => { setJoining(false); setTab(id); }}>{say(en, hi)}</button></li>))}</ul>
         </nav>
-        <main id="main" className="live-main"><Screen /></main>
+        <main id="main" className="live-main" key={user.role}>
+          <Notice error={change.error} />
+          {joining && user.role === "admin" ? <FarmerEnrollment say={say} busy={change.busy} onJoin={switchRole}
+            onSetup={() => { setJoining(false); setTab("places"); }}
+            onCancel={() => { setJoining(false); change.setError(null); }} /> : <Screen />}
+        </main>
         <footer className="live-footer small muted">
           {say("Weather: Open-Meteo. Advice is guidance only; check with your local agriculture office.",
             "मौसम: Open-Meteo। सलाह केवल मार्गदर्शन है; स्थानीय कृषि कार्यालय से भी पूछें।")}

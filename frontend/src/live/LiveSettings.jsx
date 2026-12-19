@@ -147,6 +147,7 @@ export function MyData() {
       <Button onClick={download} busy={act.busy}>{say("Download my data", "मेरा डेटा डाउनलोड करें")}</Button>
       {downloaded && <p role="status" className="live-ok">{say("Downloaded.", "डाउनलोड हो गया।")}</p>}
     </Section>
+    {user.can_switch_back ? <p>{say("Switch to admin to delete your entire account.", "पूरा खाता हटाने के लिए एडमिन पर लौटें।")}</p> :
     <Section title={say("Delete my account", "मेरा खाता हटाएँ")} id="delete-account"
       description={say("Removes your profile, your farms, their photos and nightly checks, and signs you out everywhere. The activity log keeps only an anonymous line.",
         "आपकी प्रोफ़ाइल, खेत, फोटो और रात की जाँच हट जाएगी और आप हर जगह से साइन आउट हो जाएँगे। रिकॉर्ड में केवल बिना नाम की पंक्ति रहेगी।")}>
@@ -156,7 +157,7 @@ export function MyData() {
         <Button type="submit" busy={act.busy} disabled={confirm.trim().toLowerCase() !== user.email}>
           {say("Delete my account", "मेरा खाता हटाएँ")}</Button>
       </form>
-    </Section>
+    </Section>}
     <Notice error={act.error} />
   </>;
 }
