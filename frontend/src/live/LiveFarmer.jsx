@@ -1,3 +1,4 @@
+import ShareAlert from "../ShareAlert.jsx";
 import React, { useEffect, useState } from "react";
 import { Button, EmptyState, Section } from "../ui/index.jsx";
 import { ACTIONS, POSITIONS, blankField, fieldPayload, live, rupees, time12, when } from "./liveApi.js";
@@ -33,6 +34,9 @@ export function TonightCard({ farm, crops, canOpen }) {
             <strong>{say("Frost risk tonight", "आज रात पाले का खतरा")}</strong>
             <span>{say(`From about ${time12(alert.first_frost)} on: ${alert.fields.join(", ")}`,
               `लगभग ${time12(alert.first_frost)} से: ${alert.fields.join(", ")}`)}</span>
+            {canOpen && !data.stale && <ShareAlert lang={lang} simulated={data.simulated}
+              text={say(`Night of ${data.night}. Frost possible from about ${time12(alert.first_frost)} IST. Check the latest forecast in Pehle.`,
+                `${data.night} की रात लगभग ${time12(alert.first_frost)} (भारतीय समय) से पाला पड़ सकता है। पहले में ताज़ा पूर्वानुमान देखें।`)} />}
             {canOpen && (alert.opened_at
               ? <span className="small">{say(`Read at ${time12(alert.opened_at)}`, `${time12(alert.opened_at)} पर पढ़ा`)}</span>
               : <Button variant="primary" busy={act.busy} onClick={() => act.run(async () => {

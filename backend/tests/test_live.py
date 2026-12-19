@@ -398,7 +398,7 @@ class TestFollowUp(Live):
 
     def test_alert_email_then_reminder_then_coordinator_once_each(self):
         self.refresh()
-        self.assertEqual(self.notices("ravi@example.org"), ["पहले: आज रात Ravi's farm पर पाले का खतरा"])
+        self.assertEqual(self.notices("ravi@example.org"), ["[अभ्यास] पहले: आज रात Ravi's farm पर पाले का खतरा"])
         self.assertEqual(self.api.follow_up(), [])  # too early
         self.at(19, 0)
         self.assertEqual(self.api.follow_up(), [self.farm_row["farm_id"]])
@@ -406,7 +406,7 @@ class TestFollowUp(Live):
         self.assertEqual(self.notices("meena@example.org"), [])
         self.at(19, 30)
         self.api.follow_up()
-        self.assertEqual(self.notices("meena@example.org"), ["Pehle: Ravi has not read tonight's frost alert"])
+        self.assertEqual(self.notices("meena@example.org"), ["[Demo] Pehle: Ravi has not read tonight's frost alert"])
         self.at(21, 0)
         self.refresh()
         self.assertEqual(self.api.follow_up(), [])  # nothing repeats

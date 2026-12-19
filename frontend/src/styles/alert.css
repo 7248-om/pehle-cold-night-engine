@@ -27,3 +27,7 @@
 .login-avatar { font-size: 2rem; line-height: 1; }
 .login-lang { padding: var(--s1); border-radius: var(--radius-sm); background: var(--night); }
 .login-live { text-align: center; font-weight: 600; }
+
+.alert-share { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.alert-share p { margin: 0; flex-basis: 100%; }
+.alert-share a { flex: 1 1 auto; justify-content: center; text-decoration: none; }

@@ -928,7 +928,7 @@ class LiveAPI:
             if new:
                 alert = {"created_at": self.stamp(), "opened_at": None, "channel": "in_app"}
                 self.audit(None, "alert.created", farm["farm_id"], {"night": night})
-            alert.update(status="active", first_frost=first, fields=risky,
+            alert.update(status="active", simulated=result["simulated"], first_frost=first, fields=risky,
                          updated_at=self.stamp(), forecast_fetched_at=result["forecast_fetched_at"])
             if new:
                 owner = self.store.get("LIVE#USERS", farm["owner_id"])

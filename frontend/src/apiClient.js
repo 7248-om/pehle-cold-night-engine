@@ -149,6 +149,16 @@ export function fetchFieldComparison(runId, { asOf, crewHours, pumpHours, target
   return request("/v1/runs/" + encodeURIComponent(runId) + "/field-plan/compare?" + query);
 }
 
+// Read-only multi-night comparison keeping each night's tasks separate.
+export function fetchMultiNight(runId, { nights, crewHours, pumpHours, conservative } = {}) {
+  const query = new URLSearchParams();
+  if (nights?.length) query.set("nights", nights.join(","));
+  if (crewHours != null) query.set("crew_hours", crewHours);
+  if (pumpHours != null) query.set("pump_hours", pumpHours);
+  if (conservative != null) query.set("conservative", String(!!conservative));
+  return request("/v1/runs/" + encodeURIComponent(runId) + "/field-plan/multi-night?" + query);
+}
+
 export function writeFarmStep(runId, { farmId, farmerId }, step, body) {
   return request(`${farmPath(runId, farmId)}/${step}`, {
     method: step === "plan" ? "POST" : "PUT", actorId: farmerId, body,

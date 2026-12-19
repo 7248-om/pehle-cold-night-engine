@@ -1,7 +1,10 @@
 import FarmSchedule from "./FarmSchedule.jsx";
 import FarmCompare from "./FarmCompare.jsx";
+import MultiNightPlan from "./MultiNightPlan.jsx";
+import FarmSuggestions from "./FarmSuggestions.jsx";
 import FarmMap from "../FarmMap.jsx";
 import NightScene from "../NightScene.jsx";
+import { waitingFieldLine } from "../impactSummary.js";
 import React, { useEffect, useState } from "react";
 import { errorNotice, STALE_MINUTES } from "../serviceNotice.js";
 import { fetchFieldPlan } from "../apiClient.js";
@@ -122,6 +125,7 @@ export default function FieldPlanScreen({ runId, asOf, onReset, night, onSaved, 
   const [result, setResult] = useState({});
   const [retry, reload] = useState(0);
   const [compareOpen, setCompareOpen] = useState(false);
+  const [multiNightOpen, setMultiNightOpen] = useState(false);
 
   useEffect(() => {
     if (!runId) return;
@@ -159,6 +163,7 @@ export default function FieldPlanScreen({ runId, asOf, onReset, night, onSaved, 
       <>
         <section className="fp-hero">
           <h2>{atRisk ? t("fieldHeadline", { n: protectedCount, total: atRisk }) : t("fieldHeadlineNone")}</h2>
+          <p className="fp-waiting" data-testid="which-field-waits">{waitingFieldLine(data.fields, plan, lang === "en" ? "en" : "hi")}</p>
           <p>{t("alertForecastFrom", { when: captureText(data.forecast_fetched_at, lang), age: ageText(age, lang) })}</p>
           {age > STALE_MINUTES && <p><strong>{t("alertForecastOld")}</strong></p>}
           <span className="tag">{t("simulatedData")}</span>
@@ -167,6 +172,9 @@ export default function FieldPlanScreen({ runId, asOf, onReset, night, onSaved, 
         <div className="fp-cards">
           {data.fields.map(f => <FieldCard key={f.field_id} field={f} plan={plan} />)}
         </div>
+
+        <FarmSuggestions farmId={data.farm_id} fields={data.fields}
+          currentNight={night?.night ?? asOf?.slice(0, 10)} refreshKey={night?.observed_at ?? 0} />
 
         <section className="card fp-haves" aria-labelledby="fp-have-title">
           <div>
@@ -189,6 +197,11 @@ export default function FieldPlanScreen({ runId, asOf, onReset, night, onSaved, 
             fieldCount={data.fields.length} />}
         </Disclosure>
         <Disclosure summary={lang === "en" ? "Farm layout" : "खेतों का नक्शा"} className="field-details"><FarmMap fields={data.fields} plan={plan} /></Disclosure>
+        <Disclosure summary={lang === "en" ? "Compare multiple nights" : "कई रातों की तुलना"} className="field-details"
+          onToggle={e => setMultiNightOpen(e.currentTarget.open)}>
+          {multiNightOpen && <MultiNightPlan runId={runId} crewHours={options.crewHours} pumpHours={options.pumpHours}
+            conservative={!!options.conservative} />}
+        </Disclosure>
         <Disclosure summary={t("fieldDetails")} className="field-details"><Numbers data={data} asOf={asOf} /></Disclosure>
         <p className="small muted">{t("alertAdvisory")} {t("fieldForecastEnds")}</p>
       </>

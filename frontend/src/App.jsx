@@ -3,7 +3,16 @@ import FieldPlanScreen from "./screens/FieldPlanScreen.jsx";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import AwsTrace from "./AwsTrace.jsx";
 import HowItRuns from "./HowItRuns.jsx";
-import { enqueueTap, replayQueue, syncSummary, restoreQueue, pendingAfterSync } from "./offlineQueue.js";
+import {
+  clearPrivateData,
+  enqueueTap,
+  LOGIN_KEY,
+  PENDING_TAPS_KEY,
+  pendingAfterSync,
+  replayQueue,
+  restoreQueue,
+  syncSummary,
+} from "./offlineQueue.js";
 import { readLang, writeLang } from "./coordLabels.js";
 import { DEPLOYMENT } from "./deployment.js";
 import { STORY } from "./story.js";
@@ -50,12 +59,11 @@ function storyRequested() {
   }
 }
 
-const LOGIN_KEY = "pehle.demo.login";
 const replayKey = "pehle.alerts.v2";
 
 function resumeRequest() {
   try {
-    const saved = sessionStorage.getItem(replayKey);
+    const saved = localStorage.getItem(replayKey) || sessionStorage.getItem(replayKey);
     if (saved) return saved;
   } catch {
     // Storage can be disabled in private browsing.
@@ -80,16 +88,20 @@ export default function App() {
   const [offlineStatus, setOfflineStatus] = useState("");
   const [nightData, setNightData] = useState(null);
   const [signedIn, setSignedIn] = useState(() => {
-    try { return sessionStorage.getItem(LOGIN_KEY) === FARM.farmerId; } catch { return false; }
+    try { return localStorage.getItem(LOGIN_KEY) === FARM.farmerId; } catch { return false; }
   });
   const signIn = () => {
-    try { sessionStorage.setItem(LOGIN_KEY, FARM.farmerId); } catch { /* the tab still works for now */ }
+    try { localStorage.setItem(LOGIN_KEY, FARM.farmerId); } catch { /* the tab still works for now */ }
     setActiveTab(linked.tab ?? "alert");
     setSignedIn(true);
   };
   const signOut = () => {
-    try { sessionStorage.removeItem(LOGIN_KEY); sessionStorage.removeItem("pehle.offline.schedule"); } catch { /* ignore */ }
+    clearPrivateData(globalThis.localStorage, globalThis.sessionStorage);
+    started.current = false;
     setStoryOn(false);
+    setTapQueue([]);
+    setNightData(null);
+    setRunMeta(null);
     setSignedIn(false);
   };
 
@@ -124,7 +136,7 @@ export default function App() {
   const selectFarmer = id => {
     setFarmerId(id);
     try {
-      sessionStorage.setItem("pehle.demo.farmer", id);
+      localStorage.setItem("pehle.demo.farmer", id);
     } catch {
       // Selection still works for the current page.
     }
@@ -210,13 +222,13 @@ export default function App() {
         let selected = "F07";
         let savedQueue = [];
         try {
-          savedQueue = restoreQueue(sessionStorage, meta.run_id);
-          if (sessionStorage.getItem(replayKey) === reqId) {
-            const saved = sessionStorage.getItem("pehle.demo.farmer");
+          savedQueue = restoreQueue(localStorage, meta.run_id);
+          if (localStorage.getItem(replayKey) === reqId) {
+            const saved = localStorage.getItem("pehle.demo.farmer");
             if (FARMER_PROFILES.some(profile => profile.farmerId === saved)) selected = saved;
           }
-          sessionStorage.setItem(replayKey, reqId);
-          sessionStorage.setItem("pehle.demo.farmer", selected);
+          localStorage.setItem(replayKey, reqId);
+          localStorage.setItem("pehle.demo.farmer", selected);
         } catch {
           // Continue with an in-memory replay when storage is unavailable.
         }
@@ -266,7 +278,7 @@ export default function App() {
   useEffect(() => {
     if (!runMeta?.run_id) return;
     try {
-      sessionStorage.setItem("pehle.pending", JSON.stringify({ runId: runMeta.run_id, taps: tapQueue }));
+      localStorage.setItem(PENDING_TAPS_KEY, JSON.stringify({ runId: runMeta.run_id, taps: tapQueue }));
     } catch {
       if (tapQueue.length) setActionNote("Browser storage unavailable. Sync before refreshing.");
     }

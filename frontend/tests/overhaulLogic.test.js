@@ -70,6 +70,6 @@ test("old view links still open the renamed screens", async () => {
 
 test("every story beat names a panel to highlight and one thing to do", async () => {
   const { STORY } = await import("../src/story.js");
-  assert.equal(STORY.length, 6);
+  assert.equal(STORY.length, 9);
   for (const beat of STORY) assert.ok(beat.focus && beat.cue, beat.id);
 });

@@ -8,6 +8,7 @@ from datetime import timedelta
 from itertools import product
 
 from .field_plan import prepare
+from .explanations import explain_skipped
 from .models import ActionOption
 from .fields import integer, load_field_fixture
 from .timing import timestamp
@@ -88,7 +89,7 @@ def resource_advice(fields, options, resources, feasible, current):
     pump_only = len(protected(0, MAX_EXTRA_HOURS).chosen) > len(current.chosen)
     names = ", ".join(f"{o.action} on {o.field_id}" for o in added)
     why = (f"With {crew} more crew hour(s) and {pump} more pump hour(s), the plan adds {names}. "
-           f"Illustrative benefit rises by ₹{plan.total_benefit_inr - current.total_benefit_inr:,}.")
+           f"Illustrative benefit before diesel rises by ₹{plan.total_benefit_inr - current.total_benefit_inr:,}.")
     if not crew_only and not pump_only:
         why += " Adding only crew hours or only pump hours is not enough."
     return dict(found=True, extra_crew_h=crew, extra_pump_h=pump,
@@ -141,7 +142,7 @@ def compare(fixture, captures, as_of, overrides=None, target=None, pump_down=Non
 
     strategies = [
         strategy("recommended", recommended.chosen, expected,
-                 "Highest illustrative net benefit within crew and pump hours."),
+                 "Highest illustrative benefit before diesel within crew and pump hours."),
         strategy("budget", cheapest, expected,
                  f"Lowest action and diesel spend that still protects {goal} field(s)."),
         strategy("conservative", conservative.chosen, safe,
@@ -170,16 +171,19 @@ def compare(fixture, captures, as_of, overrides=None, target=None, pump_down=Non
         _summary("conservative", conservative.chosen, fields, profiles, price, resources,
                  note="Exact search with the wider margin."),
     ]
+    runs = {r["field_id"]: r["run"] for r in expected["rows"]}
+    skipped = explain_skipped(fields, expected["options"], expected["reasons"], resources,
+                              expected["feasible"], recommended, runs, blocked)
     return dict(status="ok", simulated=True, as_of=now.isoformat(),
                 forecast_fetched_at=expected["fetched"].isoformat(),
                 resources=dict(crew_hours=resources.crew_hours, pump_hours=resources.pump_hours),
                 pump_down=dict(zip(("from", "to"), blocked[0])) if blocked else None,
-                skipped=[dict(field_id=k, reason=v) for k, v in sorted(expected["reasons"].items())],
+                skipped=skipped,
                 strategies=strategies, resource_advice=resource_advice(
                     fields, expected["options"], resources, expected["feasible"], recommended),
                 scenarios=scenarios,
                 assumptions=["All costs, values, diesel rates and effectiveness are demo placeholders.",
-                             "Net benefit is agreement-weighted and excludes diesel, shown separately.",
+                             "Estimated benefit before diesel is agreement-weighted and excludes diesel, shown separately.",
                              "Model agreement is not a probability. Nothing here is a measured return."])
 
 

@@ -97,10 +97,18 @@ test("stage 1: the alert arrives, is opened once, and earlier times show history
   await expect(card).toHaveAttribute("data-phase", "open");
   await expect(card).toContainText("रात ग्यारह बजे से पहले");
   await expect(card).toContainText("15 मिनट पुराना");
+  const draft = async name => new URL(await card.getByRole("link", { name }).getAttribute("href"));
+  const wa = await draft("WhatsApp");
+  expect(wa.origin).toBe("https://wa.me");
+  expect(wa.searchParams.get("text")).toContain("अभ्यास");
+  const mail = await draft("ईमेल");
+  expect(mail.protocol).toBe("mailto:");
+  expect(mail.searchParams.get("body")).toBe(wa.searchParams.get("text"));
   await expect(card).toContainText("नकली डेटा");
   await expect(card).toContainText("सीमा: डेमो मान");
   await page.getByRole("group", { name: "Language" }).getByRole("button", { name: "English" }).click();
   await expect(card).toContainText("You opened this at 9:15 PM");
+  expect((await draft("Email")).searchParams.get("subject")).toContain("Demo");
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
 
   // Opening stops the 10 PM reminder, survives a reload, and a newer forecast adds no second alert.
