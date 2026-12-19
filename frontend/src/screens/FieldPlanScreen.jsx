@@ -1,6 +1,7 @@
 import FarmSchedule from "./FarmSchedule.jsx";
 import FarmCompare from "./FarmCompare.jsx";
 import FarmMap from "../FarmMap.jsx";
+import NightScene from "../NightScene.jsx";
 import React, { useEffect, useState } from "react";
 import { errorNotice, STALE_MINUTES } from "../serviceNotice.js";
 import { fetchFieldPlan } from "../apiClient.js";
@@ -196,6 +197,7 @@ export default function FieldPlanScreen({ runId, asOf, onReset, night, onSaved, 
   }
   const opened = night?.alert?.opened_at;
   return <div className="stack" data-story-focus="fields">
+    <NightScene runId={runId} asOf={asOf} night={night} />
     {opened && <FarmSchedule offlineStatus={offlineStatus} key={night.now + "/" + night.revision} night={night} runId={runId}
       onSaved={onSaved} locked={loading || night.read_only || Date.parse(asOf) !== Date.parse(night.now)} />}
     {opened ? <details className="card"><summary>{lang === "en" ? "Explore a separate what-if scenario" : "अलग स्थिति आज़माएँ"}</summary>

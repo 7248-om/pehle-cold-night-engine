@@ -8,6 +8,7 @@
 
 1. Sign in as Sita at 9:15 PM. Open **Message → Open message → See what to do**.
 2. Keep three people, two hours each and pump availability from 1 to 7 AM. **Save resources**, then **Make plan**. Blank diesel and cover limits are unrestricted. Zero means none.
+   At the top of **My field**, **Play the night** shows the forecast temperature of each field hour by hour, with the saved work drawn on it. The drawing is an illustration; it does not predict that the work succeeds.
 3. Use **Demo** to advance to midnight. Compare the saved potato cover task with the new irrigation proposal. Select **Recalculate plan** to replace the schedule.
 4. Advance to 8 AM and record the simulated work. Return to 5 AM to check the earlier read-only view.
 

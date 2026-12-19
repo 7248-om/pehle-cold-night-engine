@@ -324,6 +324,39 @@ test("saved schedule plays offline and syncs a completion on reconnect", async (
   await expect(page.locator(".farm-work")).toContainText("✓");
 });
 
+test("the night scene plays, shows frost per field and compares both plans at midnight @phone", async ({ page }, testInfo) => {
+  if (testInfo.project.name === "phone") await page.setViewportSize({ width: 360, height: 800 });
+  await freshRun(page);
+  const click = name => page.getByRole("button", { name }).click();
+  await click("Open message");
+  await click(/See what to do/);
+  await click("Save resources");
+  await click("Make plan");
+  await expect(page.locator(".farm-work")).toContainText("Saved schedule");
+  const scene = page.locator(".night-scene");
+  const field = crop => scene.locator("li", { hasText: crop });
+  await expect(page.getByTestId("scene-clock")).toHaveText("9:15 PM");
+  await expect(scene).toContainText("Simulated data");
+  await expect(scene).toContainText("Mustard danger level: demo placeholder");
+  await scene.getByRole("button", { name: "Play the night" }).click();
+  await expect(page.getByTestId("scene-clock")).toHaveText("5:00 AM", { timeout: 40_000 });
+  await expect(page.getByTestId("scene-caption")).toContainText("The forecast ends here");
+  await expect(field("Potato")).toContainText("Frost danger");
+  await expect(field("Potato")).toContainText("Plan: covered");
+  await expect(field("Wheat")).not.toContainText("Frost danger");
+  await at(page, "00:00", "12:00 AM");
+  await expect(scene).toContainText("needs 4 work hours. Only 3 are left before 1:00 AM");
+  await scene.getByRole("button", { name: "New plan" }).click();
+  await scene.getByRole("slider", { name: "Time of night" }).press("ArrowRight");
+  await expect(page.getByTestId("scene-clock")).toHaveText("1:00 AM");
+  await expect(field("Potato")).toContainText("Plan: pump on");
+  await at(page, "05:00", "5:00 AM");
+  await expect(field("Potato")).toContainText("Not marked done");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  const results = await new AxeBuilder({ page }).include(".night-scene").withTags(["wcag2a", "wcag2aa"]).analyze();
+  expect(results.violations.map(v => v.id)).toEqual([]);
+});
+
 test("compare strategies, resource advice and a pump outage what-if @phone", async ({ page }, testInfo) => {
   if (testInfo.project.name === "phone") await page.setViewportSize({ width: 360, height: 800 });
   await freshRun(page);
