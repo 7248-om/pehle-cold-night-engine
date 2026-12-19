@@ -37,6 +37,27 @@ class StrategyTests(unittest.TestCase):
         self.assertEqual((spend(by["recommended"]), spend(by["budget"])), (3500, 3180))
         self.assertGreater(by["recommended"]["net_benefit_inr"], by["budget"]["net_benefit_inr"])
 
+    def test_fuel_adds_1080_once_and_price_change_leaves_before_diesel_benefit_unchanged(self):
+        base_fixture = load_field_fixture()
+        priced_higher = dict(base_fixture, fuel_price_inr_per_l=150)
+        # With 7 crew h and 6 pump h, the recommended plan picks A cover + B irrigate (6 pump h) at both prices.
+        at_90 = compare(base_fixture, captures(), MIDNIGHT, {"crew_hours": 7, "pump_hours": 6})
+        at_150 = compare(priced_higher, captures(), MIDNIGHT, {"crew_hours": 7, "pump_hours": 6})
+        r90 = next(s for s in at_90["strategies"] if s["strategy"] == "recommended")
+        r150 = next(s for s in at_150["strategies"] if s["strategy"] == "recommended")
+        self.assertEqual(tasks(r90), [("A", "cover"), ("B", "irrigate")])
+        self.assertEqual(tasks(r150), [("A", "cover"), ("B", "irrigate")])
+        self.assertEqual((r90["pump_h"], r90["fuel_l"], r90["fuel_inr"]), (6, 12, 1080))
+        self.assertEqual(r90["action_cost_inr"] + r90["fuel_inr"], r90["action_cost_inr"] + 1080)
+        self.assertEqual(r150["fuel_inr"], 1800)
+        self.assertEqual(r150["net_benefit_inr"], r90["net_benefit_inr"])
+        self.assertEqual(
+            (r150["action_cost_inr"] + r150["fuel_inr"]) - (r90["action_cost_inr"] + r90["fuel_inr"]),
+            720,
+        )
+        self.assertTrue(any("before diesel" in a.lower() and "excludes diesel" in a.lower()
+                            for a in at_90["assumptions"]))
+
     def test_infeasible_target_is_reported(self):
         data = compare(load_field_fixture(), captures(), MIDNIGHT, target=3)
         budget = next(s for s in data["strategies"] if s["strategy"] == "budget")
@@ -127,6 +148,40 @@ class OutageTests(unittest.TestCase):
                                    "to": "2026-01-15T07:00:00+05:30"}, row, EVENING, cap)
         self.assertEqual(tasks(result), [("A", "cover")])
         self.assertEqual(result["completed"], {"A": EVENING})
+
+    def test_editing_crew_preserves_split_pump_windows_and_blocks_outage(self):
+        row, cap = self.saved()
+        after_outage = change("outage", {"revision": 3, "from": "2026-01-15T01:00:00+05:30",
+                                         "to": "2026-01-15T03:00:00+05:30"}, row, EVENING, cap)
+        self.assertEqual(after_outage["resources"]["pump_minutes"], 420)
+        split_windows = after_outage["resources"]["pump"]
+        self.assertEqual(len(split_windows), 2)
+        row["work"].append(dict(after_outage, at=EVENING))
+        row["revision"] = 3
+
+        # Edit only crew size while preserving the full split pump window list.
+        edited = change("resources", {
+            "revision": 3,
+            "people": 4,
+            "hours_each": 2,
+            "cloth_fields": 1,
+            "diesel_l": None,
+            "pump": split_windows,
+        }, row, EVENING, cap)
+        self.assertEqual(edited["resources"]["pump"], split_windows)
+        self.assertEqual(edited["resources"]["pump_minutes"], 420)
+        self.assertEqual(edited["resources"]["crew_minutes"], 480)
+        row["work"].append(dict(edited, at=EVENING))
+        row["revision"] = 4
+
+        replanned = change("plan", {"revision": 4, "conservative": False}, row, EVENING, cap)
+        self.assertEqual(replanned["resources"]["pump"], split_windows)
+        self.assertEqual(replanned["resources"]["pump_minutes"], 420)
+        for task in replanned["tasks"]:
+            if task["action"] == "irrigate":
+                self.assertFalse(task["by"] < "2026-01-15T03:00:00+05:30"
+                                 and "2026-01-15T01:00:00+05:30" < task["stop"])
+        self.assertEqual(len(replanned["completed"]), len(set(replanned["completed"])))
 
     def test_outage_validation(self):
         row, cap = self.saved()
