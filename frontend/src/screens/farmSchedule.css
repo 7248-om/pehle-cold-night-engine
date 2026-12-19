@@ -37,3 +37,24 @@
 .lw-facts div { display: grid; grid-template-columns: minmax(8rem, 12rem) 1fr; gap: var(--s2); }
 .lw-facts dt { font-weight: 700; }
 .lw-facts dd { margin: 0; }
+
+/* Phase 2: interactive preview, explanations, multi-night and suggestions */
+.fc-preview-banner { margin: var(--s2) 0 0; padding: .45rem .65rem; border-radius: .5rem; background: #eff6ff; border: 1px solid #bfdbfe; color: #1e3a8a; font-size: var(--fs-sm); }
+.fc-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.fc-diff-list { list-style: none; padding: 0; margin: var(--s2) 0 0; display: grid; gap: var(--s2); }
+.fc-diff-list li { border-top: 1px solid var(--line); padding-top: var(--s2); }
+.fc-diff-list li:first-child { border-top: 0; padding-top: 0; }
+.fc-diff-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.fc-diff-list p { margin: .25rem 0 0; }
+.fc-diff-list li[data-change="gained"] .tag { background: #dcfce7; color: #14532d; }
+.fc-diff-list li[data-change="lost"] .tag { background: #fee2e2; color: #7f1d1d; }
+.fc-diff-list li[data-change="switched"] .tag { background: #fef3c7; color: #78350f; }
+.mn-grid { display: grid; gap: var(--s3); grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
+.mn-checks { display: flex; flex-wrap: wrap; gap: var(--s3); }
+.mn-checks label { display: inline-flex; align-items: center; gap: .4rem; }
+.mn-card[data-status="missing_forecast"] { background: #fefce8; border-color: #fde68a; }
+.mn-card h4, .mn-card p { margin: 0 0 var(--s1); }
+.fs-list { list-style: none; padding: 0; margin: var(--s2) 0 0; display: grid; gap: var(--s2); }
+.fs-list li { border-top: 1px solid var(--line); padding-top: var(--s2); }
+.fs-list li:first-child { border-top: 0; padding-top: 0; }
+.fs-list p { margin: .25rem 0 0; }

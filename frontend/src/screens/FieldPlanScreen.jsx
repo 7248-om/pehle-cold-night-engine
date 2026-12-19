@@ -1,5 +1,7 @@
 import FarmSchedule from "./FarmSchedule.jsx";
 import FarmCompare from "./FarmCompare.jsx";
+import MultiNightPlan from "./MultiNightPlan.jsx";
+import FarmSuggestions from "./FarmSuggestions.jsx";
 import FarmMap from "../FarmMap.jsx";
 import React, { useEffect, useState } from "react";
 import { errorNotice, STALE_MINUTES } from "../serviceNotice.js";
@@ -121,6 +123,7 @@ export default function FieldPlanScreen({ runId, asOf, onReset, night, onSaved, 
   const [result, setResult] = useState({});
   const [retry, reload] = useState(0);
   const [compareOpen, setCompareOpen] = useState(false);
+  const [multiNightOpen, setMultiNightOpen] = useState(false);
 
   useEffect(() => {
     if (!runId) return;
@@ -169,6 +172,9 @@ export default function FieldPlanScreen({ runId, asOf, onReset, night, onSaved, 
 
         <FarmMap fields={data.fields} plan={plan} />
 
+        <FarmSuggestions farmId={data.farm_id} fields={data.fields}
+          currentNight={night?.night ?? asOf?.slice(0, 10)} refreshKey={night?.observed_at ?? 0} />
+
         <section className="card fp-haves" aria-labelledby="fp-have-title">
           <div>
             <h3 id="fp-have-title">{t("fieldHaveTitle")}</h3>
@@ -188,6 +194,11 @@ export default function FieldPlanScreen({ runId, asOf, onReset, night, onSaved, 
           onToggle={e => setCompareOpen(e.currentTarget.open)}>
           {compareOpen && <FarmCompare runId={runId} asOf={asOf} crewHours={options.crewHours} pumpHours={options.pumpHours}
             fieldCount={data.fields.length} />}
+        </Disclosure>
+        <Disclosure summary={lang === "en" ? "Compare multiple nights" : "कई रातों की तुलना"} className="field-details"
+          onToggle={e => setMultiNightOpen(e.currentTarget.open)}>
+          {multiNightOpen && <MultiNightPlan runId={runId} crewHours={options.crewHours} pumpHours={options.pumpHours}
+            conservative={!!options.conservative} />}
         </Disclosure>
         <Disclosure summary={t("fieldDetails")} className="field-details"><Numbers data={data} asOf={asOf} /></Disclosure>
         <p className="small muted">{t("alertAdvisory")} {t("fieldForecastEnds")}</p>

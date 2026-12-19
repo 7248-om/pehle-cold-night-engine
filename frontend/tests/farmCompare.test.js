@@ -10,7 +10,9 @@ import {
   pumpHoursTotal,
   reportSections,
   resolvePumpWindows,
+  resourceDiff,
   scenarioRows,
+  skippedExplanationText,
   spend,
   taskList,
 } from "../src/farmCompare.js";
@@ -141,4 +143,34 @@ test("compare, schedule and print views use consistent before-diesel labels in E
     assert.match(text, /Estimated benefit before diesel/);
     assert.match(text, /डीज़ल से पहले अनुमानित लाभ/);
   }
+});
+
+test("resourceDiff shows gained, lost and switched slots with reasons", () => {
+  const baseline = {
+    resources: { crew_hours: 6, pump_hours: 3 },
+    strategies: [{ strategy: "recommended", net_benefit_inr: 46500, tasks: [{ field_id: "A", action: "cover" }] }],
+    skipped: [
+      { field_id: "B", binding_constraint: "crew_only", text_en: "Field B waits for crew.", text_hi: "खेत B काम घंटों के लिए रुका।" },
+      { field_id: "C", binding_constraint: "no_window", text_en: "Field C has no frost window.", text_hi: "खेत C में पाला नहीं।" },
+    ],
+  };
+  const preview = {
+    resources: { crew_hours: 7, pump_hours: 6 },
+    strategies: [{ strategy: "recommended", net_benefit_inr: 68400, tasks: [{ field_id: "A", action: "cover" }, { field_id: "B", action: "irrigate" }] }],
+    skipped: [
+      { field_id: "C", binding_constraint: "no_window", text_en: "Field C has no frost window.", text_hi: "खेत C में पाला नहीं।" },
+    ],
+  };
+  const up = resourceDiff(baseline, preview, "en");
+  assert.equal(up.changed, true);
+  assert.equal(up.crewDelta, 1);
+  assert.equal(up.pumpDelta, 3);
+  assert.equal(up.benefitDelta, 21900);
+  assert.deepEqual(up.rows.map(r => [r.field_id, r.change]), [["A", "same"], ["B", "gained"], ["C", "same"]]);
+  assert.match(up.rows[1].why, /Gained pump slot/);
+
+  const down = resourceDiff(preview, baseline, "hi");
+  assert.equal(down.rows.find(r => r.field_id === "B").change, "lost");
+  assert.match(down.rows.find(r => r.field_id === "B").why, /खेत B/);
+  assert.equal(skippedExplanationText(baseline.skipped[0], "hi"), "खेत B काम घंटों के लिए रुका।");
 });

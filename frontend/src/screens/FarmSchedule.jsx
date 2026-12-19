@@ -6,7 +6,16 @@ import { useLang } from "../langContext.jsx";
 import { Button } from "../ui/index.jsx";
 import { CROP_META, formatTime12 } from "../copy.js";
 import { money } from "../fieldPlan.js";
-import { formatPumpWindows, OUTAGES, outageTimes, planChange, pumpHoursTotal, resolvePumpWindows } from "../farmCompare.js";
+import {
+  formatPumpWindows,
+  OUTAGES,
+  outageTimes,
+  planChange,
+  pumpHoursTotal,
+  resolvePumpWindows,
+  skippedExplanationText,
+} from "../farmCompare.js";
+import { saveFarmObservation } from "../farmSuggestions.js";
 import FarmReport from "./FarmReport.jsx";
 import "./farmSchedule.css";
 
@@ -40,6 +49,19 @@ export default function FarmSchedule({ night, runId, onSaved, locked, offlineSta
     setError("");
     try {
       const result = await writeFarmStep(runId, FARM, step, { revision: night.revision, ...values });
+      if (step === "observations" && values.observations) {
+        try {
+          saveFarmObservation(globalThis.localStorage, {
+            farm_id: result?.farm_id ?? night.farm_id,
+            night: result?.night ?? night.night,
+            observed_at: result?.observed_at ?? new Date().toISOString(),
+            simulated: true,
+            observations: values.observations,
+          });
+        } catch {
+          // Local suggestion cache is optional.
+        }
+      }
       if (active.current) onSaved(result);
     } catch (e) {
       if (active.current) setError(e.status === 409
@@ -174,9 +196,11 @@ export default function FarmSchedule({ night, runId, onSaved, locked, offlineSta
             <p className="small">{say("Completed work is kept. Unfinished work is replanned.", "पूरा हुआ काम बना रहेगा। बाकी काम की नई योजना बनेगी।")}</p>
           </fieldset>
         </form>}
-        {night.skipped.map(s => <p key={s.field_id}>{s.field_id} · {s.reason === "no_window" ? t("fieldNoFrost")
-          : s.reason === "too_late" ? t("fieldDo_late") : s.reason === "no_resources"
-            ? say("Available resources or timing do not fit", "समय या संसाधन पर्याप्त नहीं हैं") : t("fieldDo_costly")}</p>)}
+        {night.skipped.map(s => <p key={s.field_id} data-testid={`schedule-skip-${s.field_id}`}>{s.text_en || s.text_hi
+          ? skippedExplanationText(s, lang === "en" ? "en" : "hi")
+          : `${s.field_id} · ${s.reason === "no_window" ? t("fieldNoFrost")
+            : s.reason === "too_late" ? t("fieldDo_late") : s.reason === "no_resources"
+              ? say("Available resources or timing do not fit", "समय या संसाधन पर्याप्त नहीं हैं") : t("fieldDo_costly")}`}</p>)}
         <details><summary>{say("Estimated benefit before diesel (illustrative)", "डीज़ल से पहले अनुमानित लाभ")}</summary>
           <p>{say("Best combination", "सर्वोत्तम संयोजन")} {money(night.benefit)} · {say("Greedy", "क्रम से चयन")} {money(night.greedy)}</p>
           <p>{t("fieldPlaceholders")}</p>
