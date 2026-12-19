@@ -355,6 +355,7 @@ h2.card-title { font-size: var(--fs-xl); }
 .presenter .story-caption { margin: 0; font-size: var(--fs-md); }
 .presenter .story-caption strong { margin-right: .35rem; }
 .presenter .story-do { display: inline-flex; align-items: center; gap: .35rem; margin-top: .25rem; padding: .15rem .55rem; border-radius: var(--radius-pill); background: #99f6cf; color: #063d36; font-weight: 800; font-size: var(--fs-sm); }
+.story-nav .story-secondary { background: rgba(255,255,255,.14); color: #ecfdf8; border: 1px solid rgba(255,255,255,.28); }
 [data-story-focus] { position: relative; }
 body[data-story-target] [data-story-focus].story-hit { outline: 3px solid #2dd4bf; outline-offset: 4px; border-radius: 10px; animation: beacon 1.6s ease-in-out infinite; }
 @keyframes beacon { 50% { outline-color: #99f6cf; outline-offset: 7px; } }
@@ -427,6 +428,15 @@ body[data-story-target] [data-story-focus].story-hit { outline: 3px solid #2dd4b
   .phone-shell { padding: 0; background: none; box-shadow: none; border-radius: 0; }
   .phone-shell .farmer-phone { border-radius: var(--radius); border: 1px solid var(--line); }
   .phone-notch { display: none; }
+}
+@media (max-width: 400px) {
+  .wrap { padding: 0 .6rem; }
+  .masthead-bar { flex-wrap: wrap; gap: .35rem; }
+  .brand-text h1 { font-size: 1rem; white-space: normal; }
+  .story-nav { gap: .35rem; }
+  .story-nav button { padding: .4rem .65rem; font-size: .82rem; }
+  .story-nav .story-exit { margin-left: 0; }
+  .story-hint { flex-basis: 100%; }
 }
 
 @media print {
