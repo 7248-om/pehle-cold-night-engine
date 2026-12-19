@@ -1,3 +1,4 @@
+import ShareAlert from "../ShareAlert.jsx";
 import React from "react";
 import HindiAudio from "../HindiAudio.jsx";
 import { Button, EmptyState, Icon, Section, Skeleton, StatusChip } from "../ui/index.jsx";
@@ -98,6 +99,7 @@ export default function AlertScreen({ night, loading, busy, beforeForecast, onFi
         <p className="alert-deadline"><strong>{t("alertDecideBy", { time: formatTime12(alert.action_by) })}</strong>
           <span className="small muted">{t("alertDeadlineRule")}</span></p>
       )}
+      {!alert.risk_passed && <ShareAlert lang={lang} simulated text={lang === "en" ? alert.text_en : alert.text_hi} />}
       <h3>{t("alertFieldsTitle")}</h3>
       <FieldList night={night} />
       <ForecastAge forecast={night.forecast} />
