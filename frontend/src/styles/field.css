@@ -47,7 +47,7 @@
 .fp-facts dd { margin: 0; font-weight: 700; display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; }
 .fp-legend { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); margin: 0 0 var(--s2); font-size: var(--fs-sm); }
 @media (max-width: 400px) {
-  .fp-hero { padding: var(--s4); }
+  .fp-hero { padding: var(--s4); background: linear-gradient(150deg, var(--night) 30%, #1c5a63); }
   .fp-hero > * { max-width: 100%; }
   .fp-have { gap: var(--s2); }
 }

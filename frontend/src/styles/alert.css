@@ -30,4 +30,5 @@
 
 .alert-share { display: flex; flex-wrap: wrap; gap: var(--s2); }
 .alert-share p { margin: 0; flex-basis: 100%; }
-.alert-share a { flex: 1 1 auto; justify-content: center; text-decoration: none; }
+.alert-share a, .alert-share button { flex: 1 1 auto; justify-content: center; text-decoration: none; }
+.alert-share-text { width: 100%; min-height: 5.5rem; padding: var(--s2); border: 1px solid var(--line-strong); border-radius: var(--radius-sm); font: inherit; font-size: var(--fs-sm); color: var(--ink); background: var(--surface-soft); }
