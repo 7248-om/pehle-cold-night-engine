@@ -557,6 +557,72 @@ class TestMessages(Live):
         self.assertNotIn("LIVE#INBOX#" + self.ravi["user_id"], (Path(self.dir.name) / "store.json").read_text())
 
 
+class TestHtmlEmails(Live):
+    """Alert emails carry a styled HTML part next to the plain text; typed names are escaped."""
+
+    def setUp(self):
+        Live.setUp(self)
+        v, z = self.setup_village()
+        self.z = z
+        self.ravi, self.rt = self.farmer(v["village_id"])
+        self.ok(self.call("PUT", "/v2/me", self.rt, {"revision": 2, "language": "en"}))
+        self.farm_row = self.ok(self.call("POST", "/v2/farms", self.a, {
+            "name": "Ravi <script>alert(1)</script> farm", "village_id": v["village_id"], "zone_id": z["zone_id"],
+            "owner_id": self.ravi["user_id"], "fields": [{**FIELD, "name": 'Potato "A" & <b>'}]}), 201)["farm"]
+
+    def test_alert_email_has_html_with_tasks_and_escaped_names(self):
+        import os
+        os.environ["PEHLE_SITE_URL"] = "https://pehle.example.org"
+        try:
+            self.ok(self.call("POST", f"/v2/zones/{self.z['zone_id']}/refresh", self.a, {}))
+        finally:
+            del os.environ["PEHLE_SITE_URL"]
+        email, html = self.mail.html[-1]
+        self.assertEqual(email, "ravi@example.org")
+        self.assertTrue(html.startswith("<!doctype html>"))
+        self.assertIn('<html lang="en">', html)
+        self.assertIn("Frost risk tonight", html)
+        self.assertIn("Test forecast. No real warning.", html)  # the test forecast is labelled
+        self.assertIn("Tonight&#x27;s plan", html)
+        self.assertIn("Cover the crop", html)
+        self.assertIn('href="https://pehle.example.org/?app=live"', html)
+        self.assertNotIn("<script>", html)
+        self.assertNotIn("<b>", html)
+        self.assertIn("&lt;script&gt;", html)
+        self.assertIn("Potato &quot;A&quot; &amp; &lt;b&gt;", html)
+        self.assertNotIn("<style", html)  # inline styles only, for Gmail and Outlook
+        text = self.api.inbox(self.ravi)[0]["body"]
+        self.assertIn("Tonight's plan:", text)
+        self.assertIn("- Cover the crop · Potato \"A\" & <b> · finish by", text)  # plain text stays plain
+
+    def test_no_link_button_without_a_site_url_and_hindi_page(self):
+        from live import notify
+        html = notify.alert_html("alert", "hi", {"name": "खेत"}, {"fields": ["आलू"], "first_frost": None})
+        self.assertIn('<html lang="hi">', html)
+        self.assertIn("आज रात पाले का खतरा", html)
+        self.assertNotIn("href=", html)
+
+    def test_ses_gets_text_and_html_for_codes_and_alerts(self):
+        from live.auth import SesMailer
+
+        class Client:
+            calls = []
+
+            def send_email(self, **kwargs):
+                self.calls.append(kwargs)
+
+        mailer = SesMailer(Client(), "no-reply@example.org")
+        mailer.send_code("ravi@example.org", "123456")
+        mailer.send_notice("ravi@example.org", "Subject", "Plain", html="<p>Styled</p>")
+        mailer.send_notice("ravi@example.org", "Subject", "Plain")
+        code, alert, plain = (c["Message"]["Body"] for c in Client.calls)
+        self.assertIn("123456", code["Text"]["Data"])
+        self.assertIn("123456", code["Html"]["Data"])
+        self.assertEqual((alert["Text"]["Data"], alert["Html"]["Data"]), ("Plain", "<p>Styled</p>"))
+        self.assertNotIn("Html", plain)
+        self.assertEqual(Client.calls[0]["Message"]["Subject"]["Charset"], "UTF-8")
+
+
 class TestPracticeWeather(Live):
     """A simulated cold night per zone, for training and videos. Accounts and farms stay real."""
 

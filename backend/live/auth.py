@@ -56,6 +56,7 @@ class ConsoleMailer:
         self.stream = stream or sys.stderr
         self.outbox = Path(outbox) if outbox else None  # browser tests only: PEHLE_LIVE_OUTBOX
         self.sent = []
+        self.html = []  # (email, html) of each notice, for tests and local previews
 
     def send_code(self, email, code):
         self.sent.append((email, code))
@@ -64,8 +65,9 @@ class ConsoleMailer:
                 handle.write(f"{email} {code}\n")
         print(f"[pehle live] sign-in code for {email}: {code} (valid 10 minutes)", file=self.stream, flush=True)
 
-    def send_notice(self, email, subject, body):
+    def send_notice(self, email, subject, body, html=None):
         self.sent.append((email, subject))
+        self.html.append((email, html))
         if self.outbox:
             with self.outbox.open("a") as handle:
                 handle.write(f"{email} NOTICE {subject}\n")
@@ -79,17 +81,20 @@ class SesMailer:
         self.client, self.sender = client, sender
 
     def send_code(self, email, code):
-        self.client.send_email(
-            Source=self.sender, Destination={"ToAddresses": [email]},
-            Message={"Subject": {"Data": "Pehle sign-in code"},
-                     "Body": {"Text": {"Data": f"Your Pehle sign-in code is {code}. It is valid for 10 minutes. "
-                                                "If you did not ask for it, ignore this email."}}})
+        from .notify import code_html
+        text = (f"Your Pehle sign-in code is {code}. It is valid for 10 minutes. "
+                "If you did not ask for it, ignore this email.")
+        self._send(email, "Pehle sign-in code", text, code_html(code))
 
-    def send_notice(self, email, subject, body):
-        self.client.send_email(
-            Source=self.sender, Destination={"ToAddresses": [email]},
-            Message={"Subject": {"Data": subject, "Charset": "UTF-8"},
-                     "Body": {"Text": {"Data": body, "Charset": "UTF-8"}}})
+    def send_notice(self, email, subject, body, html=None):
+        self._send(email, subject, body, html)
+
+    def _send(self, email, subject, text, html=None):
+        body = {"Text": {"Data": text, "Charset": "UTF-8"}}
+        if html:
+            body["Html"] = {"Data": html, "Charset": "UTF-8"}
+        self.client.send_email(Source=self.sender, Destination={"ToAddresses": [email]},
+                               Message={"Subject": {"Data": subject, "Charset": "UTF-8"}, "Body": body})
 
 
 class Auth:
