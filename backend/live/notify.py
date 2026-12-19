@@ -57,6 +57,10 @@ def alert_message(kind, lang, farm, alert, farmer=None, village=None):
                              f"{fields} पर लगभग {when} से खतरा। कृपया उन्हें फ़ोन करें।"]),
         }[kind]
         footer = "सलाह केवल मार्गदर्शन है; अपने स्थानीय कृषि कार्यालय से भी पूछें।"
+    if alert.get("simulated"):
+        prefix = "[Demo]" if lang == "en" else "[अभ्यास]"
+        subject = f"{prefix} {subject}"
+        lines.insert(0, "Test forecast. No real warning." if lang == "en" else "यह अभ्यास है। असली चेतावनी नहीं है।")
     return subject, "\n".join(lines + ([link] if link else []) + ["", footer])
 
 
