@@ -16,6 +16,7 @@ import {
   skippedExplanationText,
 } from "../farmCompare.js";
 import { saveFarmObservation } from "../farmSuggestions.js";
+import ClaimRecord from "./ClaimRecord.jsx";
 import FarmReport from "./FarmReport.jsx";
 import ImpactDashboard from "./ImpactDashboard.jsx";
 import "./farmSchedule.css";
@@ -240,6 +241,7 @@ export default function FarmSchedule({ night, runId, onSaved, locked, offlineSta
         {night.observed_at && <p role="status">✓ {say("Observations recorded", "अवलोकन दर्ज हुए")} · {formatTime12(night.observed_at)}</p>}
       </fieldset>
     </form>}
+    {closed && night.observed_at && <ClaimRecord night={night} runId={runId} />}
     <details>
       <summary>{say("Why these crop thresholds?", "फसल की सीमा कैसे चुनी गई?")}</summary>
       <p>{say("The model counts show agreement, not measured odds. Local calibration is pending.", "मॉडलों की सहमति दिखाई गई है। स्थानीय जाँच बाकी है।")}</p>

@@ -25,6 +25,7 @@ import PrimaryNav from "./shell/PrimaryNav.jsx";
 import PresenterRail from "./shell/PresenterRail.jsx";
 import DangerBanner from "./ui/DangerBanner.jsx";
 import { Button, Disclosure, ErrorPanel, Icon } from "./ui/index.jsx";
+import { clearDraft } from "./claimRecord.js";
 import LoginScreen from "./screens/LoginScreen.jsx";
 import AlertScreen from "./screens/AlertScreen.jsx";
 import OverviewScreen from "./screens/OverviewScreen.jsx";
@@ -98,6 +99,7 @@ export default function App() {
   const signOut = () => {
     clearPrivateData(globalThis.localStorage, globalThis.sessionStorage);
     started.current = false;
+    clearDraft();
     setStoryOn(false);
     setTapQueue([]);
     setNightData(null);

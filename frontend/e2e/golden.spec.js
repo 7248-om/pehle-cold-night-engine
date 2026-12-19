@@ -439,6 +439,67 @@ test("a pump outage replans the saved schedule and the farm report prints it", a
   await expect(report.locator("tbody tr")).toHaveCount(2);
 });
 
+test("damage photos stay in the tab and make a claim document that prints alone @phone", async ({ page }, testInfo) => {
+  const phone = testInfo.project.name === "phone";
+  if (phone) await page.setViewportSize({ width: 360, height: 800 });
+  await freshRun(page);
+  const click = name => page.getByRole("button", { name }).click();
+  await click("Open message");
+  await click(/See what to do/);
+  await click("Save resources");
+  await click("Make plan");
+  const work = page.locator(".farm-work");
+  await expect(work).toContainText("Saved schedule");
+  await at(page, "08:00", "8:00 AM");
+  await click("I completed this");
+  await expect(work).toContainText("✓");
+  await expect(page.getByTestId("claim")).toHaveCount(0);
+  await work.getByLabel("A · Potato").selectOption("changes");
+  await click("Save observations");
+  const claim = page.getByTestId("claim");
+  await expect(claim.locator("fieldset")).toHaveCount(1);
+
+  const uploads = [];
+  page.on("request", r => { if (r.method() !== "GET") uploads.push(r.url()); });
+  const base64 = await page.evaluate(() => {
+    const c = document.createElement("canvas");
+    c.width = 2000; c.height = 1500;
+    c.getContext("2d").fillRect(0, 0, 2000, 1500);
+    return c.toDataURL("image/jpeg").split(",")[1];
+  });
+  const photo = name => ({ name, mimeType: "image/jpeg", buffer: Buffer.from(base64, "base64") });
+  await claim.getByLabel(/Add photos/).setInputFiles([photo("1.jpg"), photo("2.jpg"), photo("3.jpg"), photo("4.jpg")]);
+  await expect(claim.locator(".claim-photos img")).toHaveCount(3);
+  await claim.getByRole("button", { name: /Remove photo 3/ }).click();
+  await claim.getByLabel(/What do you see/).fill("Leaves turned black");
+  await claim.getByLabel(/Add photos/).setInputFiles({ name: "bad.jpg", mimeType: "image/jpeg", buffer: Buffer.from("not a photo") });
+  await expect(claim.getByRole("alert")).toContainText("could not be opened");
+
+  // Photos survive another screen, then go into the document.
+  await tab(page, "Today");
+  await tab(page, "My field");
+  await claim.getByRole("button", { name: "Make claim document" }).click();
+  const doc = page.getByTestId("claim-doc");
+  for (const text of ["PRACTICE RECORD", "Not an official claim form", "Leaves turned black", "opened 9:15 PM IST",
+    "Cover the crop", "marked it done at 8:00 AM", "does not prove that frost caused the damage", "Policy or application number"]) {
+    await expect(doc).toContainText(text);
+  }
+  await expect(doc.locator("figure img")).toHaveCount(2);
+  expect(await doc.locator("img").first().evaluate(img => img.naturalWidth)).toBe(1600);
+  expect(uploads).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  const results = await new AxeBuilder({ page }).include('[data-testid="claim"]').withTags(["wcag2a", "wcag2aa"]).analyze();
+  expect(results.violations.map(v => v.id)).toEqual([]);
+
+  await page.evaluate(() => { window.print = () => {}; });
+  await claim.getByRole("button", { name: "Print or save as PDF" }).click();
+  await page.emulateMedia({ media: "print" });
+  await expect(doc).toBeVisible();
+  await expect(page.locator(".night-scene")).toBeHidden();
+  await expect(claim.locator("fieldset")).toBeHidden();
+  await page.emulateMedia({ media: "screen" });
+});
+
 test("live weather is separate and survives a provider outage", async ({ page }) => {
   await freshRun(page);
   await openOfficial(page, "Weather & danger levels");
