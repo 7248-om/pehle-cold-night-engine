@@ -10,6 +10,7 @@ from .models import HourlyForecast, FrostWindow
 from .timing import timestamp
 from .frost_window import interpolate_hourly, field_temperature, agreement, frost_windows, run_schedule
 from .triage import options_for, solve_exact, solve_greedy, explain, sensitivity
+from .explanations import explain_skipped
 
 
 def captures():
@@ -126,7 +127,11 @@ def build_field_plan(fixture, captures, as_of, conservative=False, overrides=Non
     now, capture, fetched, rows = p["now"], p["capture"], p["fetched"], p["rows"]
     fields, options, reasons, resources, feasible = (p[k] for k in (
         "fields", "options", "reasons", "resources", "feasible"))
-    exact = explain(solve_exact(fields, options, resources, feasible), fields, options, reasons, resources)
+    exact_plan = solve_exact(fields, options, resources, feasible)
+    exact = explain(exact_plan, fields, options, reasons, resources)
+    runs = {r["field_id"]: r["run"] for r in rows}
+    skipped_explained = tuple(explain_skipped(fields, options, reasons, resources, feasible, exact_plan, runs))
+    exact = replace(exact, skipped=skipped_explained)
     greedy = solve_greedy(fields, options, resources, feasible)
     greedy["chosen"] = [asdict(o) for o in greedy["chosen"]]
     plan = dict(**asdict(exact), solver="exact-enumeration", resources=asdict(resources),
