@@ -38,7 +38,7 @@ export default function FarmReport({ night }) {
       <h2>{say("Plan revisions", "योजना में बदलाव")}</h2>
       {r.revisions.length ? <table><thead><tr>
         <th>{say("Plan", "योजना")}</th><th>{say("Made at", "कब बनी")}</th><th>{say("Forecast", "पूर्वानुमान")}</th>
-        <th>{say("Tasks", "काम")}</th><th>{say("Benefit (illustrative)", "लाभ (अनुमान)")}</th></tr></thead>
+        <th>{say("Tasks", "काम")}</th><th>{say("Estimated benefit before diesel (illustrative)", "डीज़ल से पहले अनुमानित लाभ")}</th></tr></thead>
         <tbody>{r.revisions.map(p => <tr key={p.id}>
           <td>{p.id}{p.conservative ? " · " + say("conservative", "सुरक्षित") : ""}</td><td>{at(p.at)}</td><td>{at(p.forecast)}</td>
           <td>{taskList(p.tasks, lang)}{p.outage ? ` · ${say("pump off", "पंप बंद")} ${at(p.outage.from)}–${at(p.outage.to)}` : ""}</td>
