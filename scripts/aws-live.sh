@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Deploy live mode as its own stack, pehle-live. Needs AWS access; see docs/live-mode-deployment.md.
 #   AWS_PROFILE=pehle PEHLE_MAIL_FROM=no-reply@your-domain ./scripts/aws-live.sh
-# Optional: PEHLE_SITE_URL=https://… puts a link to the site in alert emails (redeploy once you know the URL).
+# Optional: PEHLE_SITE_URL overrides the API origin. PEHLE_ALARM_TOPIC_ARN connects SNS.
 # Before the first deploy: create the SSM secret and verify the SES sender (guide, Part B).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -17,7 +17,30 @@ site=.aws-sam/live/HostedFunction/site
 mkdir -p "$site/pehle-voice"
 cp -R frontend/dist/assets frontend/dist/index.html frontend/dist/farm-worker.js "$site/"
 cp frontend/dist/pehle-voice/polly-*.mp3 "$site/pehle-voice/"
-sam deploy -t .aws-sam/live/template.yaml --stack-name "$STACK" --resolve-s3 \
-  --capabilities CAPABILITY_IAM --no-fail-on-empty-changeset --no-confirm-changeset \
-  --parameter-overrides MailFrom="$PEHLE_MAIL_FROM" SiteUrl="${PEHLE_SITE_URL:-}" --tags project=pehle
+params=("MailFrom=$PEHLE_MAIL_FROM")
+if [[ -n "${PEHLE_ALARM_TOPIC_ARN:-}" ]]; then
+  params+=("AlarmTopicArn=$PEHLE_ALARM_TOPIC_ARN")
+fi
+if [[ -n "${PEHLE_SITE_URL:-}" ]]; then
+  params+=("SiteUrl=$PEHLE_SITE_URL")
+fi
+# Upload the function bundle but supply the small template directly to CloudFormation.
+sam package -t .aws-sam/live/template.yaml --resolve-s3 --output-template-file .aws-sam/live-packaged.yaml
+deploy_live() {
+  aws cloudformation deploy --template-file .aws-sam/live-packaged.yaml --stack-name "$STACK" \
+    --capabilities CAPABILITY_IAM --no-fail-on-empty-changeset \
+    --parameter-overrides "${params[@]}" --tags project=pehle
+}
+deploy_live
+if [[ -z "${PEHLE_SITE_URL:-}" ]]; then
+  configured=$(aws cloudformation describe-stacks --stack-name "$STACK" \
+    --query "Stacks[0].Parameters[?ParameterKey=='SiteUrl'].ParameterValue | [0]" --output text)
+  if [[ -z "$configured" || "$configured" == None ]]; then
+    origin=$(aws cloudformation describe-stacks --stack-name "$STACK" \
+      --query "Stacks[0].Outputs[?OutputKey=='SiteUrl'].OutputValue | [0]" --output text)
+    [[ "$origin" == https://* ]] || { echo "Missing HTTPS site output" >&2; exit 1; }
+    params+=("SiteUrl=$origin")
+    deploy_live
+  fi
+fi
 aws cloudformation describe-stacks --stack-name "$STACK" --query 'Stacks[0].Outputs' --output table

@@ -53,7 +53,7 @@ Nobody needs to see it again. Changing it makes open sign-in codes invalid; sess
 From a clean checkout of the agreed commit:
 
 ```bash
-git switch feature/live-mode && git pull
+git switch main && git pull --ff-only
 ```
 ```bash
 AWS_REGION=ap-southeast-2 PEHLE_MAIL_FROM=no-reply@your-domain.example scripts/aws-live.sh
@@ -61,7 +61,7 @@ AWS_REGION=ap-southeast-2 PEHLE_MAIL_FROM=no-reply@your-domain.example scripts/a
 
 The script checks that the secret exists, builds the site, and deploys the `pehle-live` stack. It prints the outputs: `SiteUrl` and `HostedFunctionName`.
 
-Optional: run it again with `PEHLE_SITE_URL=<SiteUrl>` so alert emails include a link to the site.
+On first deployment, the script reads the generated HTTPS origin and deploys again to include it in alert emails. Set `PEHLE_SITE_URL` to override it with a custom origin. Open `<SiteUrl>/?app=live` for sign-in.
 
 ### 4. Create the first admin (once)
 
@@ -74,7 +74,7 @@ It answers `{"ok": true, …}` once, and `ALREADY_SET_UP` after that. Everyone e
 ### 5. Safety nets
 
 - **Budget:** create an AWS Budget (for example USD 10 a month) with an email alert.
-- **Error alarm:** the stack creates `ErrorAlarm` on Lambda errors. To be emailed, add an SNS topic with your email as its action (console: CloudWatch → Alarms → the alarm → Edit → Notification).
+- **Error alarm:** set `PEHLE_ALARM_TOPIC_ARN` to the regional SNS topic ARN when deploying. Confirm the email subscription, then verify the alarm action in CloudWatch. A confirmed subscription alone does not connect the alarm.
 
 ---
 

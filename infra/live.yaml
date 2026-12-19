@@ -3,6 +3,10 @@ Transform: AWS::Serverless-2016-10-31
 Description: Pehle live mode (real accounts, farms, forecasts and photos) plus the demo. Data is retained on stack deletion.
 
 Parameters:
+  AlarmTopicArn:
+    Type: String
+    Default: ''
+    Description: Optional regional SNS topic for Lambda errors
   MailFrom:
     Type: String
     Description: Verified SES sender for sign-in codes
@@ -20,6 +24,8 @@ Parameters:
     Default: '0'
     AllowedPattern: '[0-9]+'
     Description: Unix seconds after which the demo routes stop; 0 keeps them. Live routes never expire.
+Conditions:
+  NotifyErrors: !Not [!Equals [!Ref AlarmTopicArn, '']]
 Globals:
   Function:
     Runtime: python3.12
@@ -209,7 +215,8 @@ Resources:
   ErrorAlarm:
     Type: AWS::CloudWatch::Alarm
     Properties:
-      AlarmDescription: Live mode Lambda errors (add an SNS action to be emailed)
+      AlarmDescription: Live mode Lambda errors
+      AlarmActions: !If [NotifyErrors, [!Ref AlarmTopicArn], !Ref 'AWS::NoValue']
       Namespace: AWS/Lambda
       MetricName: Errors
       Dimensions: [{Name: FunctionName, Value: !Ref HostedFunction}]
