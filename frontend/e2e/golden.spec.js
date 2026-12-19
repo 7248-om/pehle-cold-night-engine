@@ -502,6 +502,58 @@ test("damage photos stay in the tab and make a claim document that prints alone 
   await page.emulateMedia({ media: "screen" });
 });
 
+test("a sick plant photo gets a plain answer, and the helper is honest when it is off @phone", async ({ page }, testInfo) => {
+  if (testInfo.project.name === "phone") await page.setViewportSize({ width: 360, height: 800 });
+  await freshRun(page);
+  await tab(page, "My field");
+  const helper = page.locator(".plant-check");
+  // The test server has no AI key, so this first part is the real server's answer.
+  await helper.locator("summary").click();
+  await expect(helper).toContainText("not set up on this server");
+  await expect(helper.getByLabel("Photo of the sick part")).toBeDisabled();
+  await helper.locator("summary").click();
+
+  // Gemini's reply is simulated from here on.
+  let sent, reply = { status: 200, json: { is_plant: true, clear_enough: true, lang: "en", model: "test",
+    reply: "Some leaves have dark patches. I cannot be sure from one photo.",
+    possible_causes: [{ name: "Leaf blight", sign: "dark patches near the edge" }],
+    next_steps: ["Check ten more plants.", "Show a leaf to the agriculture office."] } };
+  await page.route("**/plant-check", route => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { on: true } });
+    sent = route.request().postDataJSON();
+    return route.fulfill(reply);
+  });
+  await helper.locator("summary").click();
+  const ask = helper.getByRole("button", { name: "Ask the AI" });
+  await expect(helper.getByLabel("Photo of the sick part")).toBeEnabled();
+  await expect(ask).toBeDisabled();
+  await expect(helper).toContainText("sends this photo and your note to Google");
+  const base64 = await page.evaluate(() => {
+    const c = document.createElement("canvas");
+    c.width = 2000; c.height = 1500;
+    c.getContext("2d").fillRect(0, 0, 2000, 1500);
+    return c.toDataURL("image/jpeg").split(",")[1];
+  });
+  await helper.getByLabel("Photo of the sick part").setInputFiles({ name: "leaf.jpg", mimeType: "image/jpeg", buffer: Buffer.from(base64, "base64") });
+  await helper.getByLabel("Which crop?").selectOption("mustard");
+  await ask.click();
+  const answer = page.getByTestId("plant-answer");
+  for (const text of ["can be wrong", "dark patches", "Check ten more plants.", "Leaf blight", "A photo cannot confirm a disease"]) {
+    await expect(answer).toContainText(text);
+  }
+  expect([sent.crop, sent.lang]).toEqual(["mustard", "en"]);
+  expect(Buffer.from(sent.photo, "base64").subarray(0, 3).toString("hex")).toBe("ffd8ff");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  const results = await new AxeBuilder({ page }).include(".plant-check").withTags(["wcag2a", "wcag2aa"]).analyze();
+  expect(results.violations.map(v => v.id)).toEqual([]);
+  await page.screenshot({ path: testInfo.outputPath("plant.png"), fullPage: true });
+
+  reply = { status: 503, json: { error: { code: "AI_BUSY", message: "busy" } } };
+  await ask.click();
+  await expect(helper.getByRole("alert")).toContainText("Try again in a minute");
+  await expect(answer).toHaveCount(0);
+});
+
 test("live weather is separate and survives a provider outage", async ({ page }) => {
   await freshRun(page);
   await openOfficial(page, "Weather & danger levels");
