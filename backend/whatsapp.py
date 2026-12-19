@@ -37,7 +37,7 @@ REASONS = {0: "keys", 10: "keys", 190: "keys", 200: "keys", 100: "setup", 133010
            131030: "not_allowed", 131047: "window"}
 
 
-def load_settings(path=ENV_FILE, environ=os.environ):
+def load_settings(path=ENV_FILE, environ=os.environ, names=("PEHLE_WHATSAPP", *NAMES)):
     """Read .env, with real environment variables winning. Values are never printed."""
     found = {}
     if path.exists():
@@ -45,7 +45,7 @@ def load_settings(path=ENV_FILE, environ=os.environ):
             name, equals, value = line.strip().partition("=")
             if equals and not name.startswith("#"):
                 found[name.strip()] = value.strip().strip("\"'")
-    return {name: environ.get(name, found.get(name, "")) for name in ("PEHLE_WHATSAPP", *NAMES)}
+    return {name: environ.get(name, found.get(name, "")) for name in names}
 
 
 def from_settings(settings):

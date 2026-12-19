@@ -71,7 +71,8 @@ test("Phase 3 walkthrough, polish, report and docs preserve honesty and structur
   assert.match(rail, /Restart/);
   assert.match(rail, /Skip/);
 
-  const schedule = readFileSync(new URL("../src/screens/FarmSchedule.jsx", import.meta.url), "utf8");
+  const schedule = ["FarmSchedule", "TonightPlan", "MorningCheck"]
+    .map(name => readFileSync(new URL(`../src/screens/${name}.jsx`, import.meta.url), "utf8")).join("\n");
   assert.match(schedule, /ImpactDashboard/);
   assert.match(schedule, /Deadline moved/);
   assert.match(schedule, /data-story-focus="outage"/);

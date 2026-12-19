@@ -123,7 +123,7 @@ test("stage 1: the alert arrives, is opened once, and earlier times show history
   await expect(card.getByRole("button", { name: "Open message" })).toBeDisabled();
   await at(page, "00:00", "12:00 AM");
   await card.getByRole("button", { name: /See what to do/ }).click();
-  await expect(page.getByRole("button", { name: "Save resources" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Make my plan" })).toBeVisible();
 });
 
 test("demo sign-in comes first and sign out returns to it", async ({ page }) => {
@@ -304,23 +304,26 @@ test("saved work survives reload and morning completion @phone", async ({ page }
   const click = name => page.getByRole("button", { name }).click();
   await click("Open message");
   await click(/See what to do/);
-  await click("Save resources");
-  await click("Make plan");
+  await click("Make my plan");
   const work = page.locator(".farm-work");
-  await expect(work).toContainText("Saved schedule");
+  await expect(work).toContainText("0 of 1 done");
   await page.reload();
   await tab(page, "My field");
-  await expect(work).toContainText("Saved schedule");
+  await expect(work).toContainText("0 of 1 done");
   await at(page, "00:00", "12:00 AM");
-  await expect(work).toContainText("Forecast changed");
-  await expect(work).toContainText("If you replan now");
+  await expect(work).toContainText("The forecast changed");
+  await expect(page.getByTestId("plan-changed")).toContainText("Run the pump");
+  await click("Keep my plan");
+  await expect(work).toContainText("You kept your plan");
+  await click("See the new advice");
+  await expect(page.getByTestId("plan-changed")).toBeVisible();
   await at(page, "08:00", "8:00 AM");
-  await expect(work).toContainText("Morning review");
-  await work.getByRole("button", {name:"I completed this"}).first().click();
+  await expect(work).toContainText("Check your fields");
+  await work.getByRole("button", { name: "Done: Potato" }).click();
   await expect(work).toContainText("✓");
-  await work.locator("select").first().selectOption("changes");
-  await click("Save observations");
-  await expect(work).toContainText("Observations recorded");
+  await work.getByRole("group", { name: "Potato · Field A" }).getByRole("radio", { name: "I see a change" }).check();
+  await click("Save what I saw");
+  await expect(work).toContainText("Saved at 8:00 AM");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
 });
 
@@ -330,9 +333,8 @@ test("saved schedule plays offline and syncs a completion on reconnect", async (
   const click = name => page.getByRole("button", {name}).click();
   await click("Open message");
   await click(/See what to do/);
-  await click("Save resources");
-  await click("Make plan");
-  await expect(page.locator(".farm-work")).toContainText("Saved schedule");
+  await click("Make my plan");
+  await expect(page.locator(".farm-work")).toContainText("0 of 1 done");
   await expect(page.locator('[data-offline="ready"]')).toBeVisible({timeout:30000});
   await expect.poll(() => page.evaluate(async () => {
     const audio = document.querySelector(".farm-work audio");
@@ -358,9 +360,8 @@ test("the night scene plays, shows frost per field and compares both plans at mi
   const click = name => page.getByRole("button", { name }).click();
   await click("Open message");
   await click(/See what to do/);
-  await click("Save resources");
-  await click("Make plan");
-  await expect(page.locator(".farm-work")).toContainText("Saved schedule");
+  await click("Make my plan");
+  await expect(page.locator(".farm-work")).toContainText("0 of 1 done");
   const scene = page.locator(".night-scene");
   const field = crop => scene.locator("li", { hasText: crop });
   await expect(page.getByTestId("scene-clock")).toHaveText("9:15 PM");
@@ -419,17 +420,17 @@ test("a pump outage replans the saved schedule and the farm report prints it", a
   await click("Open message");
   await click(/See what to do/);
   const work = page.locator(".farm-work");
-  await work.getByLabel("Hours each").fill("3");
-  await work.getByLabel("Covers (fields)").fill("1");
-  await work.getByLabel("Available from").fill("22:00");
-  await click("Save resources");
-  await click("Make plan");
-  await expect(work).toContainText("Saved schedule · 0/2");
+  await work.getByRole("button", { name: "More hours" }).click();
+  await work.getByRole("radio", { name: "1 field" }).check();
+  await work.getByLabel("Pump from").selectOption("22:00");
+  await click("Make my plan");
+  await expect(work).toContainText("0 of 2 done");
   await expect(work).toContainText("Run the pump");
-  await work.getByLabel("Unavailable").selectOption("01:00-03:00");
-  await click("Replan without the pump");
-  await expect(page.getByTestId("outage-note")).toContainText("Pump unavailable");
-  await expect(work).toContainText("Saved schedule · 0/1");
+  await work.getByRole("button", { name: "Pump is not working" }).click();
+  await work.getByRole("radio", { name: "1:00 AM – 3:00 AM" }).check();
+  await click("Make a new plan");
+  await expect(page.getByTestId("outage-note")).toContainText("Pump off");
+  await expect(work).toContainText("0 of 1 done");
   const report = page.getByTestId("farm-report");
   await expect(report).toBeHidden();
   await page.emulateMedia({ media: "print" });
@@ -448,16 +449,15 @@ test("damage photos stay in the tab and make a claim document that prints alone 
   const click = name => page.getByRole("button", { name }).click();
   await click("Open message");
   await click(/See what to do/);
-  await click("Save resources");
-  await click("Make plan");
+  await click("Make my plan");
   const work = page.locator(".farm-work");
-  await expect(work).toContainText("Saved schedule");
+  await expect(work).toContainText("0 of 1 done");
   await at(page, "08:00", "8:00 AM");
-  await click("I completed this");
+  await click("Done: Potato");
   await expect(work).toContainText("✓");
   await expect(page.getByTestId("claim")).toHaveCount(0);
-  await work.getByLabel("A · Potato").selectOption("changes");
-  await click("Save observations");
+  await work.getByRole("group", { name: "Potato · Field A" }).getByRole("radio", { name: "I see a change" }).check();
+  await click("Save what I saw");
   const claim = page.getByTestId("claim");
   await expect(claim.locator("fieldset")).toHaveCount(1);
 
@@ -500,6 +500,58 @@ test("damage photos stay in the tab and make a claim document that prints alone 
   await expect(page.locator(".night-scene")).toBeHidden();
   await expect(claim.locator("fieldset")).toBeHidden();
   await page.emulateMedia({ media: "screen" });
+});
+
+test("a sick plant photo gets a plain answer, and the helper is honest when it is off @phone", async ({ page }, testInfo) => {
+  if (testInfo.project.name === "phone") await page.setViewportSize({ width: 360, height: 800 });
+  await freshRun(page);
+  await tab(page, "My field");
+  const helper = page.locator(".plant-check");
+  // The test server has no AI key, so this first part is the real server's answer.
+  await helper.locator("summary").click();
+  await expect(helper).toContainText("not set up on this server");
+  await expect(helper.getByLabel("Photo of the sick part")).toBeDisabled();
+  await helper.locator("summary").click();
+
+  // Gemini's reply is simulated from here on.
+  let sent, reply = { status: 200, json: { is_plant: true, clear_enough: true, lang: "en", model: "test",
+    reply: "Some leaves have dark patches. I cannot be sure from one photo.",
+    possible_causes: [{ name: "Leaf blight", sign: "dark patches near the edge" }],
+    next_steps: ["Check ten more plants.", "Show a leaf to the agriculture office."] } };
+  await page.route("**/plant-check", route => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { on: true } });
+    sent = route.request().postDataJSON();
+    return route.fulfill(reply);
+  });
+  await helper.locator("summary").click();
+  const ask = helper.getByRole("button", { name: "Ask the AI" });
+  await expect(helper.getByLabel("Photo of the sick part")).toBeEnabled();
+  await expect(ask).toBeDisabled();
+  await expect(helper).toContainText("sends this photo and your note to Google");
+  const base64 = await page.evaluate(() => {
+    const c = document.createElement("canvas");
+    c.width = 2000; c.height = 1500;
+    c.getContext("2d").fillRect(0, 0, 2000, 1500);
+    return c.toDataURL("image/jpeg").split(",")[1];
+  });
+  await helper.getByLabel("Photo of the sick part").setInputFiles({ name: "leaf.jpg", mimeType: "image/jpeg", buffer: Buffer.from(base64, "base64") });
+  await helper.getByLabel("Which crop?").selectOption("mustard");
+  await ask.click();
+  const answer = page.getByTestId("plant-answer");
+  for (const text of ["can be wrong", "dark patches", "Check ten more plants.", "Leaf blight", "A photo cannot confirm a disease"]) {
+    await expect(answer).toContainText(text);
+  }
+  expect([sent.crop, sent.lang]).toEqual(["mustard", "en"]);
+  expect(Buffer.from(sent.photo, "base64").subarray(0, 3).toString("hex")).toBe("ffd8ff");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  const results = await new AxeBuilder({ page }).include(".plant-check").withTags(["wcag2a", "wcag2aa"]).analyze();
+  expect(results.violations.map(v => v.id)).toEqual([]);
+  await page.screenshot({ path: testInfo.outputPath("plant.png"), fullPage: true });
+
+  reply = { status: 503, json: { error: { code: "AI_BUSY", message: "busy" } } };
+  await ask.click();
+  await expect(helper.getByRole("alert")).toContainText("Try again in a minute");
+  await expect(answer).toHaveCount(0);
 });
 
 test("live weather is separate and survives a provider outage", async ({ page }) => {

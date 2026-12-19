@@ -69,6 +69,14 @@ async function request(path, { method = "GET", actorId = "C1", body,
   return data;
 }
 
+// Sick-plant photo helper. The server holds the AI key; the browser only sends the photo.
+export function plantCheckStatus(runId, farmerId) {
+  return request(`/v1/runs/${encodeURIComponent(runId)}/plant-check`, { actorId: farmerId });
+}
+export function askAboutPlant(runId, farmerId, body) {
+  return request(`/v1/runs/${encodeURIComponent(runId)}/plant-check`, { method: "POST", actorId: farmerId, body });
+}
+
 export function fetchTrace(since = 0) {
   return request(`/local/trace?since=${encodeURIComponent(since)}`, { anonymous: true });
 }
