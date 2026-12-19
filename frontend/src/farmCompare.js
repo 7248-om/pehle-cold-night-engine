@@ -42,6 +42,32 @@ export function scenarioRows(scenarios, lang = "en") {
 // Pump outage choices for the read-only what-if: whole hours from 9 PM to 7 AM.
 export const OUTAGES = ["22:00-00:00", "00:00-02:00", "01:00-03:00", "03:00-05:00", "05:00-07:00"];
 
+// Phase 1.2: helpers so editing unrelated resources preserves split pump intervals unless explicitly replaced.
+export function pumpHoursTotal(windows) {
+  let minutes = 0;
+  for (const w of windows ?? []) {
+    const start = Date.parse(w.from);
+    const stop = Date.parse(w.to);
+    if (Number.isFinite(start) && Number.isFinite(stop) && stop > start) {
+      minutes += Math.round((stop - start) / 60000);
+    }
+  }
+  return Math.round((minutes / 60) * 100) / 100;
+}
+
+export function formatPumpWindows(windows, lang = "en") {
+  if (!windows?.length) return lang === "en" ? "No pump hours" : "पंप उपलब्ध नहीं";
+  return windows.map(w => `${w.from.slice(11, 16)}–${w.to.slice(11, 16)}`).join(", ") + " IST";
+}
+
+export function resolvePumpWindows({ existingWindows = [], pumpEnabled, replaceSplit = false, fromIso, toIso }) {
+  if (!pumpEnabled) return [];
+  if (existingWindows.length > 1 && !replaceSplit) {
+    return existingWindows.map(w => ({ from: w.from, to: w.to }));
+  }
+  return [{ from: fromIso, to: toIso }];
+}
+
 // "01:00-03:00" on the night of `night` (YYYY-MM-DD, the evening date) as ISO times.
 export function outageTimes(span, night) {
   const [from, to] = span.split("-");
@@ -62,9 +88,9 @@ export function adviceText(advice, lang = "en") {
   const adds = advice.adds.map(a => `${a.field_id} ${ACTIONS[a.action]?.[lang] ?? a.action}`).join(", ");
   const parts = lang === "en"
     ? [`Add ${advice.extra_crew_h} crew h and ${advice.extra_pump_h} pump h to include ${adds}`,
-       `(+${money(advice.benefit_gain_inr)} illustrative).`]
+       `(+${money(advice.benefit_gain_inr)} before diesel, illustrative).`]
     : [`${advice.extra_crew_h} घंटे काम और ${advice.extra_pump_h} घंटे पंप और हों तो ${adds} भी हो सकता है`,
-       `(+${money(advice.benefit_gain_inr)} अनुमानित)।`];
+       `(+${money(advice.benefit_gain_inr)} डीज़ल से पहले, अनुमानित)।`];
   if (!advice.crew_only_works && !advice.pump_only_works) {
     parts.push(lang === "en" ? "Neither resource alone is enough." : "केवल एक संसाधन बढ़ाना काफ़ी नहीं है।");
   }

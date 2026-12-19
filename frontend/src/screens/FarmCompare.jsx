@@ -206,7 +206,7 @@ export default function FarmCompare({ runId, asOf, crewHours, pumpHours, fieldCo
         <h4>{STRATEGIES[s.strategy][code]}</h4>
         {s.feasible ? <>
           <p><strong>{taskList(s.tasks, lang)}</strong></p>
-          <p>{say("Benefit", "लाभ")} {money(s.net_benefit_inr)} · {say("Spend", "खर्च")} {money(spend(s))}</p>
+          <p>{say("Estimated benefit before diesel", "डीज़ल से पहले अनुमानित लाभ")} {money(s.net_benefit_inr)} · {say("Estimated cash spend (action + diesel)", "अनुमानित खर्च (काम + डीज़ल)")} {money(spend(s))}</p>
           <p className="small muted">{s.crew_h} {say("crew h", "घंटे काम")} · {s.pump_h} {say("pump h", "घंटे पंप")}</p>
           <p className="small muted">{s.why}</p>
         </> : <p role="status">{say(`No plan protects ${s.target} field(s) with these resources.`,
@@ -238,7 +238,7 @@ export default function FarmCompare({ runId, asOf, crewHours, pumpHours, fieldCo
         <thead><tr>
           <th scope="col">{say("Option", "विकल्प")}</th><th scope="col">{say("Tasks", "काम")}</th>
           <th scope="col">{say("Action cost", "काम का खर्च")}</th><th scope="col">{say("Diesel", "डीज़ल")}</th>
-          <th scope="col">{say("Crew / pump h", "काम / पंप घंटे")}</th><th scope="col">{say("Net benefit", "शुद्ध लाभ")}</th>
+          <th scope="col">{say("Crew / pump h", "काम / पंप घंटे")}</th><th scope="col">{say("Estimated benefit before diesel", "डीज़ल से पहले अनुमानित लाभ")}</th>
           <th scope="col">{say("Fits?", "संभव?")}</th>
         </tr></thead>
         <tbody>{scenarioRows(data.scenarios, code).map(r => <tr key={r.key}>

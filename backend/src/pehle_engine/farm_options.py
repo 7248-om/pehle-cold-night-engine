@@ -89,7 +89,7 @@ def resource_advice(fields, options, resources, feasible, current):
     pump_only = len(protected(0, MAX_EXTRA_HOURS).chosen) > len(current.chosen)
     names = ", ".join(f"{o.action} on {o.field_id}" for o in added)
     why = (f"With {crew} more crew hour(s) and {pump} more pump hour(s), the plan adds {names}. "
-           f"Illustrative benefit rises by ₹{plan.total_benefit_inr - current.total_benefit_inr:,}.")
+           f"Illustrative benefit before diesel rises by ₹{plan.total_benefit_inr - current.total_benefit_inr:,}.")
     if not crew_only and not pump_only:
         why += " Adding only crew hours or only pump hours is not enough."
     return dict(found=True, extra_crew_h=crew, extra_pump_h=pump,
@@ -142,7 +142,7 @@ def compare(fixture, captures, as_of, overrides=None, target=None, pump_down=Non
 
     strategies = [
         strategy("recommended", recommended.chosen, expected,
-                 "Highest illustrative net benefit within crew and pump hours."),
+                 "Highest illustrative benefit before diesel within crew and pump hours."),
         strategy("budget", cheapest, expected,
                  f"Lowest action and diesel spend that still protects {goal} field(s)."),
         strategy("conservative", conservative.chosen, safe,
@@ -183,7 +183,7 @@ def compare(fixture, captures, as_of, overrides=None, target=None, pump_down=Non
                     fields, expected["options"], resources, expected["feasible"], recommended),
                 scenarios=scenarios,
                 assumptions=["All costs, values, diesel rates and effectiveness are demo placeholders.",
-                             "Net benefit is agreement-weighted and excludes diesel, shown separately.",
+                             "Estimated benefit before diesel is agreement-weighted and excludes diesel, shown separately.",
                              "Model agreement is not a probability. Nothing here is a measured return."])
 
 

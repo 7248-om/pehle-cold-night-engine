@@ -1,11 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   adviceText,
+  formatPumpWindows,
   mapPlots,
   outageTimes,
   planChange,
+  pumpHoursTotal,
   reportSections,
+  resolvePumpWindows,
   resourceDiff,
   scenarioRows,
   skippedExplanationText,
@@ -75,6 +79,70 @@ test("the report only lists what the night view holds", () => {
   assert.equal(report.revisions[0].id, "P3");
   assert.equal(report.observations, null);
   assert.equal(reportSections({ ...night, plan_history: undefined, tasks: undefined }).tasks.length, 0);
+});
+
+test("editing unrelated resources preserves split pump windows unless replaced explicitly", () => {
+  const split = [
+    { from: "2026-01-14T22:00:00+05:30", to: "2026-01-15T01:00:00+05:30" },
+    { from: "2026-01-15T03:00:00+05:30", to: "2026-01-15T07:00:00+05:30" },
+  ];
+  assert.equal(pumpHoursTotal(split), 7);
+  assert.equal(formatPumpWindows(split), "22:00–01:00, 03:00–07:00 IST");
+  assert.deepEqual(
+    resolvePumpWindows({
+      existingWindows: split,
+      pumpEnabled: true,
+      replaceSplit: false,
+      fromIso: split[0].from,
+      toIso: split[0].to,
+    }),
+    split
+  );
+  assert.deepEqual(
+    resolvePumpWindows({
+      existingWindows: split,
+      pumpEnabled: true,
+      replaceSplit: true,
+      fromIso: "2026-01-14T23:00:00+05:30",
+      toIso: "2026-01-15T06:00:00+05:30",
+    }),
+    [{ from: "2026-01-14T23:00:00+05:30", to: "2026-01-15T06:00:00+05:30" }]
+  );
+  assert.deepEqual(
+    resolvePumpWindows({ existingWindows: split, pumpEnabled: false, replaceSplit: false }),
+    []
+  );
+});
+
+test("diesel adds 1080 once for 6 pump hours at 2 L/h and 90/L, without changing before-diesel benefit", () => {
+  const at90 = {
+    scenario: "recommended",
+    tasks: [{ field_id: "B", action: "irrigate" }],
+    action_cost_inr: 600,
+    fuel_l: 12,
+    fuel_inr: 1080,
+    crew_h: 3,
+    pump_h: 6,
+    net_benefit_inr: 21900,
+    feasible: true,
+  };
+  const at150 = { ...at90, fuel_inr: 1800 };
+  const [row90] = scenarioRows([at90]);
+  const [row150] = scenarioRows([at150]);
+  assert.equal(row90.fuel, "12 L · ₹1,080");
+  assert.equal(spend(at90), 1680);
+  assert.equal(spend(at150), 2400);
+  assert.equal(row90.benefit, "₹21,900");
+  assert.equal(row150.benefit, row90.benefit);
+});
+
+test("compare, schedule and print views use consistent before-diesel labels in EN and HI", () => {
+  for (const rel of ["../src/screens/FarmCompare.jsx", "../src/screens/FarmSchedule.jsx", "../src/screens/FarmReport.jsx"]) {
+    const text = readFileSync(new URL(rel, import.meta.url), "utf8");
+    assert.doesNotMatch(text, /\bNet benefit\b|शुद्ध लाभ/);
+    assert.match(text, /Estimated benefit before diesel/);
+    assert.match(text, /डीज़ल से पहले अनुमानित लाभ/);
+  }
 });
 
 test("resourceDiff shows gained, lost and switched slots with reasons", () => {
