@@ -1,6 +1,6 @@
 # Pehle readiness review
 
-19 December 2026 · Reviewed against `06d28cf` on main
+19 December 2026 · Originally reviewed against `06d28cf` on main · Status updated against `b5f8737` (PRs #13, #14, #15 merged)
 
 **Current assessment 8.3/10 · Stretch goal 9.5/10.** Use the extra day on 20 December to make the decision easier to understand and test. Sita’s three fields share one pump. Show how losing two hours of pump access changes what she can finish before frost. That one example makes the scheduling engine, its constraints and the farmer’s control visible in under two minutes.
 
@@ -31,13 +31,13 @@ Start with Phase 1. Then build the resource comparison and guided walkthrough to
 
 ### 2. Preserve the pump schedule after edits
 
-- [ ] In [FarmSchedule.jsx](../frontend/src/screens/FarmSchedule.jsx), preserve the full pump interval list when editing unrelated resources. The form currently reads only the first window and submits one. Make replacement of split windows explicit.
-- [ ] Regression test in the browser. Start with 22:00–07:00, remove 01:00–03:00, change only crew size, save and reload. Expect both windows, seven available hours, zero work during the outage and no duplicate completed tasks. Until fixed, enter resources before simulating a breakdown.
+- [x] In [FarmSchedule.jsx](../frontend/src/screens/FarmSchedule.jsx), preserve the full pump interval list when editing unrelated resources. The form currently reads only the first window and submits one. Make replacement of split windows explicit. *(Merged in PR #14, `484d7cf`.)*
+- [ ] Regression test in the browser. Start with 22:00–07:00, remove 01:00–03:00, change only crew size, save and reload. Expect both windows, seven available hours, zero work during the outage and no duplicate completed tasks. Until fixed, enter resources before simulating a breakdown. *(Automated backend/helper regression tests added in PR #14 and passing; interactive browser reload check still pending — Playwright binaries not installed here.)*
 
 ### 3. Clarify the financial comparison
 
-- [ ] Rename “Net benefit” to “Estimated benefit before diesel” in [the comparison](../frontend/src/screens/FarmCompare.jsx) and use consistent Hindi and print labels. The [solver summary](../backend/src/pehle_engine/farm_options.py) deducts action cost and prices fuel separately.
-- [ ] Test six pump hours at two litres per hour and ₹90 per litre. Fuel should add ₹1,080 to cash spending once. Changing fuel price should leave the before-diesel figure unchanged. Keep every estimate labelled illustrative.
+- [x] Rename “Net benefit” to “Estimated benefit before diesel” in [the comparison](../frontend/src/screens/FarmCompare.jsx) and use consistent Hindi and print labels. The [solver summary](../backend/src/pehle_engine/farm_options.py) deducts action cost and prices fuel separately. *(Merged in PR #14, `484d7cf`; updated EN, HI, FarmReport, FarmSchedule, and farm_options text.)*
+- [x] Test six pump hours at two litres per hour and ₹90 per litre. Fuel should add ₹1,080 to cash spending once. Changing fuel price should leave the before-diesel figure unchanged. Keep every estimate labelled illustrative. *(Merged in PR #14, `484d7cf`; backend + frontend tests passing.)*
 
 ### 4. Check messaging and deployment
 
@@ -46,23 +46,23 @@ Start with Phase 1. Then build the resource comparison and guided walkthrough to
 
 ## Phase 2 · Improve decisions
 
-- [ ] **First choice — interactive resource comparison.** Extend My field → Compare strategies. Let Sita vary crew hours and pump availability together, then show which field gains or loses a slot and why. Reset must restore the original inputs. Preview must leave the saved plan and completed tasks untouched.
-- [ ] **Decision explanations.** Explain a skipped field in Hindi and English using the binding constraint and the smallest feasible change from the solver. Test a case where extra labour alone cannot help. Use deterministic text by default. Try Amazon Bedrock only if access and zero out-of-pocket cost are confirmed. Reject changed numbers or decisions and fall back on failure.
+- [x] **First choice — interactive resource comparison.** Extend My field → Compare strategies. Let Sita vary crew hours and pump availability together, then show which field gains or loses a slot and why. Reset must restore the original inputs. Preview must leave the saved plan and completed tasks untouched. *(Merged in PR #13, `46761a2`.)*
+- [x] **Decision explanations.** Explain a skipped field in Hindi and English using the binding constraint and the smallest feasible change from the solver. Test a case where extra labour alone cannot help. Use deterministic text by default. Try Amazon Bedrock only if access and zero out-of-pocket cost are confirmed. Reject changed numbers or decisions and fall back on failure. *(Merged in PR #13, `46761a2`; deterministic text + validator/fallback tested. Optional Amazon Bedrock rewrite skipped — no AWS access / zero-cost confirmation.)*
 
 ### Optional extensions
 
 | Done | Upgrade | Acceptance test |
 |---|---|---|
-| [ ] | Multi-night planning | Compare two dated forecasts for the same farm. Keep each night’s tasks separate and show missing forecast data explicitly. |
-| [ ] | Persistent offline work | Close the browser offline, reopen the saved plan and reconnect. Sync one completion exactly once. Clear private data on sign-out. |
-| [ ] | Farmer-specific suggestions | Surface a dated observation from the same farm and explain its relevance. With no history, show the baseline plan. Keep crop thresholds unchanged. |
+| [x] | Multi-night planning | Compare two dated forecasts for the same farm. Keep each night’s tasks separate and show missing forecast data explicitly. *(Merged in PR #13, `46761a2`.)* |
+| [x] | Persistent offline work | Close the browser offline, reopen the saved plan and reconnect. Sync one completion exactly once. Clear private data on sign-out. *(Merged in PR #13, `46761a2`; unit-tested with simulated reopen/sync/sign-out — manual browser close/reopen check still recommended.)* |
+| [x] | Farmer-specific suggestions | Surface a dated observation from the same farm and explain its relevance. With no history, show the baseline plan. Keep crop thresholds unchanged. *(Merged in PR #13, `46761a2`.)* |
 
 ## Phase 3 · Make the demo easy to follow
 
-- [ ] **Guided judge walkthrough.** Extend story mode with a short introduction, one pump outage, a revised schedule and the morning review. Include Skip and Restart. Rehearse the full route in under three minutes.
-- [ ] **Interface polish.** Highlight changed tasks and deadlines with text and restrained transitions. Check keyboard focus, reduced motion and both languages at 360 px. A first-time viewer should be able to explain which field waits.
-- [ ] **Impact dashboard.** Compare the original and revised plans using fields scheduled, pump hours and estimated cash spending. Reconcile each number with the report. Label simulated inputs and avoid claims about actual crop losses prevented.
-- [ ] **Presentation.** Update the architecture diagram and slides to distinguish the hosted replay, local live mode and optional services. Match the recording to features available on the submitted build.
+- [ ] **Guided judge walkthrough.** Extend story mode with a short introduction, one pump outage, a revised schedule and the morning review. Include Skip and Restart. Rehearse the full route in under three minutes. *(Code merged in PR #15, `b5f8737`: 9 beats / ~2m 25s estimate with Skip & Restart; timed live rehearsal still pending.)*
+- [ ] **Interface polish.** Highlight changed tasks and deadlines with text and restrained transitions. Check keyboard focus, reduced motion and both languages at 360 px. A first-time viewer should be able to explain which field waits. *(Code merged in PR #15, `b5f8737`: text change badges, waiting-field line, reduced-motion CSS, and 360 px media rules; live 360 px visual check and viewer check still pending.)*
+- [x] **Impact dashboard.** Compare the original and revised plans using fields scheduled, pump hours and estimated cash spending. Reconcile each number with the report. Label simulated inputs and avoid claims about actual crop losses prevented. *(Merged in PR #15, `b5f8737`.)*
+- [x] **Presentation.** Update the architecture diagram and slides to distinguish the hosted replay, local live mode and optional services. Match the recording to features available on the submitted build. *(Merged in PR #15, `b5f8737`: [architecture.md](architecture.md) and [slides.md](slides.md) updated with a recording-vs-build alignment table; re-recording `Pehle-farm.mp4` is optional.)*
 
 ## Phase 4 · Test, deploy and submit
 
@@ -76,6 +76,12 @@ Start with Phase 1. Then build the resource comparison and guided walkthrough to
 ## Evidence and boundaries
 
 The release run passed 136 backend unit tests, 61 integration tests, 110 frontend tests and three targeted hosted browser checks. The review rechecked main, the Lambda package hash and the hosted home page against the production build. The browser checks exercised drafts and simulated WhatsApp status. No end-to-end provider delivery was verified.
+
+Subsequent PR updates on `main` (`b5f8737`):
+- **PR #13 (`46761a2`, Phase 2):** Added interactive resource preview, deterministic EN/HI skipped-field explanations with validator/fallback, multi-night forecast comparison, persistent `localStorage` offline work with deduplicated sync and sign-out clearing, and dated same-farm observation suggestions. Passed 116/116 frontend tests, production build, 12/12 Phase 2 backend tests, and 60/61 integration tests (1 Windows `make` error).
+- **PR #14 (`484d7cf`, Phase 1.2 & 1.3):** Preserved split pump windows across unrelated resource edits and renamed benefit labels to “Estimated benefit before diesel” across EN, HI, and print views. Passed 119/119 frontend tests (after merging PR #13), production build, and 27/27 farm-options + Phase 2 backend tests.
+- **PR #15 (`b5f8737`, Phase 3):** Extended the guided walkthrough to 9 beats (~2m 25s estimate) with Skip/Restart, added text change badges and 360 px layout polish, added the reconciled impact dashboard, and updated `docs/architecture.md` and `docs/slides.md`. Passed 124/124 frontend tests and production build.
+- **Still pending verification:** Automated Playwright browser suite (binaries not installed in this environment), timed live rehearsal, 360 px visual/manual check, real-phone WhatsApp/email and full-flow checks, external viewer comprehension check, CloudFormation diagnosis, Sydney redeploy/verification, and final submission/cleanup.
 
 The hosted replay uses simulated farm data. WhatsApp and email open user-reviewed drafts. [Live mode](live-mode.md) is a separate implementation with accounts, farms and email support. The Sydney demo stack does not provide that service. Keep automatic sending off for this submission.
 
