@@ -17,6 +17,7 @@ import {
 } from "../farmCompare.js";
 import { saveFarmObservation } from "../farmSuggestions.js";
 import FarmReport from "./FarmReport.jsx";
+import ImpactDashboard from "./ImpactDashboard.jsx";
 import "./farmSchedule.css";
 
 function instant(night, clock) {
@@ -134,11 +135,24 @@ export default function FarmSchedule({ night, runId, onSaved, locked, offlineSta
         <h3>{say("If you replan now", "अभी योजना बदलने पर")}</h3>
         <p>{say("Saved → proposed", "पुरानी → नई")}</p>
         {[...new Set([...night.tasks, ...night.proposal.tasks].map(task => task.field_id))].map(id => {
+          const before = night.tasks.find(task => task.field_id === id) ?? null;
+          const after = night.proposal.tasks.find(task => task.field_id === id) ?? null;
           const describe = task => task
             ? t("fieldDo_" + task.action) + " · " + formatTime12(task.by) + (task.stop ? " – " + formatTime12(task.stop) : "")
             : say("No action", "कोई काम नहीं");
-          return <p key={id}><b>{id}</b> · {describe(night.tasks.find(task => task.field_id === id))}
-            {" → "}{describe(night.proposal.tasks.find(task => task.field_id === id))}</p>;
+          const deadlineMoved = before && after && (before.by !== after.by || before.stop !== after.stop);
+          const badge = !before && after
+            ? { key: "added", label: say("Added task", "नया काम") }
+            : before && !after
+              ? { key: "removed", label: say("Removed", "हटाया गया") }
+              : before && after && before.action !== after.action
+                ? { key: "changed", label: say("Action changed", "काम बदला") }
+                : deadlineMoved
+                  ? { key: "deadline", label: say("Deadline moved", "समय सीमा बदली") }
+                  : { key: "same", label: say("Unchanged", "वही") };
+          return <p key={id} className="farm-comparison-row" data-change={badge.key}>
+            <b>{id}</b> <span className="change-badge">{badge.label}</span>{" · "}
+            {describe(before)}{" → "}{describe(after)}</p>;
         })}
         <p>{say("Estimated benefit before diesel (illustrative)", "डीज़ल से पहले अनुमानित लाभ")} · {money(night.benefit)} → {money(night.proposal.benefit)}</p>
         {(() => { const c = planChange(night, night.proposal); return <>
@@ -178,7 +192,7 @@ export default function FarmSchedule({ night, runId, onSaved, locked, offlineSta
           </article>;
         })}
         {night.outage && <p role="status" data-testid="outage-note">{say("Pump unavailable", "पंप बंद")} · {formatTime12(night.outage.from)} – {formatTime12(night.outage.to)} IST · {say("plan recalculated", "योजना दोबारा बनी")}</p>}
-        {!closed && night.state !== "action_done" && !night.read_only && <form className="farm-outage" onSubmit={e => {
+        {!closed && night.state !== "action_done" && !night.read_only && <form className="farm-outage" data-story-focus="outage" onSubmit={e => {
           e.preventDefault();
           const span = new FormData(e.currentTarget).get("span");
           if (span) save("outage", outageTimes(span, night.night));
@@ -207,7 +221,7 @@ export default function FarmSchedule({ night, runId, onSaved, locked, offlineSta
         </details>
       </>}
     </> : <p>{say("No saved resources.", "संसाधन सहेजे नहीं गए।")}</p>}
-    {closed && <form onSubmit={e => {
+    {closed && <form data-story-focus="morning" onSubmit={e => {
       e.preventDefault();
       save("observations", { observations: Object.fromEntries(new FormData(e.currentTarget)) });
     }}>
@@ -237,6 +251,7 @@ export default function FarmSchedule({ night, runId, onSaved, locked, offlineSta
         <a href={f.source} target="_blank" rel="noreferrer">{say("Read source", "स्रोत देखें")} · {new URL(f.source).hostname}</a>
       </article>)}
     </details>
+    <ImpactDashboard night={night} />
     <FarmReport night={night} />
     <p className="small">{t("alertAdvisory")} {t("fieldForecastEnds")}</p>
   </section>;

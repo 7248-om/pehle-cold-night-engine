@@ -58,3 +58,27 @@
 .fs-list li { border-top: 1px solid var(--line); padding-top: var(--s2); }
 .fs-list li:first-child { border-top: 0; padding-top: 0; }
 .fs-list p { margin: .25rem 0 0; }
+
+/* Phase 3: explicit change highlights, impact dashboard, and 360px polish */
+.farm-comparison-row { padding: .35rem .5rem; border-left: 3px solid transparent; border-radius: .35rem; transition: background-color 180ms ease, border-color 180ms ease; }
+.farm-comparison-row[data-change="added"] { border-left-color: #4ade80; background: rgba(74, 222, 128, .12); }
+.farm-comparison-row[data-change="removed"] { border-left-color: #f87171; background: rgba(248, 113, 113, .14); }
+.farm-comparison-row[data-change="changed"],
+.farm-comparison-row[data-change="deadline"] { border-left-color: #fbbf24; background: rgba(251, 191, 36, .14); }
+.change-badge { display: inline-block; padding: .1rem .45rem; border-radius: var(--radius-pill); background: rgba(255, 255, 255, .18); color: var(--on-night); font-size: var(--fs-xs); font-weight: 700; }
+.fc-diff-list li { border-left: 3px solid transparent; padding-left: .5rem; transition: background-color 180ms ease, border-color 180ms ease; }
+.fc-diff-list li[data-change="gained"] { border-left-color: #16a34a; }
+.fc-diff-list li[data-change="lost"] { border-left-color: #dc2626; }
+.fc-diff-list li[data-change="switched"] { border-left-color: #d97706; }
+.impact-grid { display: grid; gap: var(--s3); grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); }
+.impact-card { padding: var(--s3); border-radius: var(--radius-sm); background: var(--surface-soft); border: 1px solid var(--line); transition: border-color 180ms ease; }
+.impact-card[data-plan="revised"] { border-color: var(--brand); }
+.impact-card h4 { margin: 0 0 var(--s2); }
+.impact-card dl { margin: 0; display: grid; gap: var(--s2); }
+.impact-card dt { font-size: var(--fs-xs); font-weight: 700; color: var(--ink-muted); }
+.impact-card dd { margin: .1rem 0 0; font-weight: 750; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+@media (max-width: 400px) {
+  .farm-work, .farm-compare, .impact-card { padding-inline: var(--s3); }
+  .farm-work a, .farm-report { overflow-wrap: anywhere; }
+  .fc-diff-head, .mn-checks { gap: .4rem; }
+}

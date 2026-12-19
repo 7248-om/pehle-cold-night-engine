@@ -1,6 +1,7 @@
 /* My field: one plain answer per field. */
 .fp-hero { display: grid; gap: var(--s2); justify-items: start; padding: var(--s5); border-radius: var(--radius); color: var(--on-night); background: radial-gradient(circle at 88% 18%, #f8e7b0 0 1.4rem, transparent 1.5rem), linear-gradient(150deg, var(--night) 30%, #1c5a63); }
 .fp-hero > * { margin: 0; max-width: calc(100% - 3.5rem); }
+.fp-waiting { padding: .35rem .6rem; border-radius: var(--radius-sm); background: rgba(255, 255, 255, .12); color: #fff; font-weight: 650; }
 .fp-hero h2 { font-size: var(--fs-2xl); line-height: 1.25; }
 .fp-hero p { color: var(--on-night-muted); font-size: var(--fs-sm); }
 .fp-cards { display: grid; gap: var(--s4); grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); }
@@ -45,3 +46,8 @@
 .fp-facts dt { font-size: var(--fs-sm); color: var(--ink-2); }
 .fp-facts dd { margin: 0; font-weight: 700; display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; }
 .fp-legend { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); margin: 0 0 var(--s2); font-size: var(--fs-sm); }
+@media (max-width: 400px) {
+  .fp-hero { padding: var(--s4); }
+  .fp-hero > * { max-width: 100%; }
+  .fp-have { gap: var(--s2); }
+}

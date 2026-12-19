@@ -56,24 +56,28 @@ export default function AlertScreen({ night, loading, busy, beforeForecast, onFi
   if (phase === "waiting") {
     if (loading) return <Skeleton blocks={2} />;
     return beforeForecast ? (
-      <EmptyState title={t("firstReportAt9")}
-        action={<Button variant="primary" onClick={onFirstForecast}>{t("goTo9pm")}</Button>} />
+      <div data-story-focus="alert">
+        <EmptyState title={t("firstReportAt9")}
+          action={<Button variant="primary" onClick={onFirstForecast}>{t("goTo9pm")}</Button>} />
+      </div>
     ) : null;
   }
 
   if (phase === "quiet") {
     return (
-      <Section title={t("alertQuietTitle")}>
-        <p>{t("alertQuietBody", { crops: cropNames(night.fields, lang) })}</p>
-        <ForecastAge forecast={night.forecast} />
-      </Section>
+      <div data-story-focus="alert">
+        <Section title={t("alertQuietTitle")}>
+          <p>{t("alertQuietBody", { crops: cropNames(night.fields, lang) })}</p>
+          <ForecastAge forecast={night.forecast} />
+        </Section>
+      </div>
     );
   }
 
   const { alert } = night;
   if (phase === "new") {
     return (
-      <section className="alert-card" data-phase="new" aria-labelledby="alert-title">
+      <section className="alert-card" data-story-focus="alert" data-phase="new" aria-labelledby="alert-title">
         <p className="alert-meta"><Icon name="alert" size={18} /> {t("alertFrom", { time: formatTime12(alert.sent_at) })}
           {alert.reminded_at && <StatusChip state="attention">{t("alertReminded", { time: formatTime12(alert.reminded_at) })}</StatusChip>}
         </p>
@@ -88,7 +92,7 @@ export default function AlertScreen({ night, loading, busy, beforeForecast, onFi
   }
 
   return (
-    <section className="alert-card" data-phase="open" aria-labelledby="alert-title">
+    <section className="alert-card" data-story-focus="alert" data-phase="open" aria-labelledby="alert-title">
       <p className="alert-meta"><Icon name="check" size={18} /> {t("alertOpened", { time: formatTime12(alert.opened_at) })}</p>
       <h2 id="alert-title">{t("alertTitle")}</h2>
       {alert.risk_passed && <p className="notice" data-tone="info" role="status">{t("alertRiskPassed")}</p>}

@@ -3,6 +3,7 @@ import FarmCompare from "./FarmCompare.jsx";
 import MultiNightPlan from "./MultiNightPlan.jsx";
 import FarmSuggestions from "./FarmSuggestions.jsx";
 import FarmMap from "../FarmMap.jsx";
+import { waitingFieldLine } from "../impactSummary.js";
 import React, { useEffect, useState } from "react";
 import { errorNotice, STALE_MINUTES } from "../serviceNotice.js";
 import { fetchFieldPlan } from "../apiClient.js";
@@ -161,6 +162,7 @@ export default function FieldPlanScreen({ runId, asOf, onReset, night, onSaved, 
       <>
         <section className="fp-hero">
           <h2>{atRisk ? t("fieldHeadline", { n: protectedCount, total: atRisk }) : t("fieldHeadlineNone")}</h2>
+          <p className="fp-waiting" data-testid="which-field-waits">{waitingFieldLine(data.fields, plan, lang === "en" ? "en" : "hi")}</p>
           <p>{t("alertForecastFrom", { when: captureText(data.forecast_fetched_at, lang), age: ageText(age, lang) })}</p>
           {age > STALE_MINUTES && <p><strong>{t("alertForecastOld")}</strong></p>}
           <span className="tag">{t("simulatedData")}</span>

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { STORY, storyKeyStep } from "../src/story.js";
+import { STORY, storyKeyStep, storyTotalSeconds } from "../src/story.js";
 import { FARMER_PROFILES, REPLAY_TICKS, TABS } from "../src/replayConfig.js";
 
 test("every story beat points at a real tick, tab and farmer", () => {
@@ -33,16 +33,25 @@ test("view links pick a known time and tab and ignore anything else", async () =
   assert.deepEqual(linkedView(""), { tickIndex: null, tab: null });
 });
 
+test("story includes intro, outage, revised schedule and morning review under 3 minutes", () => {
+  const ids = STORY.map(b => b.id);
+  for (const required of ["intro", "field-plan", "pump-outage", "changed", "dawn", "morning-review"]) {
+    assert.ok(ids.includes(required), `missing beat ${required}`);
+  }
+  assert.ok(storyTotalSeconds(STORY) <= 180, `story pace ${storyTotalSeconds(STORY)}s exceeds 3 minutes`);
+  assert.ok(storyTotalSeconds(STORY) > 0);
+});
+
 test("story keyboard shortcuts advance and retreat within bounds and ignore form controls", () => {
-  assert.equal(storyKeyStep({ key: "ArrowRight" }, 0, 6, false), 1);
-  assert.equal(storyKeyStep({ key: "ArrowLeft" }, 2, 6, false), 1);
-  assert.equal(storyKeyStep({ key: "ArrowLeft" }, 0, 6, false), null);
-  assert.equal(storyKeyStep({ key: "ArrowRight" }, 5, 6, false), null);
-  assert.equal(storyKeyStep({ key: "ArrowRight" }, 1, 6, true), null);
-  assert.equal(storyKeyStep({ key: "ArrowRight", altKey: true }, 1, 6, false), null);
-  assert.equal(storyKeyStep({ key: "ArrowRight", target: { tagName: "INPUT" } }, 1, 6, false), null);
-  assert.equal(storyKeyStep({ key: "ArrowLeft", target: { tagName: "select" } }, 1, 6, false), null);
-  assert.equal(storyKeyStep({ key: "ArrowRight", target: { tagName: "TEXTAREA" } }, 1, 6, false), null);
-  assert.equal(storyKeyStep({ key: "ArrowRight", target: { tagName: "DIV", isContentEditable: true } }, 1, 6, false), null);
-  assert.equal(storyKeyStep({ key: "ArrowRight", target: { tagName: "BUTTON" } }, 1, 6, false), 2);
+  assert.equal(storyKeyStep({ key: "ArrowRight" }, 0, STORY.length, false), 1);
+  assert.equal(storyKeyStep({ key: "ArrowLeft" }, 2, STORY.length, false), 1);
+  assert.equal(storyKeyStep({ key: "ArrowLeft" }, 0, STORY.length, false), null);
+  assert.equal(storyKeyStep({ key: "ArrowRight" }, STORY.length - 1, STORY.length, false), null);
+  assert.equal(storyKeyStep({ key: "ArrowRight" }, 1, STORY.length, true), null);
+  assert.equal(storyKeyStep({ key: "ArrowRight", altKey: true }, 1, STORY.length, false), null);
+  assert.equal(storyKeyStep({ key: "ArrowRight", target: { tagName: "INPUT" } }, 1, STORY.length, false), null);
+  assert.equal(storyKeyStep({ key: "ArrowLeft", target: { tagName: "select" } }, 1, STORY.length, false), null);
+  assert.equal(storyKeyStep({ key: "ArrowRight", target: { tagName: "TEXTAREA" } }, 1, STORY.length, false), null);
+  assert.equal(storyKeyStep({ key: "ArrowRight", target: { tagName: "DIV", isContentEditable: true } }, 1, STORY.length, false), null);
+  assert.equal(storyKeyStep({ key: "ArrowRight", target: { tagName: "BUTTON" } }, 1, STORY.length, false), 2);
 });
