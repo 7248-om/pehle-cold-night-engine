@@ -62,6 +62,13 @@
 @keyframes ns-flicker { 50% { opacity: .75; } }
 @keyframes ns-flow { to { stroke-dashoffset: -28; } }
 @keyframes ns-drift { from { transform: translateX(26px); } to { transform: translateX(-22px); } }
+/* A farmer's own field names make the labels tall enough to reach the clock, so up to this width they sit below the drawing. */
+@media (max-width: 1024px) {
+  .ns-view[data-named="true"] ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.8rem, 1fr)); gap: .5rem; padding: .9rem 1.3rem 0; background: #101d2b; }
+  .ns-view[data-named="true"] li { position: static; transform: none; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+  .ns-view[data-named="true"] li span { max-width: 100%; }
+  .ns-view[data-named="true"] :is(.ns-number, .ns-index) { display: inline; }
+}
 @media (max-width: 640px) {
   .ns-view { margin-top: 0; padding-top: 3.6rem; }
   .night-scene header { padding: .9rem .9rem 0; } .ns-controls { padding: .9rem; }

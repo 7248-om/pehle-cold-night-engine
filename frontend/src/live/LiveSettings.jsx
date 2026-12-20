@@ -3,6 +3,8 @@ import { Button, Section } from "../ui/index.jsx";
 import { live, when } from "./liveApi.js";
 import { Notice, useAction, useLive, useResource } from "./context.jsx";
 import { cropName } from "./hindi.js";
+import { reportPdf, save } from "./pdf.js";
+import { fileName, myReport } from "./reports.js";
 
 // Admin settings: the pause switch for every outgoing email, and reminder timing.
 export function Settings() {
@@ -125,16 +127,13 @@ export function CropRules() {
 
 // Everyone's own data: download it, or delete the account and everything tied to it.
 export function MyData() {
-  const { say, user, signedOut } = useLive();
+  const { say, user, lang, signedOut } = useLive();
   const act = useAction();
   const [confirm, setConfirm] = useState("");
   const [downloaded, setDownloaded] = useState(false);
   const download = () => act.run(async () => {
-    const data = await live("/me/export");
-    const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
-    const a = Object.assign(document.createElement("a"), { href: url, download: `pehle-my-data-${data.generated_at.slice(0, 10)}.json` });
-    document.body.append(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    const [data, { villages }] = await Promise.all([live("/me/export"), live("/villages")]);
+    save(await reportPdf(myReport(data, Object.fromEntries(villages.map(v => [v.village_id, v.name])), lang), lang), fileName("my-report"));
     setDownloaded(true);
   });
   const erase = e => {
@@ -145,9 +144,12 @@ export function MyData() {
   };
   return <>
     <Section title={say("Your data", "आपका डेटा")} id="my-data"
-      description={say("Download a copy of everything Pehle stores about you: profile, farms, photo list, nightly checks and your activity.",
-        "पहले में आपके बारे में रखी हर जानकारी की कॉपी लें: प्रोफ़ाइल, खेत, फोटो सूची, रात की जाँच और आपकी गतिविधि।")}>
-      <Button onClick={download} busy={act.busy}>{say("Download my data", "मेरा डेटा डाउनलोड करें")}</Button>
+      description={user.role === "farmer"
+        ? say("A PDF to keep or print: your details, farms, frost alerts, work done, morning checks and photo list.",
+          "रखने या छापने के लिए PDF: आपकी जानकारी, खेत, पाले की चेतावनियाँ, किया गया काम, सुबह की जाँच और फोटो सूची।")
+        : say("A PDF with your details and your latest actions. For farms and alerts, use Download report on the Tonight board.",
+          "आपकी जानकारी और पिछले कामों की PDF। खेतों और चेतावनियों के लिए “आज रात” में रिपोर्ट डाउनलोड करें।")}>
+      <Button onClick={download} busy={act.busy}>{say("Download my report (PDF)", "मेरी रिपोर्ट डाउनलोड करें (PDF)")}</Button>
       {downloaded && <p role="status" className="live-ok">{say("Downloaded.", "डाउनलोड हो गया।")}</p>}
     </Section>
     {user.can_switch_back ? <p>{say("Switch to admin to delete your entire account.", "पूरा खाता हटाने के लिए एडमिन पर लौटें।")}</p> :

@@ -73,6 +73,7 @@ export const EXACT = {
   "Unknown photo.": "यह फोटो नहीं मिली।",
   "Choose a photo.": "एक फोटो चुनें।",
   "This photo format cannot be opened here. Try a JPEG or PNG.": "यह फोटो यहाँ नहीं खुल सकी। JPEG या PNG आज़माएँ।",
+  "Could not make the PDF.": "PDF नहीं बन सकी। फिर कोशिश करें।",
   "Could not prepare the photo.": "फोटो तैयार नहीं हो सकी।",
   "Send one photo of at most 2 MB.": "2 MB तक की एक फोटो भेजें।",
   "Send one JPEG photo of at most 2 MB.": "2 MB तक की एक JPEG फोटो भेजें।",

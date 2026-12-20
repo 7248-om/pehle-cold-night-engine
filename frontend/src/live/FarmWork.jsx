@@ -4,18 +4,10 @@ import { ACTIONS, live, rupees, time12, when } from "./liveApi.js";
 import { useAction, useLive } from "./context.jsx";
 import { sameForecast } from "./farmNight.js";
 import { cropName, serverText } from "./hindi.js";
+import { outcomes, strategies } from "./planWords.js";
 import "./farmWork.css";
 
-const strategies = {
-  recommended: ["Recommended", "सुझाई गई योजना"], budget: ["Lowest cost", "कम खर्च"],
-  conservative: ["Wider frost margin", "अधिक सावधानी"], greedy: ["Benefit per work hour", "प्रति घंटे लाभ"],
-  no_more_work: ["No more work", "और काम नहीं"],
-};
 const NO_PLAN = ["No plan saved", "योजना नहीं बनी"];
-const outcomes = {
-  unseen: ["Not checked", "नहीं देखा"], clear: ["Looks fine", "ठीक है"],
-  changes: ["Visible changes", "बदलाव दिखा"], unsure: ["Not sure", "पक्का नहीं"],
-};
 const clock = i => String((21 + i) % 24).padStart(2, "0") + ":00";
 const total = plan => plan.cost_inr + plan.fuel_inr;
 

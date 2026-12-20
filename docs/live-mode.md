@@ -106,7 +106,9 @@ On most nights the real forecast shows no frost, so nobody gets an alert. To tra
 
 ## Your data and deleting an account
 
-- **My data → Download my data**: a JSON file with the person's profile, farms, photo list, nightly checks for their farms and their own activity. Weather and crop rules are not personal and are not included. Each download is in the audit log.
+- **My data → Download my report (PDF)**: a readable report in the person's language: their details, farms and fields, frost alerts and when they read them, plans and work done, morning checks and photo list. Staff get their details and latest actions instead. Each download is in the audit log.
+- **Tonight board → Download report (PDF)** (staff): tonight's farms, unread alerts, people and villages. Emails are left out, and practice alerts are marked.
+- The PDFs are made in the browser (`frontend/src/live/pdf.js`, no library). Pages are pictures, so Hindi always looks right; English text can also be searched and copied, Hindi text cannot. The full machine-readable copy stays available from `GET /v2/me/export`.
 - **Delete my account** (type your email to confirm) removes the profile, the person's farms, their photos and nightly checks, and every session. Audit lines stay, with the person's and farm's ids replaced by `deleted-user` and `deleted-farm`. The email can register again as a new person.
 - Admins can delete anyone from **People**, except the last active admin. A person waiting for approval can withdraw their registration from the waiting screen.
 
