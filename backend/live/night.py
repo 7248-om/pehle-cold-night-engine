@@ -105,7 +105,7 @@ def tonight(farm, captures, now, rules=None):
             "frost_windows": row["windows"], "at_risk": bool(row["windows"]),
             # Hour by hour for the night scene: the planner's own estimate, before any protection.
             "position": row["position"], "threshold_is_placeholder": row["t_crit_is_placeholder"],
-            "hourly": [{"hour": h["hour"], "field_c": round(h["field_c"], 2)} for h in row["hourly"]]})
+            "hourly": [{"hour": h["hour"], "field_c": round(h["field_c"], 2), "interpolated": h["interpolated"]} for h in row["hourly"]]})
     chosen = plan["plan"].get("chosen", [])
     costs = {f["field_id"]: f["action_costs"] for f in farm["fields"]}
     tasks = []

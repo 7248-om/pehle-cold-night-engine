@@ -619,6 +619,7 @@ class LiveAPI:
                 "photos": [self.public(p) for f in farms for p in self.store.query("LIVE#PHOTOS#" + f["farm_id"])],
                 "nights": [{k: v for k, v in self.public(n).items() if k != "result"} | {
                     "at_risk": bool((n.get("result") or {}).get("at_risk"))} for f in farms for n in self.nights_of(f)],
+                "work": [self.public(w) for w in self.store.query("LIVE#WORK#" + user["user_id"])],
                 "messages": [self.public(m) for m in self.inbox(user)],
                 "activity": [self.public(a) for a in self.store.query("LIVE#AUDIT")
                              if a["actor"] == user["user_id"] or a["target"] in ids]}
@@ -641,6 +642,8 @@ class LiveAPI:
             for night in self.nights_of(farm):
                 self.store.delete(night["pk"], night["sk"])
             self.store.delete("LIVE#FARMS", farm["farm_id"])
+        for work in self.store.query("LIVE#WORK#" + uid):
+            self.store.delete(work["pk"], work["sk"])
         for message in self.store.query("LIVE#INBOX#" + uid):
             self.store.delete(message["pk"], message["sk"])
         for session in self.store.query("LIVE#SESSION"):
@@ -930,6 +933,9 @@ class LiveAPI:
         if not rest:
             raise LiveProblem(405, "METHOD_NOT_ALLOWED", "Unsupported method.")
         farm = self.farm_for(user, rest[0])
+        if len(rest) >= 2 and rest[1] == "work":
+            from .work import route
+            return route(self, method, rest[2:], user, farm, body)
         if len(rest) >= 2 and rest[1] == "photos":
             return self.photo_route(method, rest[2:], user, farm, body, query)
         if len(rest) == 1 and method == "GET":
