@@ -6,6 +6,7 @@ results say so in `assumptions` until someone qualified reviews them.
 """
 
 import json
+import re
 from datetime import datetime, timedelta, timezone
 from urllib.request import Request, urlopen
 
@@ -19,6 +20,11 @@ BASE = "https://api.open-meteo.com/v1/forecast"
 POSITIONS = {"low": 1.0, "middle": 0.4, "high": 0.0}
 STALE_HOURS = 12
 REFRESH_GAP_MIN = 10
+ASSUMPTIONS = [
+    "Forecast: Open-Meteo GFS and ICON for this zone's point, 9 PM–5 AM. Forecasts can change.",
+    "Crop damage thresholds come from cited sources; admins can update them, and every change is versioned.",
+    "Field cooling, protection effectiveness and default costs are placeholders, not yet reviewed by an agronomist.",
+    "Model agreement is not a probability."]
 
 
 def crop_rules():
@@ -35,6 +41,24 @@ def default_costs(area_acres):
     base = {"irrigate": (400, 2), "cover": (1500, 4)}
     return {action: {"cost_inr": max(1, round(cost * area_acres)), "crew_h": max(1, round(crew * area_acres))}
             for action, (cost, crew) in base.items()}
+
+
+def named(entry, names):
+    """The engine's bilingual reason, with the farmer's own field name and no mention of a simulation."""
+    key = re.escape(entry["field_id"])
+    name = names.get(entry["field_id"]) or entry["field_id"]
+    english = re.sub(rf"\b[Ff]ield {key}\b", lambda _: name, entry["text_en"])
+    hindi = re.sub(rf"खेत {key}(?![A-Za-z0-9])", lambda _: name, entry["text_hi"])
+    return {**entry, "name": name, "text_en": english.replace("in this simulation", "in this forecast"),
+            "text_hi": hindi.replace("इस अभ्यास में", "इस पूर्वानुमान में")}
+
+
+def evidence(row, rule, models, name):
+    """What tonight's forecast says about one field, kept with a saved plan for the morning record."""
+    return {"field_id": row["field_id"], "name": name, "crop": row["crop"], "position": row["position"],
+            "threshold_c": row["t_crit_c"], "threshold_is_placeholder": row["t_crit_is_placeholder"],
+            "models_met": round(row["score_pm"] * models / 1000), "model_count": models,
+            "exposure": rule.get("minimum_exposure_hours", 1), "source": rule.get("source")}
 
 
 def night_key(now):
@@ -88,7 +112,8 @@ def tonight(farm, captures, now, rules=None):
     usable = [c for c in captures if timestamp(c["fetched_at"]) <= now]
     if not usable:
         return {**base, "status": "no_forecast"}
-    plan = build_field_plan(fixture_for(farm, rules), usable, now.isoformat())
+    fixture = fixture_for(farm, rules)
+    plan = build_field_plan(fixture, usable, now.isoformat())
     latest = max(usable, key=lambda c: timestamp(c["fetched_at"]))
     base["simulated"] = latest.get("source") != "Open-Meteo"
     base["forecast_source"] = latest.get("source")
@@ -99,12 +124,12 @@ def tonight(farm, captures, now, rules=None):
         timing[row["field_id"]] = row
         lows = [h["field_c"] for h in row["hourly"]]
         fields.append({
-            "field_id": row["field_id"], "name": names.get(row["field_id"]), "crop": row["crop"],
-            "stage": row["stage"], "threshold_c": row["t_crit_c"], "agreement": row["score_text"],
+            **evidence(row, fixture["rules"][row["crop"], row["stage"]], len(latest["models"]), names.get(row["field_id"])),
+            "stage": row["stage"], "agreement": row["score_text"],
+            "cover_by": row.get("cover_by"), "run": row["run"] and {k: row["run"][k] for k in ("start", "stop")},
             "lowest_field_c": round(min(lows), 1) if lows else None,
             "frost_windows": row["windows"], "at_risk": bool(row["windows"]),
             # Hour by hour for the night scene: the planner's own estimate, before any protection.
-            "position": row["position"], "threshold_is_placeholder": row["t_crit_is_placeholder"],
             "hourly": [{"hour": h["hour"], "field_c": round(h["field_c"], 2), "interpolated": h["interpolated"]} for h in row["hourly"]]})
     chosen = plan["plan"].get("chosen", [])
     costs = {f["field_id"]: f["action_costs"] for f in farm["fields"]}
@@ -122,19 +147,14 @@ def tonight(farm, captures, now, rules=None):
                "negative_benefit": "Estimated benefit does not exceed the cost.",
                "action_not_allowed": "No eligible action.",
                "no_resources": "Not enough people or pump hours left for this field."}
-    skipped = [{"field_id": s["field_id"], "name": names.get(s["field_id"]), "reason": s["reason"],
-                "why": reasons.get(s["reason"], s["why"])} for s in plan["plan"].get("skipped", [])]
+    skipped = [{**named(s, names), "why": reasons.get(s["reason"], s["why"])} for s in plan["plan"].get("skipped", [])]
     return {**base, "status": "ok", "forecast_fetched_at": fetched.isoformat(),
             "forecast_age_h": round(age_h, 1), "stale": age_h >= STALE_HOURS,
             "at_risk": any(f["at_risk"] for f in fields), "fields": fields, "tasks": tasks,
             "action_cost_inr": sum(t["cost_inr"] for t in tasks),
             "skipped": skipped,
             "resources": plan["plan"]["resources"],
-            "assumptions": [
-                "Forecast: Open-Meteo GFS and ICON for this zone's point, 9 PM–5 AM. Forecasts can change.",
-                "Crop damage thresholds come from cited sources; admins can update them, and every change is versioned.",
-                "Field cooling, protection effectiveness and default costs are placeholders, not yet reviewed by an agronomist.",
-                "Model agreement is not a probability."]}
+            "assumptions": ASSUMPTIONS}
 
 
 def ist_now():
