@@ -121,6 +121,25 @@ class HostedLiveTests(unittest.TestCase):
         from live.api import CONSENT_VERSION
         return CONSENT_VERSION
 
+    def test_demo_sign_in_on_dynamodb_is_sealed_and_expires(self):
+        handle_task(self.live, {"pehle_live": "bootstrap-admin", "email": "real@example.org", "name": "Asha"})
+        before = [i for i in self.demo.table.scan()["Items"] if i["pk"].startswith("LIVE#")]
+        guest = self.call(201, "POST", "/v2/auth/guest", body={"role": "admin"})["token"]
+        people = self.call(200, "GET", "/v2/users", guest)["users"]
+        self.assertNotIn("real@example.org", str(people))
+        farms = self.call(200, "GET", "/v2/farms", guest)["farms"]
+        photo_farm = next(f for f in farms if f["name"] == "Ramesh's farm")
+        farmer = self.call(201, "POST", "/v2/auth/guest", guest, {"role": "farmer"})["token"]
+        self.call(201, "POST", f"/v2/farms/{photo_farm['farm_id']}/photos", farmer, raw=jpeg(), kind="image/jpeg")
+        keys = [o["Key"] for o in self.demo.s3.list_objects_v2(Bucket=BUCKET, Prefix="live-photos/")["Contents"]]
+        self.assertTrue(keys and all(k.startswith("live-photos/guest-") for k in keys))
+        items = self.demo.table.scan()["Items"]
+        self.assertEqual([i for i in items if i["pk"].startswith("LIVE#")], before)
+        self.assertTrue(all("expires_at" in i for i in items if i["pk"].startswith("GUEST")))
+        self.assertEqual(len(sent_mail()), 0)
+        handle_task(self.live, {"pehle_live": "refresh"})  # the nightly job looks at real farms only
+        self.assertEqual([i for i in self.demo.table.scan()["Items"] if i["pk"].startswith("LIVE#CAPTURE")], [])
+
     def test_unknown_task_and_live_off(self):
         self.assertEqual(handle_task(self.live, {"pehle_live": "drop-table"})["ok"], False)
         self.assertEqual(handle_task(None, {"pehle_live": "refresh"})["ok"], False)

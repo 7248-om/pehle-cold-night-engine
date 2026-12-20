@@ -4,6 +4,7 @@ import io
 import re
 import sys
 import tempfile
+import time
 import unittest
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -784,6 +785,107 @@ class TestHtmlEmails(Live):
         self.assertEqual(local_mailer(keys)[0].password, "abcdefghijklmnop")
         self.assertEqual([local_mailer({})[0].kind, local_mailer(keys, outbox="box")[0].kind,
                           local_mailer({**keys, "GMAIL_USER": "pehle"})[0].kind], ["console"] * 3)
+
+
+class TestDemoSignIn(Live):
+    """Judges and visitors look around without an account, each in a sealed copy."""
+
+    def setUp(self):
+        Live.setUp(self)
+        from live.photos import LocalPhotos
+        self.api.photos = LocalPhotos(Path(self.dir.name) / "photos")
+        v, z = self.setup_village()
+        self.ravi, self.rt = self.farmer(v["village_id"])
+        self.real_farm = self.farm(v["village_id"], z["zone_id"], self.ravi["user_id"])
+        self.before = self.real()
+        self.mails = len(self.mail.sent)
+
+    def real(self):
+        return {k: v for k, v in self.store.data.items() if k[0].startswith("LIVE#")}
+
+    def guest(self, role="farmer", token=None, language="en"):
+        return self.ok(self.call("POST", "/v2/auth/guest", token, {"role": role, "language": language}), 201)
+
+    def test_farmer_sees_an_alert_and_admin_sees_the_same_district(self):
+        farmer = self.guest()
+        self.assertEqual((farmer["user"]["role"], farmer["user"]["guest"]), ("farmer", "farmer"))
+        farm = self.ok(self.call("GET", "/v2/farms", farmer["token"]))["farms"][0]
+        self.assertNotIn("expires_at", farm)
+        night = self.ok(self.call("GET", f"/v2/farms/{farm['farm_id']}/tonight", farmer["token"]))
+        self.assertTrue(night["at_risk"] and night["simulated"])
+        self.ok(self.call("PUT", f"/v2/farms/{farm['farm_id']}/alert/opened", farmer["token"], {}))
+        admin = self.guest("admin", farmer["token"])
+        self.assertEqual(self.call("GET", "/v2/me", farmer["token"])[0], 401)  # one side at a time
+        board = self.ok(self.call("GET", "/v2/board", admin["token"]))
+        self.assertEqual((board["counts"]["farms"], board["counts"]["opened"], board["counts"]["requests"]), (2, 1, 1))
+        back = self.guest("farmer", admin["token"])
+        self.assertTrue(self.ok(self.call("GET", "/v2/messages", back["token"]))["messages"])
+
+    def test_a_visitor_never_reaches_real_people_or_another_visitor(self):
+        one, two = self.guest("admin"), self.guest("admin")
+        t = one["token"]
+        seen = str([self.ok(self.call("GET", p, t)) for p in
+                    ("/v2/users", "/v2/farms", "/v2/board", "/v2/audit", "/v2/villages", "/v2/zones", "/v2/me/export")])
+        self.assertNotIn("ravi@example.org", seen)
+        self.assertNotIn(self.real_farm["farm_id"], seen)
+        other = self.ok(self.call("GET", "/v2/farms", two["token"]))["farms"][0]["farm_id"]
+        self.assertNotIn(other, seen)
+        for path in (self.real_farm["farm_id"], other):
+            self.assertEqual(self.call("GET", f"/v2/farms/{path}", t)[0], 404)
+        self.assertEqual(self.call("DELETE", f"/v2/users/{self.ravi['user_id']}", t)[0], 404)
+        # Everything an admin can do, done: the real records stay exactly as they were.
+        people = self.ok(self.call("GET", "/v2/users", t))["users"]
+        for person in people:
+            if person["role"] == "farmer":
+                self.ok(self.call("DELETE", f"/v2/users/{person['user_id']}", t))
+        invite = self.ok(self.call("POST", "/v2/users", t, {"email": "stranger@example.org", "name": "S", "role": "admin"}), 201)
+        self.assertEqual((invite["invite"]["emailed"], invite["invite"]["off"]), (False, True))
+        self.ok(self.call("PUT", "/v2/settings", t, {"revision": 1, "email_alerts": True}))
+        for zone in self.ok(self.call("GET", "/v2/zones", t))["zones"]:
+            self.ok(self.call("PUT", f"/v2/zones/{zone['zone_id']}", t, {"revision": zone["revision"], "weather": "practice"}))
+        self.assertEqual(self.real(), self.before)
+        self.assertEqual(len(self.mail.sent), self.mails)  # and nobody was emailed
+        self.assertEqual(len(self.ok(self.call("GET", "/v2/farms", two["token"]))["farms"]), 2)
+
+    def test_real_and_demo_tokens_do_not_mix(self):
+        token = self.guest("admin")["token"]
+        _, guest_id, inner = token.split(".", 2)
+        self.assertEqual(self.call("GET", "/v2/me", inner)[0], 401)  # worthless outside its copy
+        self.assertEqual(self.call("GET", "/v2/me", f"guest.{guest_id}.{self.rt}")[0], 401)
+        self.assertEqual(self.call("GET", "/v2/me", f"guest.{'0' * 24}.{inner}")[0], 401)
+        self.assertEqual(self.ok(self.call("GET", "/v2/me", self.rt))["user"]["email"], "ravi@example.org")
+        started = self.guest("admin", self.a)  # a signed-in real admin gets a fresh copy, not their own data
+        self.assertEqual(started["user"]["email"], "admin@example.org")
+        self.assertEqual(len(self.ok(self.call("GET", "/v2/users", started["token"]))["users"]), 4)
+
+    def test_everything_expires_and_photos_stay_in_the_copy(self):
+        farmer = self.guest()
+        farm = self.ok(self.call("GET", "/v2/farms", farmer["token"]))["farms"][0]["farm_id"]
+        photo = self.ok(self.call("POST", f"/v2/farms/{farm}/photos", farmer["token"], jpeg()), 201)["photo"]["photo_id"]
+        self.assertEqual(self.call("GET", f"/v2/farms/{farm}/photos/{photo}", farmer["token"])[0], 200)
+        folders = [p.name for p in (Path(self.dir.name) / "photos").iterdir()]
+        self.assertTrue(folders and all(name.startswith("guest-") for name in folders), folders)
+        rows = [v for k, v in self.store.data.items() if k[0].startswith("GUEST")]
+        self.assertGreater(len(rows), 20)
+        limit = time.time() + 24 * 3600 + 5
+        self.assertTrue(all(0 < r["expires_at"] <= limit for r in rows))
+        for key, row in self.store.data.items():
+            if key[0] == "GUESTS":
+                row["expires_at"] = 1
+        self.assertEqual(self.call("GET", "/v2/me", farmer["token"])[0], 401)
+
+    def test_switch_limits_and_bad_input(self):
+        from live import guest
+        self.assertEqual(self.call("POST", "/v2/auth/guest", None, {"role": "coordinator"})[0], 400)
+        limit, guest.MAX_OPEN = guest.MAX_OPEN, 1
+        try:
+            token = self.guest()["token"]
+            self.assertEqual(self.call("POST", "/v2/auth/guest", None, {"role": "admin"})[0], 503)
+            self.guest("admin", token)  # changing sides needs no new copy
+        finally:
+            guest.MAX_OPEN = limit
+        self.api.guests = False
+        self.assertEqual(self.call("POST", "/v2/auth/guest", None, {"role": "farmer"})[0], 404)
 
 
 class TestPracticeWeather(Live):

@@ -9,7 +9,7 @@ const TECHNICAL = /^(Unknown (route|role|work request|crop and stage|photo optio
 
 test("every message a person can meet has Hindi", () => {
   const found = new Set();
-  for (const file of ["api", "auth", "photos", "work"]) {
+  for (const file of ["api", "auth", "photos", "work", "guest"]) {
     for (const m of source(file).matchAll(/(?:bad|forbid|PhotoError|raise ValueError)\("([^"]+)"\)|(?:LiveProblem|AuthError)\(\d+, "[A-Z_]+",\s*"([^"]+)"\)/g)) found.add(m[1] || m[2]);
   }
   const night = source("night");

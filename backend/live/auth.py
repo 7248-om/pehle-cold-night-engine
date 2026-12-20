@@ -189,11 +189,15 @@ class Auth:
         user = finish(email)
         if not user:
             raise wrong
-        token = secrets.token_urlsafe(32)
+        return self.start(user["user_id"]), user
+
+    def start(self, user_id):
+        """A new session for someone already checked."""
+        now, token = self.clock(), secrets.token_urlsafe(32)
         self.store.put({"pk": "LIVE#SESSION", "sk": hashlib.sha256(token.encode()).hexdigest(),
-                        "user_id": user["user_id"], "created_at": int(now),
+                        "user_id": user_id, "created_at": int(now),
                         "expires_at": int(now + SESSION_TTL)})
-        return token, user
+        return token
 
     def session(self, authorization):
         if not isinstance(authorization, str) or not authorization.startswith("Bearer "):

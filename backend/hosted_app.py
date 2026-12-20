@@ -10,6 +10,7 @@ Every record is the synthetic demo night. No real farmer data.
 import base64
 import hashlib
 import json
+import os
 import time
 
 from botocore.exceptions import ClientError
@@ -75,7 +76,9 @@ def build_live(table, s3, bucket, secret, sender, ses):
         raise RuntimeError("The live sign-in secret is missing or too short")
     if not sender or "@" not in sender:
         raise RuntimeError("PEHLE_MAIL_FROM must be a verified SES sender")
-    return LiveAPI(DynamoStore(table), secret, SesMailer(ses, sender), photos=S3Photos(s3, bucket))
+    live = LiveAPI(DynamoStore(table), secret, SesMailer(ses, sender), photos=S3Photos(s3, bucket))
+    live.guests = os.environ.get("PEHLE_LIVE_GUESTS", "on") != "off"
+    return live
 
 
 def build_server(table, s3, client, bucket, origins, trace=None, live=None):

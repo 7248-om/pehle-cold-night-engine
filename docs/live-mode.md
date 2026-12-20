@@ -40,6 +40,15 @@ Pressing **Invite** under **People** creates an active account and emails the pe
 
 The admin sees whether the email went out. If it could not be sent (for example an address that Amazon SES may not send to yet), the account still exists and the same text can be copied and passed on by hand. **Send invitation to <name>** repeats it for anyone who has not signed in, at most once every 10 minutes after a delivered one. Each attempt is in the audit log as `user.invite`. Invitations are not alert emails, so the pause switch does not stop them.
 
+## Demo sign-in without an account
+
+The sign-in page offers **Try as a farmer** and **Try as an admin**, for judges and anyone without a verified email. `backend/live/guest.py` gives each visitor a private copy: two made-up farms (one with a practice frost alert, one waiting for a real forecast), and a registration to approve. **See as admin / See as farmer** changes sides inside the same copy.
+
+- The copy runs the normal live code on a store that can only see its own `GUEST#<id>#` keys, so it cannot read or change a real person's data.
+- It has no email sender, no phone messages and no plant photo AI.
+- Everything expires after 24 hours (DynamoDB TTL). Demo photos are deleted after two days by a bucket rule for `live-photos/guest-` only.
+- At most 1000 copies are open at once. Set `PEHLE_LIVE_GUESTS=off` on the function to remove it.
+
 ## Two languages everywhere
 
 - **Website:** the हिन्दी / English switch is on every screen, including sign-in, the data notice and the waiting screen. The choice is kept on the device and saved to the person's account, so the next visit and their emails follow it. Server errors, reasons, crop names, dates and the audit log are translated in `frontend/src/live/hindi.js`. Names and notes that people typed stay as typed.

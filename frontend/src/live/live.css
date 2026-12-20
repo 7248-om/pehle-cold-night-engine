@@ -94,3 +94,8 @@
 .live-steps { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); }
 .live-skip { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--s3); }
 .live-skip p { margin: 0; flex: 1 1 16rem; }
+.live-guest { display: grid; gap: var(--s2); margin-top: var(--s4); padding-top: var(--s4); border-top: 1px solid var(--line); }
+.live-guest h2 { margin: 0; font-size: 1.05rem; }
+.live-guest p { margin: 0; }
+.live-guest-go { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: var(--s2); }
+.live-guest-note { margin: 0; padding: var(--s2) var(--s4); background: var(--warn-bg); color: var(--dawn-ink); font-size: var(--fs-sm); text-align: center; }
