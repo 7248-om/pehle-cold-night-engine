@@ -797,7 +797,7 @@ test("live farm comparison, work log and hourly estimates @phone", async ({ page
   expect(await seriousViolations(page)).toEqual([]);
 });
 
-test("live: a night without frost stays simple, with no plan tab @phone", async ({ page, request }) => {
+test("live: a night without frost shows the calm farm, with no plan tab @phone", async ({ page, request }) => {
   const { admin, email, farm } = await seed(request);
   const { farm: now } = await call(request, admin, "GET", `/v2/farms/${farm.farm_id}`);
   const { name, crop, stage, position, area_acres, value_inr } = now.fields.find(f => f.name === "High wheat");
@@ -808,7 +808,16 @@ test("live: a night without frost stays simple, with no plan tab @phone", async 
   await expect(page.getByTestId("live-clear")).toBeVisible();
   await expect(page.getByTestId("live-alert")).toHaveCount(0);
   await expect(page.getByRole("navigation").getByRole("button", { name: "My field" })).toHaveCount(0);
-  await expect(page.locator(".night-scene, .farm-work, .plant-check, .live-farm details")).toHaveCount(0);
+  await expect(page.locator(".farm-work, .plant-check, .live-farm details")).toHaveCount(0);
+  // The farm drawing shows the calm night too: the field, its forecast, and no frost at any hour.
+  const scene = page.locator(".night-scene");
+  await expect(scene.getByRole("listitem")).toContainText("High wheat");
+  for (let hour = 0; hour <= 8; hour++) {
+    await scene.getByLabel("Time of night").fill(String(hour));
+    await expect(scene.locator('[data-frost="true"]')).toHaveCount(0);
+  }
+  await expect(scene.getByTestId("scene-clock")).toHaveText("5:00 AM");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   expect(await seriousViolations(page)).toEqual([]);
 });
 
