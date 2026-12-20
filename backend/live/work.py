@@ -221,7 +221,8 @@ def route(api, method, rest, user, farm, body):
             for i in ids:
                 open_tasks[i]["done_at"] = api.stamp()
         else:
-            if now < datetime.fromisoformat(record["night"] + "T06:00:00+05:30") + timedelta(days=1):
+            # Practice weather may skip ahead to the morning. A real night never can.
+            if not record["simulated"] and now < datetime.fromisoformat(record["night"] + "T06:00:00+05:30") + timedelta(days=1):
                 bad("Morning observations open at 6 AM IST.")
             obs = body.get("observations")
             if not isinstance(obs, dict) or set(obs) != {f["field_id"] for f in record["fields"]} or any(

@@ -54,6 +54,8 @@ class TestWork(Live):
         self.assertEqual(len({t["field_id"] for t in updated["tasks"]}), len(updated["tasks"]))
         observation = dict(key=r["key"], revision=updated["revision"],
                            observations={f["field_id"]: "clear" for f in r["fields"]})
+        row = self.store.get("LIVE#WORK#" + self.f["owner_id"], r["key"])
+        self.store.put({**row, "simulated": False})  # a real night waits for 6 AM
         self.assertEqual(self.post("observe", **observation)[0], 400)
         self.clock[0] += timedelta(hours=14)
         self.ok(self.post("observe", **observation))
@@ -62,6 +64,14 @@ class TestWork(Live):
         self.assertEqual(data["work"][0]["observations"], observation["observations"])
         self.ok(self.call("POST", "/v2/me/delete", self.token, {"confirm_email": "ravi@example.org"}))
         self.assertFalse(self.store.query("LIVE#WORK#" + self.f["owner_id"]))
+
+    def test_practice_night_can_skip_to_the_morning_check(self):
+        r = self.save_plan()
+        self.assertTrue(r["simulated"])
+        seen = {f["field_id"]: "changes" for f in r["fields"]}
+        saved = self.ok(self.post("observe", key=r["key"], revision=r["revision"], observations=seen))["record"]
+        self.assertEqual((saved["observations"], saved["night"]), (seen, r["night"]))
+        self.assertTrue(saved["observed_at"])
 
     def test_setup_step_people_pump_times_and_pump_stopping(self):
         ask = {"people": 3, "hours_each": 2, "pump": [{"start": 3, "end": 10}]}
