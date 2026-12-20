@@ -90,3 +90,4 @@
 .live-farm-head :is(h2, p) { margin: 0; }
 .live-steps { scroll-margin-top: var(--s3); }
 .live-farm > details.card > summary { cursor: pointer; font-weight: 700; min-height: 44px; display: flex; align-items: center; }
+.live-farm-head h2:focus { outline: none; }

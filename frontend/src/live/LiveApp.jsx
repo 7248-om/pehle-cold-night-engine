@@ -175,7 +175,7 @@ function Consent({ version, onDone, say, signOut }) {
   );
 }
 
-const SCREENS = { tonight: FarmerTonight, farm: MyFarm, board: Board, farms: Farms, people: People,
+const SCREENS = { tonight: FarmerTonight, plan: FarmerTonight, farm: MyFarm, board: Board, farms: Farms, people: People,
   places: Places, audit: Audit, settings: Settings, crops: CropRules, data: MyData, messages: Messages };
 
 function FarmerEnrollment({ say, onJoin, busy, onSetup, onCancel }) {
@@ -236,19 +236,33 @@ export default function LiveApp() {
   const switchRole = village_id => change.run(async () => {
     const role = user.role === "admin" ? "farmer" : "admin";
     const result = await live("/me/role", { method: "PUT", body: { role, village_id } });
-    setJoining(false); setTab(null); setUser(result.user);
+    setJoining(false); home(); setUser(result.user);
   });
-  const [tab, setTab] = useState(null);
+  // The open tab is kept in the browser's history, so Back and reload work as on any website.
+  const [tab, setTab] = useState(() => window.history.state?.tab ?? null);
+  const [plans, setPlans] = useState({});  // farm id -> has something for the My field tab tonight
+  const [planFarm, setPlanFarm] = useState(null);
+  const go = useCallback((id, farmId = null) => {
+    if (window.history.state?.tab !== id) window.history.pushState({ tab: id }, "");
+    setTab(id); setPlanFarm(farmId); window.scrollTo(0, 0);
+  }, []);
+  const home = useCallback(() => { window.history.replaceState(null, ""); setTab(null); setPlans({}); setPlanFarm(null); }, []);
+  const reportPlan = useCallback((id, on) => setPlans(p => p[id] === on ? p : { ...p, [id]: on }), []);
+  useEffect(() => {
+    const moved = e => setTab(e.state?.tab ?? null);
+    window.addEventListener("popstate", moved);
+    return () => window.removeEventListener("popstate", moved);
+  }, []);
   const [checking, setChecking] = useState(Boolean(token.get()));
   const say = useCallback((en, hi) => (lang === "hi" ? hi : en), [lang]);
 
   const signOut = useCallback(async () => {
     try { await live("/auth/sign-out", { method: "POST", body: {} }); } catch { /* token removed below anyway */ }
-    token.clear(); setUser(null); setTab(null); setJoining(false); chosen.current = null;
-  }, []);
+    token.clear(); setUser(null); home(); setJoining(false); chosen.current = null;
+  }, [home]);
 
   // After the account is deleted the session is gone on the server too.
-  const signedOut = useCallback(() => { token.clear(); clearDraft(); setUser(null); setTab(null); }, []);
+  const signedOut = useCallback(() => { token.clear(); clearDraft(); setUser(null); home(); }, [home]);
 
   const load = useCallback(async () => {
     try {
@@ -271,11 +285,11 @@ export default function LiveApp() {
       : user.consent?.version !== version ? <Consent version={version} say={say} signOut={signOut} onDone={setUser} /> : null;
   if (before) return <LiveContext.Provider value={{ user, say, lang, setLang }}>{before}</LiveContext.Provider>;
 
-  const nav = navFor(user.role);
+  const nav = navFor(user.role, tab === "plan" || Object.values(plans).some(Boolean));
   const current = tab && SCREENS[tab] && nav.some(n => n[0] === tab) ? tab : nav[0][0];
   const Screen = SCREENS[current];
   return (
-    <LiveContext.Provider value={{ user, say, lang, setLang, signedOut, go: setTab }}>
+    <LiveContext.Provider value={{ user, say, lang, setLang, signedOut, go, page: current, plans, planFarm, reportPlan }}>
       <div className="app live-app">
         <a className="skip-link" href="#main">{say("Skip to content", "सीधे सामग्री पर जाएँ")}</a>
         <header className="live-header">
@@ -295,12 +309,12 @@ export default function LiveApp() {
         <nav aria-label={say("Sections", "भाग")} className="live-nav">
           <ul>{nav.map(([id, en, hi]) => (
             <li key={id}><button type="button" aria-current={id === current ? "page" : undefined}
-              onClick={() => { setJoining(false); setTab(id); }}>{say(en, hi)}</button></li>))}</ul>
+              onClick={() => { setJoining(false); go(id); }}>{say(en, hi)}</button></li>))}</ul>
         </nav>
         <main id="main" className="live-main" key={user.role}>
           <Notice error={change.error} />
           {joining && user.role === "admin" ? <FarmerEnrollment say={say} busy={change.busy} onJoin={switchRole}
-            onSetup={() => { setJoining(false); setTab("places"); }}
+            onSetup={() => { setJoining(false); go("places"); }}
             onCancel={() => { setJoining(false); change.setError(null); }} /> : <Screen />}
         </main>
         <footer className="live-footer small muted">

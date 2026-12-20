@@ -1,4 +1,5 @@
-// The farmer's Tonight page. It uses the demo's own screens (alert, night drawing, plant helper, three steps,
+// The farmer's Tonight and My field tabs, in the demo's order: the alert first, then "See what to do" opens My field
+// (night drawing, what you have, jobs, what-if). My field is there only once an alert is opened or a plan is saved. On a night without frost it stays a short all-clear. It uses the demo's own screens (alert, night drawing, plant helper, three steps,
 // morning check, what-if) with this farm's forecast, fields and saved work. Nothing here comes from the replay.
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { LanguageProvider } from "../langContext.jsx";
@@ -63,8 +64,9 @@ function useNow(asOf) {
   return new Date(from.at + performance.now() - from.seen).toISOString();
 }
 
-export default function LiveFarm({ farm, crops, village, reloadFarms, plantCheck }) {
-  const { say, lang, user } = useLive();
+// Both tabs use one mounted farm, so queued work is not lost when the farmer moves between them.
+export default function LiveFarm({ farm, crops, village, reloadFarms, page }) {
+  const { say, lang, user, go, planFarm, reportPlan } = useLive();
   const path = `/farms/${farm.farm_id}`;
   const tonight = useResource(`${path}/tonight`);
   const work = useResource(`${path}/work`);
@@ -73,7 +75,7 @@ export default function LiveFarm({ farm, crops, village, reloadFarms, plantCheck
   const { records, pending, busy, error, notice, send, post } = useFarmWork(farm, work.data?.records);
   const now = useNow(data?.as_of);
   const [proposal, setProposal] = useState(null);
-  const steps = useRef(null);
+  const top = useRef(null);
 
   const current = data?.status === "ok" ? records?.find(r => r.night === data.night && r.simulated === data.simulated) : null;
   const last = data && records?.find(r => r.night === dayBefore(data.night));
@@ -103,7 +105,18 @@ export default function LiveFarm({ farm, crops, village, reloadFarms, plantCheck
   const past = useMemo(() => (records ?? []).filter(r => r.observed_at).map(r => ({
     farm_id: farm.farm_id, night: r.night, observed_at: r.observed_at, simulated: r.simulated, observations: r.observations })), [records]);
 
+  // Moving between the two pages starts at the top, for eyes and for screen readers.
+  useEffect(() => {
+    if (page !== "plan" || planFarm !== farm.farm_id || !data) return;
+    top.current?.focus({ preventScroll: true });
+    // With several farms, go down to the one whose alert was tapped.
+    if (top.current?.getBoundingClientRect().top > window.innerHeight / 2) top.current.scrollIntoView({ block: "start" });
+  }, [page, planFarm, !data]);
+  const ready = data && records ? data.status === "ok" && !!(data.alert?.status === "active" && data.alert.opened_at || current) : null;
+  useEffect(() => { if (ready != null) reportPlan(farm.farm_id, ready); }, [ready, farm.farm_id, reportPlan]);
+
   const again = () => { reloadFarms(); tonight.reload(); work.reload(); };
+  if (page === "plan" && ready === false) return null;
   if (!data) return <section className="card"><h2>{farm.name}</h2>
     {tonight.error ? <Notice error={tonight.error} /> : <p aria-busy="true">{say("Checking…", "जाँच हो रही है…")}</p>}</section>;
 
@@ -134,6 +147,7 @@ export default function LiveFarm({ farm, crops, village, reloadFarms, plantCheck
   const ok = data.status === "ok";
   const night = ok ? tonightNight({ farm, data, record: current, proposal, now, queued: pending?.key === current?.key ? pending?.field_ids : null }) : null;
   const names = namesOf(farm, current);
+  const frost = !!night?.alert, plan = page === "plan" && !!night;
   const jobs = current ? current.tasks.filter(t => !t.done_at) : data.tasks ?? [];
   const spoken = spokenPlan(farm, data, jobs, changed, say);
   if (night?.alert) night.alert.spoken_en = night.alert.spoken_hi = spoken;
@@ -147,14 +161,14 @@ export default function LiveFarm({ farm, crops, village, reloadFarms, plantCheck
 
   return <section className="live-farm" id={`tonight-${farm.farm_id}`} aria-label={farm.name}>
     <header className="live-farm-head">
-      <div><p className="eyebrow">{say(`Night of ${data.night}`, `${data.night} की रात`)}</p><h2>{farm.name}</h2></div>
+      <div><p className="eyebrow">{say(`Night of ${data.night}`, `${data.night} की रात`)}</p><h2 ref={top} tabIndex={-1}>{farm.name}</h2></div>
       <Button onClick={again}>{say("Check again", "फिर जाँचें")}</Button>
     </header>
     {data.simulated && ok && <p className="live-warn">{data.forecast_source?.startsWith("Practice")
       ? say("Practice weather: a simulated cold night for training. Not a real warning.", "अभ्यास मौसम: प्रशिक्षण के लिए नकली ठंडी रात। यह असली चेतावनी नहीं है।")
       : say(`Test forecast (${data.forecast_source}). Not real weather.`, `परीक्षण पूर्वानुमान (${data.forecast_source})। असली मौसम नहीं।`)}</p>}
     {data.status === "no_fields" && <EmptyState title={say("Add your fields first", "पहले अपने खेत जोड़ें")} />}
-    {!night?.alert && morning}
+    {!plan && !frost && morning}
     {data.status === "no_forecast" && <EmptyState title={say("No forecast for tonight yet", "आज रात का पूर्वानुमान अभी नहीं")}>
       {say("Forecasts are fetched every hour from 3 PM. Your coordinator can fetch one now.",
         "पूर्वानुमान दोपहर 3 बजे से हर घंटे आता है। आपके समन्वयक अभी ला सकते हैं।")}</EmptyState>}
@@ -162,29 +176,30 @@ export default function LiveFarm({ farm, crops, village, reloadFarms, plantCheck
       await live(`${path}/forecast`, { method: "POST", body: {} });
       tonight.reload();
     })}>{say("Fetch tonight’s weather", "आज रात का मौसम लाएँ")}</Button>}
-    {!night?.alert && <LiveListen text={spoken} />}
+    {!plan && !frost && <LiveListen text={spoken} />}
     <Notice error={act.error || work.error} />
 
     <AsLive names={names} simulated={data.simulated} source={data.forecast_source}>
-      {night && <div data-testid={night.alert ? "live-alert" : "live-clear"}><AlertScreen night={night} busy={act.busy}
+      {night && !plan && <div data-testid={frost ? "live-alert" : "live-clear"}><AlertScreen night={night} busy={act.busy}
         onOpen={() => act.run(async () => { await live(`${path}/alert/opened`, { method: "PUT", body: {} }); tonight.reload(); })}
-        onNext={() => steps.current?.scrollIntoView({ block: "start" })} /></div>}
-      {night && <LiveNight data={data} lang={lang} heading="h2" completed={night.completed} tasks={current && night.tasks} />}
-      {plantCheck && <PlantCheck helper={plantHelper} />}
+        onNext={() => go("plan", farm.farm_id)} /></div>}
+      {current && !frost && !plan && <Button onClick={() => go("plan", farm.farm_id)}>{say("See my saved plan", "मेरी सहेजी योजना देखें")}</Button>}
+      {plan && <LiveNight data={data} lang={lang} heading="h2" completed={night.completed} tasks={current && night.tasks} />}
+      {plan && <PlantCheck helper={plantHelper} />}
       {pending && <div className="live-warn" role="status">
         <p>{say("Work queued. Stay on this screen until connected. Leaving discards unsynced changes.",
           "काम भेजना बाकी है। नेटवर्क आने तक इसी स्क्रीन पर रहें। बाहर जाने पर बदलाव खो जाएँगे।")}</p>
         <Button disabled={busy} onClick={() => post("complete", pending)}>{say("Retry sync", "फिर भेजें")}</Button>
       </div>}
-      {night && records && (night.alert?.opened_at || current) && <div ref={steps} className="live-steps">
+      {plan && records && <div className="live-steps">
         <FarmSchedule key={[current?.key, current?.revision, data.forecast_fetched_at, farm.revision].join("/")} night={night}
           runId={`live/${farm.farm_id}/${data.night}`} person={person} write={writer(current)} onSaved={() => {}} locked={busy || (!current && data.stale)} /></div>}
-      {night?.alert && morning}
-      {night && <LazyDetails className="card" summary={say("Explore a separate what-if scenario", "अलग स्थिति आज़माएँ")}>
+      {!plan && frost && morning}
+      {plan && <LazyDetails className="card" summary={say("Explore a separate what-if scenario", "अलग स्थिति आज़माएँ")}>
         <WhatIf source={source} asOf={now} night={night} past={past} /></LazyDetails>}
     </AsLive>
 
-    {ok && <details className="card">
+    {plan && <details className="card">
       <summary>{say("More: temperatures, plan comparison and past nights", "और: तापमान, योजनाओं की तुलना और पिछली रातें")}</summary>
       <div className="work-panel">
         <FieldTable data={data} />
@@ -198,8 +213,8 @@ export default function LiveFarm({ farm, crops, village, reloadFarms, plantCheck
           <ul>{data.assumptions.map(a => <li key={a}>{serverText(a, lang)}</li>)}</ul></details>
       </div>
     </details>}
-    {!ok && records?.length > 0 && <details className="card"><summary>{say("Past nights", "पिछली रातें")}</summary>
-      <div className="work-panel"><History rows={records} pending={pending} farm={farm} data={data} busy={busy} post={post} />
+    {!plan && !frost && records?.some(r => r.key !== current?.key) && <details className="card"><summary>{say("Past nights", "पिछली रातें")}</summary>
+      <div className="work-panel"><History rows={records.filter(r => r.key !== current?.key)} pending={pending} farm={farm} data={data} busy={busy} post={post} />
         {notice && <p role="status">{notice}</p>}<Notice error={error} /></div></details>}
   </section>;
 }

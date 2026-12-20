@@ -4,6 +4,8 @@ import { blankField, fieldPayload, fitWithin, navFor, rupees } from "../src/live
 
 test("navigation follows the role", () => {
   assert.deepEqual(navFor("farmer").map(n => n[0]), ["tonight", "messages", "farm", "data"]);
+  assert.deepEqual(navFor("farmer", true).map(n => n[0]), ["tonight", "plan", "messages", "farm", "data"]);
+  assert.ok(!navFor("admin", true).some(n => n[0] === "plan"));
   assert.ok(!navFor("coordinator").some(n => n[0] === "audit"));
   assert.equal(navFor("admin").at(-2)[0], "audit");
   assert.ok(["admin", "coordinator", "farmer"].every(r => navFor(r).at(-1)[0] === "data"));

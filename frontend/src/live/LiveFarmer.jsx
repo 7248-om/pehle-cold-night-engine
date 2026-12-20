@@ -60,17 +60,20 @@ export function TonightCard({ farm, crops }) {
 }
 
 export function FarmerTonight() {
-  const { say } = useLive();
+  const { say, page, plans, go } = useLive();
   const farms = useResource("/farms");
   const crops = useResource("/crops");
   const villages = useResource("/villages");
+  // Nothing to plan (no opened alert, no saved plan): My field hands back to Tonight.
+  const none = page === "plan" && !!farms.data && farms.data.farms.every(f => plans[f.farm_id] === false);
+  useEffect(() => { if (none) { window.history.replaceState({ tab: "tonight" }, ""); go("tonight"); } }, [none, go]);
   if (farms.error && !farms.data) return <Notice error={farms.error} />;
   if (!farms.data) return <p aria-busy="true">…</p>;
   if (!farms.data.farms.length) return <EmptyState title={say("No farm yet", "अभी कोई खेत नहीं")}>
     {say("Add your fields under My farm to get tonight's frost check.", "आज रात की पाला जाँच के लिए “मेरा खेत” में अपने खेत जोड़ें।")}</EmptyState>;
   return <>
-    <UnreadMessages />
-    {farms.data.farms.map((f, i) => <LiveFarm key={f.farm_id} farm={f} crops={crops.data?.crops} reloadFarms={farms.reload} plantCheck={i === 0}
+    {page !== "plan" && <UnreadMessages />}
+    {farms.data.farms.map(f => <LiveFarm key={f.farm_id} farm={f} crops={crops.data?.crops} reloadFarms={farms.reload} page={page}
       village={villages.data?.villages.find(v => v.village_id === f.village_id)} />)}
   </>;
 }
