@@ -18,7 +18,7 @@ Then open <http://localhost:5173/?app=live> (or press *Sign in with your account
 
 - `bootstrap-admin` works once, on an empty store. After that, invite people from **People**, or let farmers register.
 - Data is kept in `backend/.live/store.json` (git-ignored, file mode 600). Delete the folder to start over.
-- **Sign-in codes print in the API server's terminal** (`[pehle live] sign-in code for …`). Sending them by email needs Amazon SES (below).
+- **Sign-in codes print in the API server's terminal** (`[pehle live] sign-in code for …`). To email them from this machine, put `GMAIL_USER` and a Google [app password](https://myaccount.google.com/apppasswords) as `GMAIL_APP_PASSWORD` in `.env` and restart. Alerts and invites are then emailed too. The hosted site uses Amazon SES (below).
 - The server fetches every zone's forecast once an hour from 3 PM to 7 AM IST and re-checks its farms. Set `PEHLE_LIVE_REFRESH_MINUTES=0` to turn this off, or another number of minutes. Staff can also press **Fetch forecast** on the Tonight board.
 
 ## How farmers join

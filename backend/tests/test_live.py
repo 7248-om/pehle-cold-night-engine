@@ -747,6 +747,44 @@ class TestHtmlEmails(Live):
         self.assertNotIn("Html", plain)
         self.assertEqual(Client.calls[0]["Message"]["Subject"]["Charset"], "UTF-8")
 
+    def test_gmail_sends_codes_and_alerts_but_never_to_made_up_addresses(self):
+        from live.auth import GmailMailer, local_mailer
+        sent = []
+
+        class Server:
+            def __init__(self, host, port, **kwargs):
+                self.where = (host, port)
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def login(self, user, password):
+                sent.append((self.where, user, password))
+
+            def send_message(self, message):
+                sent.append(message)
+
+        out = io.StringIO()
+        mailer = GmailMailer("pehle@gmail.com", "app-pass", stream=out, connect=Server)
+        mailer.send_code("ravi@village.in", "123456")
+        mailer.send_notice("ravi@village.in", "Frost · पाला", "Plain", html="<p>Styled</p>")
+        mailer.send_code("farmer@example.org", "654321")
+        self.assertEqual(sent[0], (("smtp.gmail.com", 465), "pehle@gmail.com", "app-pass"))
+        self.assertEqual(len(sent), 4)
+        self.assertIn("123456", sent[1].get_body(("plain",)).get_content())
+        self.assertEqual((sent[3]["To"], sent[3]["Subject"]), ("ravi@village.in", "Frost · पाला"))
+        self.assertIn("Styled", sent[3].get_body(("html",)).get_content())
+        self.assertIn("654321", out.getvalue())
+        self.assertNotIn("app-pass", out.getvalue())
+
+        keys = {"GMAIL_USER": "pehle@gmail.com", "GMAIL_APP_PASSWORD": "abcd efgh ijkl mnop"}
+        self.assertEqual(local_mailer(keys)[0].password, "abcdefghijklmnop")
+        self.assertEqual([local_mailer({})[0].kind, local_mailer(keys, outbox="box")[0].kind,
+                          local_mailer({**keys, "GMAIL_USER": "pehle"})[0].kind], ["console"] * 3)
+
 
 class TestPracticeWeather(Live):
     """A simulated cold night per zone, for training and videos. Accounts and farms stay real."""

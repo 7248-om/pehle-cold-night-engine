@@ -386,22 +386,27 @@ LIVE_DIR = Path(os.environ.get("PEHLE_LIVE_DIR") or ROOT / ".live")
 
 
 def live_api():
-    """Live mode on this machine: a private JSON store in backend/.live and console sign-in codes.
+    """Live mode on this machine: a private JSON store in backend/.live. Sign-in codes print in
+    the console, and are emailed too when .env has a Gmail account.
 
     Browser tests set PEHLE_LIVE_DIR to a throwaway folder, PEHLE_LIVE_OUTBOX to read codes,
     and PEHLE_LIVE_FAKE_FORECAST=cold|mild|down so they never call Open-Meteo.
     """
     from live.api import LiveAPI
-    from live.auth import ConsoleMailer, load_secret
+    from live.auth import load_secret, local_mailer
     from live.photos import LocalPhotos
     from live.store import FileStore
+    from whatsapp import load_settings
 
+    mailer, mail_note = local_mailer(load_settings(names=("GMAIL_USER", "GMAIL_APP_PASSWORD")),
+                                     outbox=os.environ.get("PEHLE_LIVE_OUTBOX"))
+    print(mail_note, flush=True)
     fetcher = None
     if os.environ.get("PEHLE_LIVE_FAKE_FORECAST"):
         from live.testing import fake_fetcher
         fetcher = fake_fetcher(os.environ["PEHLE_LIVE_FAKE_FORECAST"])
     return LiveAPI(FileStore(LIVE_DIR / "store.json"), load_secret(LIVE_DIR),
-                   ConsoleMailer(outbox=os.environ.get("PEHLE_LIVE_OUTBOX")), fetcher=fetcher,
+                   mailer, fetcher=fetcher,
                    codes_per_window=int(os.environ.get("PEHLE_LIVE_CODES_PER_WINDOW", "3")),
                    photos=LocalPhotos(LIVE_DIR / "photos"))
 
