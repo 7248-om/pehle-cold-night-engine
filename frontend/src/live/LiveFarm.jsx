@@ -1,11 +1,13 @@
 // The farmer's Tonight and My field tabs, in the demo's order: the alert first, then "See what to do" opens My field
-// (night drawing, what you have, jobs, what-if). My field is there only once an alert is opened or a plan is saved. On a night without frost it stays a short all-clear. It uses the demo's own screens (alert, night drawing, plant helper, three steps,
-// morning check, what-if) with this farm's forecast, fields and saved work. Nothing here comes from the replay.
+// (night drawing, what you have, jobs). My field is there only once an alert is opened or a plan is saved. On a night
+// without frost it stays a short all-clear. It uses the demo's own screens (alert, night drawing, plant helper, three
+// steps, morning check) with this farm's forecast, fields and saved work. Nothing here comes from the replay.
+// The demo's what-if panel is left out: it asks and compares the same things as the steps and "More" below.
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { LanguageProvider } from "../langContext.jsx";
 import { LiveNight } from "../NightScene.jsx";
 import AlertScreen from "../screens/AlertScreen.jsx";
-import { WhatIf } from "../screens/FieldPlanScreen.jsx";
+import FarmSuggestions from "../screens/FarmSuggestions.jsx";
 import FarmSchedule from "../screens/FarmSchedule.jsx";
 import PlantCheck from "../screens/PlantCheck.jsx";
 import { Button, EmptyState } from "../ui/index.jsx";
@@ -50,6 +52,7 @@ function AsLive({ names, simulated, source, children }) {
       simulatedData: !simulated ? say("Open-Meteo forecast", "Open-Meteo पूर्वानुमान")
         : source?.startsWith("Practice") ? say("Practice weather · simulated", "अभ्यास मौसम · नकली") : say("Test forecast", "परीक्षण पूर्वानुमान"),
       demoPlaceholder: say("Limit: placeholder, not reviewed", "सीमा: अस्थायी, जाँची नहीं गई"),
+      alertDeadlineRule: say("2 hours before the first likely frost hour · estimate", "पाले के पहले संभावित घंटे से 2 घंटे पहले · अनुमान"),
       fieldPlaceholders: say("Hours, costs and benefits are placeholder estimates.", "घंटे, खर्च और फ़ायदे अस्थायी अनुमान हैं।"),
     },
   } }), [lang, setLang, say, JSON.stringify(names), simulated, source]);
@@ -65,7 +68,7 @@ function useNow(asOf) {
 }
 
 // Both tabs use one mounted farm, so queued work is not lost when the farmer moves between them.
-export default function LiveFarm({ farm, crops, village, reloadFarms, page }) {
+export default function LiveFarm({ farm, crops, village, reloadFarms, page, onRead }) {
   const { say, lang, user, go, planFarm, reportPlan } = useLive();
   const path = `/farms/${farm.farm_id}`;
   const tonight = useResource(`${path}/tonight`);
@@ -93,16 +96,6 @@ export default function LiveFarm({ farm, crops, village, reloadFarms, page }) {
     return () => { alive = false; };
   }, [changed, open, data?.forecast_fetched_at, current?.key, current?.revision, farm.revision]);
 
-  const source = useMemo(() => {
-    const get = (view, o) => live(`${path}/what-if/${view}?` + new URLSearchParams(Object.entries(o).filter(([, v]) => v != null && v !== "")));
-    const hours = o => ({ crew_hours: o.crewHours, pump_hours: o.pumpHours });
-    const nights = data ? [0, 1, 2, 3].reduce(list => [...list, list.length ? dayBefore(list.at(-1)) : data.night], []) : [];
-    return { id: farm.farm_id, start: nights.slice(0, 2).sort(),
-      choices: nights.map((id, i) => ({ id, labelEn: i ? id : `${id} · tonight`, labelHi: i ? id : `${id} · आज रात` })),
-      plan: o => get("plan", { ...hours(o), conservative: o.conservative || null }),
-      compare: o => get("compare", { ...hours(o), target: o.target, pump_down: o.pumpDown }),
-      nights: o => get("nights", { ...hours(o), conservative: o.conservative || null, nights: o.nights.join(",") }) };
-  }, [path, farm.revision, data?.night, data?.forecast_fetched_at]);
   const past = useMemo(() => (records ?? []).filter(r => r.observed_at).map(r => ({
     farm_id: farm.farm_id, night: r.night, observed_at: r.observed_at, simulated: r.simulated, observations: r.observations })), [records]);
 
@@ -183,7 +176,7 @@ export default function LiveFarm({ farm, crops, village, reloadFarms, page }) {
 
     <AsLive names={names} simulated={data.simulated} source={data.forecast_source}>
       {night && !plan && <div data-testid={frost ? "live-alert" : "live-clear"}><AlertScreen night={night} busy={act.busy}
-        onOpen={() => act.run(async () => { await live(`${path}/alert/opened`, { method: "PUT", body: {} }); tonight.reload(); })}
+        onOpen={() => act.run(async () => { await live(`${path}/alert/opened`, { method: "PUT", body: {} }); tonight.reload(); onRead(); })}
         onNext={() => go("plan", farm.farm_id)} /></div>}
       {current && !frost && !plan && <Button onClick={() => go("plan", farm.farm_id)}>{say("See my saved plan", "मेरी सहेजी योजना देखें")}</Button>}
       {plan && <LiveNight data={data} lang={lang} heading="h2" completed={night.completed} tasks={current && night.tasks} />}
@@ -203,8 +196,7 @@ export default function LiveFarm({ farm, crops, village, reloadFarms, page }) {
           night={early ? practiceMorning({ farm, record: current, data, queued: night.queued }) : night}
           runId={`live/${farm.farm_id}/${data.night}`} person={person} write={writer(current)} onSaved={() => {}} locked={busy || (!current && data.stale)} /></div>}
       {!plan && frost && morning}
-      {plan && <LazyDetails className="card" summary={say("Explore a separate what-if scenario", "अलग स्थिति आज़माएँ")}>
-        <WhatIf source={source} asOf={now} night={night} past={past} /></LazyDetails>}
+      {plan && past.length > 0 && <FarmSuggestions farmId={farm.farm_id} fields={data.fields} currentNight={data.night} saved={past} />}
     </AsLive>
 
     {plan && <details className="card">
@@ -225,10 +217,4 @@ export default function LiveFarm({ farm, crops, village, reloadFarms, page }) {
       <div className="work-panel"><History rows={records.filter(r => r.key !== current?.key)} pending={pending} farm={farm} data={data} busy={busy} post={post} />
         {notice && <p role="status">{notice}</p>}<Notice error={error} /></div></details>}
   </section>;
-}
-
-// Loads its content the first time it is opened.
-function LazyDetails({ summary, className, children }) {
-  const [seen, show] = useState(false);
-  return <details className={className} onToggle={e => e.currentTarget.open && show(true)}><summary>{summary}</summary>{seen && children}</details>;
 }

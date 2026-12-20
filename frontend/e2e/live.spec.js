@@ -454,6 +454,8 @@ test("live: the farmer reads the frost alert message in the app @phone", async (
   await expect(message).toContainText("Practice");  // the test forecast is not real weather, and says so
   await expect(message).toContainText("Frost risk tonight on Test farm");
   await expect(message).toContainText("Advice is guidance only");
+  await expect(message).not.toContainText("http");  // the email's link and "Open Pehle" line stay in the email
+  await expect(message).not.toContainText("Open Pehle");
   expect(await seriousViolations(page)).toEqual([]);
   if (testInfo.project.name === "phone") {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
@@ -670,6 +672,8 @@ test("live: a frost alert gives the farmer the demo's steps, with their own fiel
   await expect(work).toHaveCount(0);  // like the demo, the steps open with the message
   await say("Open message").click();
   await expect(alert).toContainText("This is a practice alert.");
+  await expect(alert).not.toContainText("demo");
+  await expect(page.locator(".live-unread")).toHaveCount(0);  // opening the alert also read its message
   await expect(alert).toContainText("Fields at risk");
   await expect(alert).toContainText("Forecast from");
   // Nothing else crowds the alert. The next tab appears once the message is open, and its button leads there.
@@ -739,16 +743,23 @@ test("live: a frost alert gives the farmer the demo's steps, with their own fiel
   await say("Back to tonight").click();
   await expect(work.getByRole("heading", { name: "Tonight’s work" })).toBeVisible();
 
-  // The plant photo helper and the what-if scenario are here too.
+  // The plant photo helper is here too.
   await page.getByText("Is a plant sick? Ask with a photo").click();
   await expect(page.getByText(/The AI helper is not set up|Photo of the sick part/).first()).toBeVisible();
-  await page.getByText("Explore a separate what-if scenario").click();
-  await expect(page.getByTestId("which-field-waits")).toContainText(/Low potato|High wheat/);
-  await page.getByText("Compare strategies, costs and pump outages").click();
-  await expect(page.getByTestId("farm-compare")).toContainText("Preview only");
-  await page.getByText("Compare multiple nights").click();
-  await expect(page.locator(".mn-card")).toHaveCount(2);
+  // Each question and tool appears once: no second "what you have", comparison, layout or list of nights.
+  await page.getByText("More: temperatures, plan comparison and past nights").click();
+  await page.evaluate(() => document.querySelectorAll("details").forEach(d => { d.open = true; }));
+  const titles = await page.locator("main").locator("h2, h3, summary").allInnerTexts();
+  expect(titles.filter((x, i) => titles.indexOf(x) !== i)).toEqual([]);
+  expect(titles.filter(x => /Compare/.test(x))).toEqual(["Compare strategies & pump outages"]);
+  await expect(page.getByText(/what-if scenario|Compare multiple nights|Farm layout/)).toHaveCount(0);
+  expect((await page.locator("main").innerText()).match(/.{0,40}\bdemo\b.{0,40}/gi)).toBeNull();
   await fits();
+  await page.getByRole("button", { name: "हिन्दी" }).click();
+  await expect(page.getByRole("navigation").getByRole("button", { name: "खेत", exact: true })).toBeVisible();
+  await page.evaluate(() => document.querySelectorAll("details").forEach(d => { d.open = true; }));
+  expect(await leftovers(page, "hi", ["Low potato", "High wheat", "Test farm", "Test Farmer", "Pehle", "Open-Meteo", "GFS", "ICON", "IST",
+    "Synthetic test forecast", "Google", "Gemini"])).toEqual([]);
   expect(await seriousViolations(page)).toEqual([]);
 });
 

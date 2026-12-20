@@ -24,3 +24,6 @@
   body:has(.work-print) *:not(:has(.work-print), .work-print, .work-print *) { display:none!important; }
   body:has(.work-print) :has(.work-print) { display:block!important; padding:0; margin:0; border:0; box-shadow:none; }
 }
+/* Whole words in tables: on a phone the table scrolls sideways inside its own box instead. */
+.live-farm .live-table th, .live-farm .live-table td { overflow-wrap: normal; word-break: normal; }
+.live-farm .live-table { min-width: 30rem; }
