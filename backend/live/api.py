@@ -15,7 +15,7 @@ from urllib.parse import parse_qs, urlsplit
 from .auth import Auth, AuthError, normal_email
 from .night import (POSITIONS, crop_rules, default_costs, fetch_forecast, ist_now, night_key,
                     refresh_due, tonight)
-from . import notify, practice
+from . import guest, notify, practice
 from .photos import PhotoError, clean_jpeg
 from .store import Conflict
 
@@ -101,6 +101,7 @@ class LiveAPI:
         # Local only: sends a new frost alert to the one phone in .env. See backend/whatsapp.py.
         self.phone = None
         self.phone_status = None
+        self.guests = True  # demo sign-in without an account; see guest.py
         self.plant = None  # plant_check.PlantChecker when a Gemini key is set
 
     def stamp(self):
@@ -367,6 +368,20 @@ class LiveAPI:
         url = urlsplit(path)
         parts = url.path.strip("/").split("/")[1:]  # drop "v2"
         query = {k: v[-1] for k, v in parse_qs(url.query).items()}
+        if parts == ["auth", "guest"] and method == "POST":
+            only(body, ("role", "language"), ("role",))
+            if not self.guests:
+                raise LiveProblem(404, "NOT_FOUND", "Unknown route.")
+            if body["role"] not in ("admin", "farmer"):
+                bad("Choose admin or farmer.")
+            if body.get("language", "en") not in LANGS:
+                bad("language must be hi or en.")
+            return 201, guest.enter(self, body["role"], body.get("language", "en"), authorization)
+        visitor = guest.find(self, authorization) if self.guests else None
+        if visitor:  # from here on only the visitor's own copy is reachable
+            if visitor[0] is None:
+                raise LiveProblem(401, "UNAUTHENTICATED", "This demo has ended. Start a new one.")
+            return visitor[0]._route(method, path, visitor[2], body)
         if parts[:1] == ["auth"]:
             return self._auth(method, parts[1:], authorization, body)
         if parts == ["public", "villages"] and method == "GET":
@@ -549,7 +564,7 @@ class LiveAPI:
         saved = self.save("USERS", target["user_id"], {**target, "invited_at": self.stamp(),
                                                        "invite_emailed": error is None}, target["revision"])
         self.audit(actor, "user.invite", target["user_id"], {"emailed": error is None, **({"error": error} if error else {})})
-        return {"user": self.public(saved), "invite": {"emailed": error is None, "printed": self.auth.mailer.kind == "console",
+        return {"user": self.public(saved), "invite": {"emailed": error is None, "printed": self.auth.mailer.kind == "console", "off": self.auth.mailer.kind == "off",
                                                        "subject": subject, "text": body}}
 
     # ---------- /v2/users ----------

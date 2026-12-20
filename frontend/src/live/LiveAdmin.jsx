@@ -190,7 +190,9 @@ function InviteResult({ result }) {
     catch { document.getElementById("invite-text")?.select(); }  // no clipboard access: the text is selected instead
   };
   return <div className="live-form" data-testid="invite-result">
-    <p role="status" className={invite.emailed ? "live-ok" : "live-warn"}>{!invite.emailed
+    <p role="status" className={invite.emailed ? "live-ok" : "live-warn"}>{invite.off
+      ? say(`${user.name} was added. The demo sends no email; this is the message they would get.`,
+        `${user.name} जुड़ गए। डेमो में ईमेल नहीं जाता; उन्हें यह संदेश मिलता।`) : !invite.emailed
       ? say(`${user.name} can sign in, but the email to ${user.email} could not be sent. Send them this message yourself.`,
         `${user.name} साइन इन कर सकते हैं, पर ${user.email} पर ईमेल नहीं जा सका। यह संदेश उन्हें खुद भेजें।`)
       : invite.printed

@@ -48,6 +48,10 @@ Resources:
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
+      # Demo visitors' photos only. Real farmers' photos never start with guest-.
+      LifecycleConfiguration:
+        Rules:
+          - {Id: DemoPhotos, Status: Enabled, Prefix: live-photos/guest-, ExpirationInDays: 2}
       OwnershipControls:
         Rules:
           - ObjectOwnership: BucketOwnerEnforced

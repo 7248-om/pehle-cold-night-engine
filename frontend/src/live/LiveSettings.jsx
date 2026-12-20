@@ -33,6 +33,8 @@ export function Settings() {
         "चेतावनी ऐप में हमेशा दिखती है। ये सेटिंग उसके साथ जाने वाले ईमेल के लिए हैं।")}>
       {form.paused && <p className="live-warn" role="status">{say("All alert emails are paused", "सभी चेतावनी ईमेल रुके हैं")}
         {form.paused_reason ? ` · ${form.paused_reason}` : ""}</p>}
+      {res.data.email === "off" && <p className="small muted">{say("The demo never sends email, whatever is chosen here.",
+        "यहाँ कुछ भी चुनें, डेमो कभी ईमेल नहीं भेजता।")}</p>}
       {consoleOnly && <p className="small muted">{say("This server has no email service: messages are printed in the server terminal only.",
         "इस सर्वर पर ईमेल सेवा नहीं है: संदेश केवल सर्वर टर्मिनल में छपते हैं।")}</p>}
       <form className="live-form" onSubmit={save} aria-label={say("Alert settings", "चेतावनी सेटिंग")}>

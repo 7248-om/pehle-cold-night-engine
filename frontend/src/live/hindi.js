@@ -11,6 +11,8 @@ export const EXACT = {
   "Enter the 6-digit code.": "6 अंकों का कोड लिखें।",
   "That code is wrong or has expired. Ask for a new one.": "कोड गलत है या उसका समय निकल गया। नया कोड माँगें।",
   "We could not send the email to this address. Ask your coordinator to add it, then try again.": "इस पते पर ईमेल नहीं भेज सके। समन्वयक से इसे जुड़वाएँ, फिर कोशिश करें।",
+  "Too many demos are open right now. Try again later.": "अभी बहुत से डेमो खुले हैं। थोड़ी देर बाद कोशिश करें।",
+  "This demo has ended. Start a new one.": "यह डेमो खत्म हो गया है। नया शुरू करें।",
   "Sign in again.": "फिर से साइन इन करें।",
   "Your registration is waiting for approval.": "आपका पंजीकरण मंज़ूरी का इंतज़ार कर रहा है।",
   "Accept the data notice first.": "पहले जानकारी की सूचना स्वीकार करें।",

@@ -118,6 +118,15 @@ function SignIn({ onDone, say, lang }) {
           </form>
         )}
         <Notice error={error} />
+        {step === "email" && <section className="live-guest" aria-labelledby="guest-title">
+          <h2 id="guest-title">{say("Just looking? Try the demo", "बस देखना है? डेमो आज़माएँ")}</h2>
+          <p className="small">{say("No email needed. You get your own copy with made-up farmers. Nothing you do here reaches real farmers, and it is deleted after a day.",
+            "ईमेल की ज़रूरत नहीं। आपको काल्पनिक किसानों वाली अपनी अलग कॉपी मिलेगी। यहाँ किया कुछ भी असली किसानों तक नहीं पहुँचता और एक दिन बाद मिट जाता है।")}</p>
+          <div className="live-guest-go">{[["farmer", "Try as a farmer", "किसान बनकर देखें"], ["admin", "Try as an admin", "एडमिन बनकर देखें"]].map(([role, en, hi]) =>
+            <Button key={role} busy={busy} onClick={() => run(async () => {
+              const data = await live("/auth/guest", { method: "POST", body: { role, language: lang } });
+              token.set(data.token); onDone(data.user); })}>{say(en, hi)}</Button>)}</div>
+        </section>}
       </main>
     </div>
   );
@@ -238,6 +247,11 @@ export default function LiveApp() {
     const result = await live("/me/role", { method: "PUT", body: { role, village_id } });
     setJoining(false); home(); setUser(result.user);
   });
+  // A demo visitor changes sides inside their own copy: what the farmer did shows on the admin's board.
+  const switchGuest = () => change.run(async () => {
+    const result = await live("/auth/guest", { method: "POST", body: { role: user.guest === "admin" ? "farmer" : "admin", language: lang } });
+    token.set(result.token); clearDraft(); home(); setUser(result.user);
+  });
   // The open tab is kept in the browser's history, so Back and reload work as on any website.
   const [tab, setTab] = useState(() => window.history.state?.tab ?? null);
   const [plans, setPlans] = useState({});  // farm id -> has something for the My field tab tonight
@@ -298,7 +312,9 @@ export default function LiveApp() {
             <span>{user.name} · {say({ admin: "Admin", coordinator: "Coordinator", farmer: "Farmer" }[user.role],
               { admin: "एडमिन", coordinator: "समन्वयक", farmer: "किसान" }[user.role])}</span>
             <LanguageSwitch />
-            {(user.role === "admin" || user.can_switch_back) &&
+            {user.guest && <Button busy={change.busy} onClick={switchGuest}>{user.guest === "admin"
+              ? say("See as farmer", "किसान की तरह देखें") : say("See as admin", "एडमिन की तरह देखें")}</Button>}
+            {!user.guest && (user.role === "admin" || user.can_switch_back) &&
               <Button busy={change.busy} onClick={() => {
                 if (user.role === "admin" && !user.farmer_village_ids?.length) setJoining(true);
                 else switchRole();
@@ -306,12 +322,14 @@ export default function LiveApp() {
             <Button onClick={signOut} disabled={change.busy}>{say("Sign out", "साइन आउट")}</Button>
           </div>
         </header>
+        {user.guest && <p className="live-guest-note">{say("Demo copy · made-up farmers, and no emails are sent. Your changes stay in this copy.",
+          "डेमो कॉपी · काल्पनिक किसान, और कोई ईमेल नहीं जाता। आपके बदलाव इसी कॉपी में रहते हैं।")}</p>}
         <nav aria-label={say("Sections", "भाग")} className="live-nav">
           <ul>{nav.map(([id, en, hi]) => (
             <li key={id}><button type="button" aria-current={id === current ? "page" : undefined}
               onClick={() => { setJoining(false); go(id); }}>{say(en, hi)}</button></li>))}</ul>
         </nav>
-        <main id="main" className="live-main" key={user.role}>
+        <main id="main" className="live-main" key={user.user_id + user.role}>
           <Notice error={change.error} />
           {joining && user.role === "admin" ? <FarmerEnrollment say={say} busy={change.busy} onJoin={switchRole}
             onSetup={() => { setJoining(false); go("places"); }}

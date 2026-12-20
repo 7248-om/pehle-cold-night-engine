@@ -809,3 +809,46 @@ test("live: a night without frost stays simple, with no plan tab @phone", async 
   await expect(page.locator(".night-scene, .farm-work, .plant-check, .live-farm details")).toHaveCount(0);
   expect(await seriousViolations(page)).toEqual([]);
 });
+
+test("live: a visitor tries the farmer and admin sides without an email @phone", async ({ page, request }, testInfo) => {
+  if (testInfo.project.name === "phone") await page.setViewportSize({ width: 360, height: 800 });
+  const fits = async () => expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  const { farm, email } = await seed(request);  // a real farm that must stay out of sight
+  const mailBefore = fs.readFileSync(OUTBOX, "utf8");
+  await page.goto("/?app=live");
+  await fits();
+  expect(await seriousViolations(page)).toEqual([]);
+  await page.getByRole("button", { name: "Try as a farmer" }).click();
+  await expect(page.getByText("Demo copy · made-up farmers")).toBeVisible();
+  await page.getByRole("button", { name: "Open message", exact: true }).click();
+  await page.getByRole("button", { name: /^See what to do/ }).click();
+  await page.getByRole("button", { name: "Make my plan" }).click();
+  await expect(page.locator(".farm-work").getByRole("heading", { name: "Tonight’s work" })).toBeVisible();
+  await fits();
+
+  // The admin of the same copy sees what the farmer just did, and nobody real.
+  await page.getByRole("button", { name: "See as admin" }).click();
+  await expect(page.locator("#board tr", { hasText: "Ramesh's farm" })).toContainText(/read \d/);
+  await page.getByRole("button", { name: "People", exact: true }).click();
+  await page.getByRole("button", { name: "Approve Mohan Singh" }).click();
+  await expect(page.locator("#requests")).toContainText("No requests waiting");
+  await expect(page.locator("main")).not.toContainText(email);
+  const invite = page.locator("#invite");
+  await invite.getByLabel("Name").fill("Visitor");
+  await invite.getByLabel("Email").fill("visitor@example.org");
+  await invite.getByLabel("Khandauli").check();
+  await invite.getByRole("button", { name: "Invite", exact: true }).click();
+  await expect(page.getByTestId("invite-result")).toContainText("The demo sends no email");
+  await fits();
+  expect(await seriousViolations(page)).toEqual([]);
+
+  // In Hindi too, and leaving ends the visit.
+  await page.getByRole("button", { name: "हिन्दी" }).click();
+  await expect(page.getByText("डेमो कॉपी")).toBeVisible();
+  await page.getByRole("button", { name: "किसान की तरह देखें" }).click();
+  await expect(page.getByRole("heading", { name: "Ramesh's farm" })).toBeVisible();
+  await page.getByRole("button", { name: "साइन आउट" }).click();
+  await expect(page.getByRole("button", { name: "किसान बनकर देखें" })).toBeVisible();
+  expect(fs.readFileSync(OUTBOX, "utf8")).toBe(mailBefore);
+  expect(farm.farm_id).toBeTruthy();
+});
