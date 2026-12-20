@@ -24,6 +24,7 @@ LANGS = ("hi", "en")
 CONSENT_VERSION = "2026-12-18"
 SIGNUP_TTL = 60 * 60          # an unverified registration is forgotten after an hour
 MAX_OPEN_SIGNUPS = 200        # unverified registrations at once, against bulk spam
+PLANT_PER_HOUR = 20           # AI photo questions per person, because the key has a shared limit
 MAX_PENDING = 500             # verified registrations waiting for approval
 FARMS_PER_FARMER = 3
 PHOTOS_PER_FARM = 30
@@ -98,6 +99,8 @@ class LiveAPI:
         self.fetcher = fetcher
         # Local only: sends a new frost alert to the one phone in .env. See backend/whatsapp.py.
         self.phone = None
+        self.phone_status = None
+        self.plant = None  # plant_check.PlantChecker when a Gemini key is set
 
     def stamp(self):
         """The API clock as a UTC timestamp (alerts and follow-up use it, so tests can move time)."""
@@ -1032,7 +1035,11 @@ class LiveAPI:
             self.audit(user, "farm.update", farm["farm_id"], {"changed": sorted(changes)})
             return 200, {"farm": self.public(saved)}
         if len(rest) == 2 and rest[1] == "tonight" and method == "GET":
-            return 200, self.check(farm)
+            result = self.check(farm)
+            key = (result["alert"] or {}).get("phone_key")
+            if key and self.phone_status and user["user_id"] == farm["owner_id"]:
+                result["message"] = self.phone_status(key)
+            return 200, result
         if rest[1:] == ["alert", "opened"] and method == "PUT":
             if user["user_id"] != farm["owner_id"]:
                 forbid("Only the farmer can mark their alert as read.")
@@ -1139,7 +1146,30 @@ class LiveAPI:
         if not owner or owner["status"] != "active" or self.settings()["paused"]:
             return
         subject, body = notify.alert_message("alert", owner.get("language", "hi"), farm, alert, tasks=tasks)
-        self.phone(f"live/{farm['farm_id']}/{alert['updated_at']}", f"*{subject}*\n\n{body}")
+        alert["phone_key"] = f"live/{farm['farm_id']}/{alert['updated_at']}"
+        self.phone(alert["phone_key"], f"*{subject}*\n\n{body}")
+
+    # ---------- /v2/plant-check ----------
+    def r_plant_check(self, method, rest, user, body, query):
+        """One photo of a sick plant, answered by AI. Nothing is stored and no plan changes."""
+        self.consented(user)
+        if rest or method not in ("GET", "POST"):
+            raise LiveProblem(405, "METHOD_NOT_ALLOWED", "Unsupported method.")
+        if method == "GET":
+            return 200, {"on": self.plant is not None}
+        if self.plant is None:
+            raise LiveProblem(503, "AI_OFF", "The plant photo helper is not set up on this server.")
+        hour = int(self.now().timestamp()) // 3600
+        pk, sk = "LIVE#PLANT_USE", f"{user['user_id']}#{hour}"
+        used = (self.store.get(pk, sk) or {}).get("count", 0)
+        if used >= PLANT_PER_HOUR:
+            raise LiveProblem(429, "AI_LIMIT", "You have asked many times this hour. Try again later.")
+        self.store.put({"pk": pk, "sk": sk, "count": used + 1, "expires_at": int(time.time()) + 7200})
+        from plant_check import PlantError
+        try:
+            return 200, self.plant.check(body)
+        except PlantError as error:
+            raise LiveProblem(error.status, error.code, str(error)) from None
 
     # ---------- /v2/board ----------
     def r_board(self, method, rest, user, body, query):

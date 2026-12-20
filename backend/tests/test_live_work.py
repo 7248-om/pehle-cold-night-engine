@@ -154,3 +154,41 @@ class TestWhatIf(Live):
                      "compare?target=3", "nights?nights=2020-01-01", "plan?conservative=maybe"):
             self.assertEqual(self.view(path)[0], 400, path)
         self.assertEqual(self.view("else")[0], 404)
+
+
+class TestPlantCheck(Live):
+    def test_only_signed_in_people_can_ask_and_the_key_has_a_limit(self):
+        from plant_check import PlantError
+        from live.api import PLANT_PER_HOUR
+        self.assertEqual(self.call("GET", "/v2/plant-check")[0], 401)
+        self.assertFalse(self.ok(self.call("GET", "/v2/plant-check", self.a))["on"])
+        self.assertEqual(self.call("POST", "/v2/plant-check", self.a, {})[0], 503)
+        asked = []
+
+        class Checker:
+            def check(self, body):
+                asked.append(body)
+                if body.get("crop") == "busy":
+                    raise PlantError(503, "AI_BUSY", "The AI is busy. Try again in a minute.")
+                return {"reply": "ok"}
+        self.api.plant = Checker()
+        self.assertTrue(self.ok(self.call("GET", "/v2/plant-check", self.a))["on"])
+        status, body = self.call("POST", "/v2/plant-check", self.a, {"crop": "busy"})
+        self.assertEqual((status, body["error"]["code"]), (503, "AI_BUSY"))
+        for _ in range(PLANT_PER_HOUR - 1):
+            self.assertEqual(self.ok(self.call("POST", "/v2/plant-check", self.a, {"crop": "potato"})), {"reply": "ok"})
+        self.assertEqual(self.call("POST", "/v2/plant-check", self.a, {"crop": "potato"})[0], 429)
+        self.assertEqual(len(asked), PLANT_PER_HOUR)
+
+    def test_phone_message_status_is_shown_to_the_owner_only(self):
+        v, z = self.setup_village()
+        owner, token = self.farmer(v["village_id"])
+        farm = self.farm(v["village_id"], z["zone_id"], owner["user_id"])
+        sent = {}
+        self.api.phone = lambda key, text: sent.update({key: text})
+        self.api.phone_status = lambda key: {"channel": "messages", "status": "accepted"} if key in sent else None
+        self.api.refresh(z)
+        path = "/v2/farms/" + farm["farm_id"] + "/tonight"
+        self.assertEqual(self.ok(self.call("GET", path, token))["message"]["status"], "accepted")
+        self.assertNotIn("message", self.ok(self.call("GET", path, self.a)))
+        self.assertEqual(len(sent), 1)
