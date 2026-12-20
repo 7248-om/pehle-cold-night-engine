@@ -510,7 +510,7 @@ async function leftovers(page, lang, allowed) {
     while (walk.nextNode()) {
       const el = walk.currentNode.parentElement;
       if (!el || el.closest("script, style, .live-lang, [hidden]") || !el.getClientRects().length) continue;
-      let text = walk.currentNode.textContent;
+      let text = walk.currentNode.textContent.replace(/https?:\/\/\S+/g, " ");
       for (const word of allowed) text = text.split(word).join(" ");
       if (lang === "hi" ? /[A-Za-z]{3,}/.test(text) : /[\u0900-\u097f]/.test(text)) out.push(text.trim());
     }
@@ -639,4 +639,40 @@ test("farmer can listen to tonight and inbox without acknowledging an alert @pho
   await page.evaluate(() => { window.voices = []; });
   await button("Listen again").click();
   await expect(page.getByText(/Install an English voice/)).toBeVisible();
+});
+
+test("live farm comparison, work log and hourly estimates @phone", async ({ page, request }) => {
+  const { email } = await seed(request);
+  await signIn(page, request, email);
+  await acceptNotice(page);
+  await page.getByText("Hourly field temperatures & evidence").click();
+  await expect(page.locator(".work-hours li")).toHaveCount(9);
+  await page.getByText("Compare strategies & pump outages").click();
+  await page.getByLabel("Pump unavailable for part of the night").check();
+  await page.getByLabel("Off at (IST)").selectOption("0");
+  await page.getByLabel("Back at (IST)").selectOption("10");
+  await page.getByLabel("Total work hours").fill("12");
+  await page.getByLabel("People", { exact: true }).fill("3");
+  await page.getByRole("button", { name: "Compare plans" }).click();
+  await expect(page.locator(".work-choice")).toHaveCount(5);
+  await expect(page.locator(".work-preview")).toContainText("0 pump h");
+  await expect(page.locator(".work-sheet")).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
+  await page.getByRole("button", { name: "Save tonight’s plan" }).click();
+  await expect(page.locator(".work-sheet")).toContainText("Practice only");
+  const done = page.getByRole("button", { name: "Mark done" });
+  if (await done.count()) {
+    await page.context().setOffline(true);
+    try {
+      await done.first().click();
+      await expect(page.getByText("Waiting to sync")).toBeVisible();
+    } finally { await page.context().setOffline(false); }
+    await expect(page.locator(".work-sheet")).toContainText("✓");
+  }
+  await page.reload();
+  await expect(page.locator(".work-sheet")).toContainText("Estimated spend");
+  await expect(page.getByRole("button", { name: "Print / Save PDF" })).toBeVisible();
+  await page.getByRole("button", { name: "हिन्दी" }).click();
+  await expect(page.locator(".work-sheet")).toContainText("अनुमानित खर्च");
+  expect(await seriousViolations(page)).toEqual([]);
 });

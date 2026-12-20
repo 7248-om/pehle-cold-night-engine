@@ -1,3 +1,4 @@
+import { FarmWork, FieldHours } from "./FarmWork.jsx";
 import LiveListen from "./LiveListen.jsx";
 import ShareAlert from "../ShareAlert.jsx";
 import React, { useEffect, useState } from "react";
@@ -29,24 +30,34 @@ function spokenPlan(farm, data, alert, say) {
   return lines.join("\n");
 }
 
-export function TonightCard({ farm, canOpen }) {
+export function TonightCard({ farm, crops, canOpen }) {
   const { say, lang } = useLive();
   const { data, error, reload } = useResource(`/farms/${farm.farm_id}/tonight`);
+  const work = useResource(canOpen ? `/farms/${farm.farm_id}/work` : null);
   const act = useAction();
   if (error) return <Section title={farm.name}><Notice error={error} /></Section>;
   if (!data) return <Section title={farm.name}><p aria-busy="true">{say("Checking…", "जाँच हो रही है…")}</p></Section>;
+  const current = work.data?.records.find(r => r.night === data.night && r.simulated === data.simulated && data.status === "ok");
+  const changed = current && (current.forecast !== data.forecast_fetched_at || current.farm_revision !== farm.revision);
   const alert = data.alert?.status === "active" ? data.alert : null;
   return (
     <Section title={farm.name} className="live-tonight" id={`tonight-${farm.farm_id}`}
       eyebrow={say(`Night of ${data.night}`, `${data.night} की रात`)}
-      actions={<Button onClick={reload}>{say("Check again", "फिर जाँचें")}</Button>}>
-      {canOpen && <LiveListen text={spokenPlan(farm, data, alert, say)} />}
+      actions={<Button onClick={() => { reload(); work.reload(); }}>{say("Check again", "फिर जाँचें")}</Button>}>
+      {canOpen && <LiveListen text={spokenPlan(farm, current ? {
+        ...data, tasks: changed ? [] : current.tasks.filter(t => !t.done_at),
+      } : data, alert, say) + (changed ? say(" Saved plan is out of date. Compare again.", " योजना पुरानी है। फिर तुलना करें।") : "")} />}
       {data.simulated && data.status === "ok" && <p className="live-warn">{data.forecast_source?.startsWith("Practice")
         ? say("Practice weather: a simulated cold night for training. Not a real warning.", "अभ्यास मौसम: प्रशिक्षण के लिए नकली ठंडी रात। यह असली चेतावनी नहीं है।")
         : say(`Test forecast (${data.forecast_source}). Not real weather.`, `परीक्षण पूर्वानुमान (${data.forecast_source})। असली मौसम नहीं।`)}</p>}
       {data.status === "no_forecast" && <EmptyState title={say("No forecast for tonight yet", "आज रात का पूर्वानुमान अभी नहीं")}>
         {say("Forecasts are fetched every hour from 3 PM. Your coordinator can fetch one now.",
           "पूर्वानुमान दोपहर 3 बजे से हर घंटे आता है। आपके समन्वयक अभी ला सकते हैं।")}</EmptyState>}
+      {canOpen && (data.status === "no_forecast" || data.stale) &&
+        <Button busy={act.busy} onClick={() => act.run(async () => {
+          await live(`/farms/${farm.farm_id}/forecast`, { method: "POST", body: {} });
+          reload();
+        })}>{say("Fetch tonight’s weather", "आज रात का मौसम लाएँ")}</Button>}
       {data.status === "no_fields" && <EmptyState title={say("Add your fields first", "पहले अपने खेत जोड़ें")} />}
       {data.status === "ok" && <>
         {alert ? (
@@ -69,7 +80,7 @@ export function TonightCard({ farm, canOpen }) {
           `पूर्वानुमान ${when(data.forecast_fetched_at)} का (${data.forecast_age_h} घंटे पुराना)`)}
           {data.stale && <strong> · {say("Old forecast, treat with care", "पुराना पूर्वानुमान, सावधानी रखें")}</strong>}</p>
         <LiveNight data={data} lang={lang} />
-        {data.tasks.length > 0 && <>
+        {!current && data.tasks.length > 0 && <>
           <h3>{say("What to do", "क्या करें")}</h3>
           <ol className="live-tasks">{data.tasks.map(t => (
             <li key={t.field_id}><strong>{t.name} · {say(...ACTIONS[t.action])}</strong>
@@ -78,8 +89,15 @@ export function TonightCard({ farm, canOpen }) {
                 : say(`Finish by ${time12(t.by)}`, `${time12(t.by)} तक पूरा करें`)} · {t.crew_h} {say("work h", "काम घंटे")} · {rupees(t.cost_inr)}</span>
             </li>))}</ol>
         </>}
-        {data.skipped.filter(s => s.reason !== "no_window").map(s => (
+        {!current && data.skipped.filter(s => s.reason !== "no_window").map(s => (
           <p key={s.field_id} className="small">{s.name}: {serverText(s.why, lang)}</p>))}
+      </>}
+      <Notice error={act.error} />
+      {canOpen && <Notice error={work.error} />}
+      {work.data && <FarmWork key={data.night + data.forecast_fetched_at + data.simulated}
+        farm={farm} data={data} current={current} history={work.data.records} refresh={work.reload} />}
+      {data.status === "ok" && <>
+        <FieldHours data={data} crops={crops} />
         <div className="table-wrap" tabIndex={0} role="region" aria-label={say("Fields tonight", "आज रात के खेत")}>
           <table className="live-table">
             <thead><tr><th scope="col">{say("Field", "खेत")}</th><th scope="col">{say("Crop", "फसल")}</th>
@@ -102,13 +120,14 @@ export function TonightCard({ farm, canOpen }) {
 export function FarmerTonight() {
   const { say } = useLive();
   const farms = useResource("/farms");
+  const crops = useResource("/crops");
   if (farms.error) return <Notice error={farms.error} />;
   if (!farms.data) return <p aria-busy="true">…</p>;
   if (!farms.data.farms.length) return <EmptyState title={say("No farm yet", "अभी कोई खेत नहीं")}>
     {say("Add your fields under My farm to get tonight's frost check.", "आज रात की पाला जाँच के लिए “मेरा खेत” में अपने खेत जोड़ें।")}</EmptyState>;
   return <>
     <UnreadMessages />
-    {farms.data.farms.map(f => <TonightCard key={f.farm_id} farm={f} canOpen />)}
+    {farms.data.farms.map(f => <TonightCard key={f.farm_id} farm={f} crops={crops.data?.crops} canOpen />)}
   </>;
 }
 

@@ -93,6 +93,13 @@ class HostedLiveTests(unittest.TestCase):
         tonight = self.call(200, "GET", f"/v2/farms/{farm['farm_id']}/tonight", ravi)
         self.assertTrue(tonight["at_risk"])
 
+        path = f"/v2/farms/{farm['farm_id']}/work"
+        preview = self.call(200, "POST", path + "/preview", ravi, {"limits": {"crew_hours": 8}})
+        saved = self.call(200, "POST", path + "/save", ravi, {"limits": preview["limits"],
+                          "strategy": "recommended", "preview": preview["preview"]})["record"]
+        self.assertEqual(self.call(200, "GET", path, ravi)["records"], [saved])
+        self.call(403, "GET", path, admin)
+
         # A photo goes in as base64 through API Gateway and comes back as base64, without EXIF.
         photo = self.call(201, "POST", f"/v2/farms/{farm['farm_id']}/photos", ravi, raw=jpeg(), kind="image/jpeg")["photo"]
         response = self.call(200, "GET", f"/v2/farms/{farm['farm_id']}/photos/{photo['photo_id']}", admin)

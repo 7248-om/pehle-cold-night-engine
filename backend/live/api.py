@@ -652,6 +652,7 @@ class LiveAPI:
                 "photos": [self.public(p) for f in farms for p in self.store.query("LIVE#PHOTOS#" + f["farm_id"])],
                 "nights": [{k: v for k, v in self.public(n).items() if k != "result"} | {
                     "at_risk": bool((n.get("result") or {}).get("at_risk"))} for f in farms for n in self.nights_of(f)],
+                "work": [self.public(w) for w in self.store.query("LIVE#WORK#" + user["user_id"])],
                 "messages": [self.public(m) for m in self.inbox(user)],
                 "activity": [self.public(a) for a in self.store.query("LIVE#AUDIT")
                              if a["actor"] == user["user_id"] or a["target"] in ids]}
@@ -674,6 +675,8 @@ class LiveAPI:
             for night in self.nights_of(farm):
                 self.store.delete(night["pk"], night["sk"])
             self.store.delete("LIVE#FARMS", farm["farm_id"])
+        for work in self.store.query("LIVE#WORK#" + uid):
+            self.store.delete(work["pk"], work["sk"])
         for message in self.store.query("LIVE#INBOX#" + uid):
             self.store.delete(message["pk"], message["sk"])
         for session in self.store.query("LIVE#SESSION"):
@@ -799,11 +802,17 @@ class LiveAPI:
             "latest_fetched_at": max((c["fetched_at"] for c in caps), default=None),
             "last_error": status.get("error"), "last_error_at": status.get("error_at")}}
 
-    def refresh(self, zone, actor=None, force=False):
+    def refresh(self, zone, actor=None, force=False, check_farms=True):
         """Fetch one zone's forecast, store it, then re-check every farm in the zone."""
         now = self.now()
         night = night_key(now)
         if not force and not refresh_due(self.captures(zone["zone_id"], night), now):
+            # A farmer-initiated fetch warms the cache without broadcasting. The
+            # scheduled check must still evaluate the zone on its next tick.
+            if check_farms and actor is None:
+                for farm in self.rows("FARMS"):
+                    if farm["zone_id"] == zone["zone_id"] and farm["status"] == "active":
+                        self.check(farm)
             return {"zone_id": zone["zone_id"], "fetched": False, "reason": "recent"}
         try:
             fetcher = practice.practice_fetcher() if zone.get("weather") == "practice" else self.fetcher
@@ -818,6 +827,8 @@ class LiveAPI:
                         "snapshot": snapshot})
         self.store.put({"pk": "LIVE#FETCH", "sk": zone["zone_id"], "ok_at": snapshot["fetched_at"]})
         self.audit(actor, "forecast.fetched", zone["zone_id"], {"fetched_at": snapshot["fetched_at"]})
+        if not check_farms:
+            return {"fetched": True}
         checked = [self.check(f)["farm_id"] for f in self.rows("FARMS")
                    if f["zone_id"] == zone["zone_id"] and f["status"] == "active"]
         return {"zone_id": zone["zone_id"], "fetched": True, "fetched_at": snapshot["fetched_at"],
@@ -963,6 +974,28 @@ class LiveAPI:
         if not rest:
             raise LiveProblem(405, "METHOD_NOT_ALLOWED", "Unsupported method.")
         farm = self.farm_for(user, rest[0])
+        if rest[1:] == ["forecast"] and method == "POST":
+            if farm["owner_id"] != user["user_id"] or farm["status"] != "active":
+                forbid()
+            only(body, ())
+            zone = self.one("ZONES", farm["zone_id"])
+            now = self.now()
+            caps = self.captures(farm["zone_id"], night_key(now))
+            if caps and not refresh_due(caps, now):
+                return 200, {"fetched": False, "reason": "recent"}
+            # Limit retries even if the weather service fails.
+            try:
+                self.store.put({"pk": "LIVE#WEATHER_REQUEST", "sk": farm["zone_id"] + "#" + str(int(now.timestamp()) // 600),
+                                "expires_at": int(time.time()) + 1200}, expect=0)
+            except Conflict:
+                raise LiveProblem(429, "RECENT_REQUEST", "Try again in ten minutes.") from None
+            response = self.refresh(zone, actor=user, check_farms=False)
+            if response.get("reason") == "provider_error":
+                raise LiveProblem(503, "NO_FORECAST", "Weather service unavailable. Please try again later.")
+            return 200, response
+        if len(rest) >= 2 and rest[1] == "work":
+            from .work import route
+            return route(self, method, rest[2:], user, farm, body)
         if len(rest) >= 2 and rest[1] == "photos":
             return self.photo_route(method, rest[2:], user, farm, body, query)
         if len(rest) == 1 and method == "GET":

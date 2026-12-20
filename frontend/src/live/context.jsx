@@ -19,6 +19,7 @@ export function useResource(path) {
   useEffect(() => {
     let alive = true;
     setError(null);
+    if (!path) return;
     live(path).then(d => alive && setData(d), e => alive && setError(e));
     return () => { alive = false; };
   }, [path, tick]);

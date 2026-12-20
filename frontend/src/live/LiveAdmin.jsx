@@ -164,7 +164,7 @@ export function Farms() {
               }}>{f.status === "active" ? say("Archive", "संग्रहीत करें") : say("Restore", "वापस लाएँ")}</Button>
             </span>
             {open === f.farm_id && <div className="live-open">
-              {f.status === "active" && <TonightCard farm={f} />}
+              {f.status === "active" && <TonightCard farm={f} crops={crops.data.crops} />}
               <FarmForm farm={f} crops={crops.data.crops} onSaved={farms.reload} />
               <CropPhotos farm={f} canAdd={false} canDelete />
             </div>}

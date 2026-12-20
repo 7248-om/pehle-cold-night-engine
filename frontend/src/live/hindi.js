@@ -50,6 +50,19 @@ export const EXACT = {
   "The zone is in another village.": "यह मौसम क्षेत्र दूसरे गाँव का है।",
   "The owner must be a farmer in this village.": "मालिक इसी गाँव के किसान होने चाहिए।",
   "Ask your coordinator to change the farm's name, place, owner or status.": "खेत का नाम, जगह, मालिक या स्थिति बदलने के लिए समन्वयक से कहें।",
+  "Choose an observation for each field.": "हर खेत के लिए एक जवाब चुनें।",
+  "Morning observations open at 6 AM IST.": "सुबह की जाँच 6 बजे (भारतीय समय) खुलती है।",
+  "Allow for the hours already used.": "जो घंटे लग चुके हैं, उन्हें भी जोड़ें।",
+  "Allow for supplies already used.": "जो सामान लग चुका है, उसे भी जोड़ें।",
+  "Refresh the forecast before planning.": "योजना बनाने से पहले नया पूर्वानुमान लाएँ।",
+  "The plan changed. Compare again before saving.": "योजना बदल गई है। सहेजने से पहले फिर तुलना करें।",
+  "Choose a feasible plan.": "ऐसी योजना चुनें जो हो सके।",
+  "Choose unfinished tasks.": "बाकी बचे काम चुनें।",
+  "A completed field changed. Keep the saved record for this night.": "पूरे हो चुके काम वाला खेत बदल गया है। आज रात की सहेजी योजना ही रखें।",
+  "Try again in ten minutes.": "दस मिनट बाद फिर कोशिश करें।",
+  "Weather service unavailable. Please try again later.": "मौसम सेवा से जवाब नहीं आया। बाद में फिर कोशिश करें।",
+  "Practice forecast: simulated cold night": "अभ्यास पूर्वानुमान: नकली ठंडी रात",
+  "Synthetic test forecast": "परीक्षण पूर्वानुमान",
   // photos
   "Photo storage is not set up on this server.": "इस सर्वर पर फोटो रखने की जगह नहीं है।",
   "Only the farmer can add photos of their farm.": "अपने खेत की फोटो केवल किसान जोड़ सकते हैं।",
@@ -108,6 +121,7 @@ export const serverText = (text, lang) => (lang === "hi" && toHindi(text)) || te
 // An error is always readable in Hindi, even a rare technical one.
 export const errorText = (error, lang) => {
   const message = error?.message || String(error);
+  if (/[\u0900-\u097f]/.test(message)) return message;  // the screen itself already wrote it in Hindi
   return lang === "hi" ? toHindi(message) || "कुछ गड़बड़ हुई। फिर कोशिश करें।" : message;
 };
 
@@ -118,6 +132,8 @@ export function cropName(crop, stage, lang) {
 
 // Audit log entries in words.
 const EVENTS = {
+  "work.save": ["Plan saved", "योजना सहेजी गई"], "work.complete": ["Work marked done", "काम पूरा दर्ज हुआ"],
+  "work.observe": ["Morning check saved", "सुबह की जाँच सहेजी गई"],
   "alert.created": ["Frost alert created", "पाले की चेतावनी बनी"], "alert.escalated": ["Coordinator told", "समन्वयक को बताया गया"],
   "alert.opened": ["Alert read", "चेतावनी पढ़ी गई"], "alert.reminded": ["Reminder sent", "याद दिलाया गया"],
   "auth.sign_in": ["Signed in", "साइन इन किया"], "email.failed": ["Email failed", "ईमेल नहीं जा सका"],
