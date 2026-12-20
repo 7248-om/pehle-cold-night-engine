@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Button } from "../ui/index.jsx";
 import { ACTIONS, live, rupees, time12, when } from "./liveApi.js";
-import { Notice, useAction, useLive, useResource } from "./context.jsx";
-import { serverText } from "./hindi.js";
+import { useAction, useLive } from "./context.jsx";
+import { sameForecast } from "./farmNight.js";
+import { cropName, serverText } from "./hindi.js";
 import "./farmWork.css";
 
 const strategies = {
@@ -10,6 +11,7 @@ const strategies = {
   conservative: ["Wider frost margin", "अधिक सावधानी"], greedy: ["Benefit per work hour", "प्रति घंटे लाभ"],
   no_more_work: ["No more work", "और काम नहीं"],
 };
+const NO_PLAN = ["No plan saved", "योजना नहीं बनी"];
 const outcomes = {
   unseen: ["Not checked", "नहीं देखा"], clear: ["Looks fine", "ठीक है"],
   changes: ["Visible changes", "बदलाव दिखा"], unsure: ["Not sure", "पक्का नहीं"],
@@ -35,7 +37,7 @@ function Tasks({ plan, complete, busy, queued = [] }) {
   </>;
 }
 
-function Compare({ farm, current, post, busy, save }) {
+export function Compare({ farm, current, post, busy, save }) {
   const { say } = useLive();
   const [preview, show] = useState(null);
   const [pick, select] = useState("recommended");
@@ -93,10 +95,10 @@ function Compare({ farm, current, post, busy, save }) {
 function Record({ row, current, busy, post, farm, data, pending }) {
   const { say, lang } = useLive();
   const ref = { key: row.key, revision: row.revision };
-  const changed = row.forecast !== data.forecast_fetched_at || row.farm_revision !== farm.revision;
+  const changed = !sameForecast(row, data) || row.farm_revision !== farm.revision;
   const done = row.tasks.filter(t => t.done_at).length;
   const morning = row.night < data.night;
-  const heading = say(...strategies[row.strategy]);
+  const heading = say(...(strategies[row.strategy] ?? NO_PLAN));
   function print(e) {
     const article = e.currentTarget.closest("article");
     article.classList.add("work-print");
@@ -129,11 +131,18 @@ function Record({ row, current, busy, post, farm, data, pending }) {
   </article>;
 }
 
-export function FarmWork({ farm, data, current, history, refresh }) {
+// Saved nights for one farm, and every way to change them. Finished work waits here while the phone is offline.
+export function useFarmWork(farm, loaded) {
   const { say } = useLive();
   const act = useAction();
   const [notice, setNotice] = useState("");
   const [pending, queue] = useState(null);
+  const [fresh, setFresh] = useState({}); // newest copy of each record this page has saved
+  const records = useMemo(() => {
+    if (!loaded) return null;
+    const rows = loaded.map(r => fresh[r.key]?.revision > r.revision ? fresh[r.key] : r);
+    return [...Object.values(fresh).filter(f => !loaded.some(r => r.key === f.key)), ...rows];
+  }, [loaded, fresh]);
   useEffect(() => {
     if (!pending) return;
     const sync = () => post("complete", pending);
@@ -145,52 +154,60 @@ export function FarmWork({ farm, data, current, history, refresh }) {
       window.removeEventListener("beforeunload", warn);
     };
   }, [pending]);
-  function post(op, body, receive) {
+  // Returns the server's answer, or null when finished work had to be queued.
+  async function send(op, body) {
     setNotice("");
-    return act.run(async () => {
-      if (pending && (op !== "complete" || pending.key !== body.key || pending.revision !== body.revision)) {
-        throw new Error(say("Sync your pending work first.", "पहले बाकी काम भेजें।"));
-      }
-      const payload = op === "complete" && !body.field_ids
-        ? { key: body.key, revision: body.revision, field_ids: [...(pending?.field_ids || []), body.field_id] } : body;
-      let result;
-      try {
-        result = await live(`/farms/${farm.farm_id}/work/${op}`, { method: "POST", body: payload });
-      } catch (error) {
-        if (op !== "complete" || error.status !== 0) throw error;
-        queue(payload);
-        return;
-      }
-      queue(null);
-      if (receive) receive(result);
-      else {
-        refresh(result.record);
-        setNotice(say("Saved", "सहेजा गया"));
-      }
-    });
+    if (pending && (op !== "complete" || pending.key !== body.key || pending.revision !== body.revision)) {
+      throw new Error(say("Sync your pending work first.", "पहले बाकी काम भेजें।"));
+    }
+    const payload = op === "complete" && !body.field_ids
+      ? { key: body.key, revision: body.revision, field_ids: [...(pending?.field_ids || []), body.field_id] } : body;
+    let result;
+    try {
+      result = await live(`/farms/${farm.farm_id}/work/${op}`, { method: "POST", body: payload });
+    } catch (error) {
+      if (op !== "complete" || error.status !== 0) throw error;
+      queue(payload);
+      return null;
+    }
+    if (op === "complete") queue(null);
+    if (result.record) setFresh(rows => ({ ...rows, [result.record.key]: result.record }));
+    return result;
   }
-  const other = history.filter(r => r.key !== current?.key);
-  return <div className="work-panel">
-    {pending && <div className="live-warn" role="status">
-      <p>{say("Work queued. Stay on this screen until connected. Leaving discards unsynced changes.",
-        "काम भेजना बाकी है। नेटवर्क आने तक इसी स्क्रीन पर रहें। बाहर जाने पर बदलाव खो जाएँगे।")}</p>
-      <Button disabled={act.busy} onClick={() => post("complete", pending)}>{say("Retry sync", "फिर भेजें")}</Button>
-    </div>}
-    {current && <Record pending={pending} row={current} farm={farm} data={data} current busy={act.busy} post={post} />}
-    {!pending && data.status === "ok" && !data.stale && <Compare key={current?.revision || 0} current={current} farm={farm}
-      post={post} busy={act.busy} save={body => post("save", body)} />}
-    <details className="work-box">
-      <summary>{say("History & morning checks", "पिछली योजनाएँ और सुबह की जाँच")} · {other.length}</summary>
-      {!other.length && <p>{say("Saved plans appear here after the night ends at 6 AM IST.",
-        "रात खत्म होने पर सुबह 6 बजे सहेजी योजनाएँ यहाँ दिखेंगी।")}</p>}
-      {other.map(r => <details key={r.key}>
-        <summary>{r.night} · {say(...strategies[r.strategy])}{r.simulated && say(" · Practice", " · अभ्यास")}</summary>
-        <Record pending={pending} row={r} farm={farm} data={data} busy={act.busy} post={post} />
-      </details>)}
-    </details>
-    {notice && <p role="status">{notice}</p>}
-    <Notice error={act.error} />
-    {act.error?.status === 409 && <Button onClick={() => window.location.reload()}>{say("Reload latest plan", "नई योजना लोड करें")}</Button>}
+  const post = (op, body, receive) => act.run(async () => {
+    const result = await send(op, body);
+    if (!result) return;
+    if (receive) receive(result); else setNotice(say("Saved", "सहेजा गया"));
+  });
+  return { records, pending, busy: act.busy, error: act.error, notice, send, post };
+}
+
+export function History({ rows, pending, farm, data, busy, post }) {
+  const { say } = useLive();
+  return <details className="work-box">
+    <summary>{say("History & morning checks", "पिछली योजनाएँ और सुबह की जाँच")} · {rows.length}</summary>
+    {!rows.length && <p>{say("Saved plans appear here after the night ends at 6 AM IST.",
+      "रात खत्म होने पर सुबह 6 बजे सहेजी योजनाएँ यहाँ दिखेंगी।")}</p>}
+    {rows.map(r => <details key={r.key}>
+      <summary>{r.night} · {say(...(strategies[r.strategy] ?? NO_PLAN))}{r.simulated && say(" · Practice", " · अभ्यास")}</summary>
+      <Record pending={pending} row={r} farm={farm} data={data} busy={busy} post={post} />
+    </details>)}
+  </details>;
+}
+
+export function FieldTable({ data }) {
+  const { say, lang } = useLive();
+  return <div className="table-wrap" tabIndex={0} role="region" aria-label={say("Fields tonight", "आज रात के खेत")}>
+    <table className="live-table">
+      <thead><tr><th scope="col">{say("Field", "खेत")}</th><th scope="col">{say("Crop", "फसल")}</th>
+        <th scope="col">{say("Coldest at field", "खेत पर सबसे ठंडा")}</th><th scope="col">{say("Damage below", "नुकसान इससे नीचे")}</th>
+        <th scope="col">{say("Models", "मॉडल")}</th><th scope="col">{say("Risk", "खतरा")}</th></tr></thead>
+      <tbody>{data.fields.map(f => (
+        <tr key={f.field_id}><th scope="row">{f.name}</th><td>{cropName(f.crop, f.stage, lang)}</td>
+          <td>{f.lowest_field_c} °C</td><td>{f.threshold_c} °C</td><td>{serverText(f.agreement, lang)}</td>
+          <td>{f.at_risk ? say(`Frost ${time12(f.frost_windows[0].from)}`, `पाला ${time12(f.frost_windows[0].from)}`) : say("No", "नहीं")}</td></tr>))}
+      </tbody>
+    </table>
   </div>;
 }
 

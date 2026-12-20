@@ -204,9 +204,11 @@ def route(server, method, path, headers, read_body):
                     invalid("Send one JPEG photo of at most 2 MB.")
                 body = read_body(length)
             elif method in ("POST", "PUT"):
-                length = int(headers.get("Content-Length") or "0")
-                if not 0 < length <= 16384 or content_type(headers) != "application/json":
-                    invalid("Send a JSON object of at most 16384 bytes.")
+                length, most = int(headers.get("Content-Length") or "0"), 16384
+                if method == "POST" and path == "/v2/plant-check":
+                    from plant_check import MAX_BODY as most  # one photo inside the JSON
+                if not 0 < length <= most or content_type(headers) != "application/json":
+                    invalid(f"Send a JSON object of at most {most} bytes.")
                 body = json.loads(read_body(length))
                 if not isinstance(body, dict):
                     invalid("Expected a JSON object.")
@@ -444,6 +446,7 @@ if __name__ == "__main__":
         server.trace = SdkTrace()
         server.trace.attach(demo.client, demo.table.meta.client, demo.s3)
         server.live = live_api()
+        server.live.plant = plant
         refresh = int(os.environ.get("PEHLE_LIVE_REFRESH_MINUTES", "60"))
         if refresh > 0:
             live_scheduler(server.live, refresh)
@@ -451,7 +454,7 @@ if __name__ == "__main__":
         demo.seed(server.current)
         if messenger:
             demo.use_messenger(messenger)
-            server.live.phone = messenger.send
+            server.live.phone, server.live.phone_status = messenger.send, messenger.status
         print("Pehle local replay at http://127.0.0.1:8765/ · Ctrl+C to stop", flush=True)
         print(f"Live mode: /v2 · store {LIVE_DIR} · sign-in codes print here · forecast refresh "
               f"{'every %d min' % refresh if refresh > 0 else 'off'}", flush=True)

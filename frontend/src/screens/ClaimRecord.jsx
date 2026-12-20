@@ -1,5 +1,5 @@
 // Morning step: photos for each field marked "Visible changes", and one page to print or save as a PDF.
-import React, { useState } from "react";
+import React, { useId, useState } from "react";
 import { claimRows, MAX_PHOTOS, readDraft, writeDraft } from "../claimRecord.js";
 import { CROP_META, formatTime12 } from "../copy.js";
 import { useLang } from "../langContext.jsx";
@@ -17,8 +17,10 @@ const SKIPPED = { no_window: ["No frost was forecast for this field", "इस �
 
 const clock = new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit" });
 
-export default function ClaimRecord({ night, runId }) {
-  const { lang, t } = useLang();
+// `person` is the live farmer: { name, place }. Without it the page is Sita's practice record.
+export default function ClaimRecord({ night, runId, person }) {
+  const { lang, t, real } = useLang();
+  const titleId = useId();
   const say = (en, hi) => lang === "en" ? en : hi;
   const [draft, setDraft] = useState(() => readDraft(runId));
   const [open, setOpen] = useState(false);
@@ -51,8 +53,8 @@ export default function ClaimRecord({ night, runId }) {
   }
   const added = photo => say("Added ", "जोड़ी गई ") + [day(photo.addedAt), clock.format(new Date(photo.addedAt)) + " IST"].join(", ");
 
-  return <section className="claim" aria-labelledby="claim-title" data-testid="claim">
-    <h3 id="claim-title">{say("Record the damage", "नुकसान दर्ज करें")}</h3>
+  return <section className="claim" aria-labelledby={titleId} data-testid="claim">
+    <h3 id={titleId}>{say("Record the damage", "नुकसान दर्ज करें")}</h3>
     <p>{say("Add photos of each changed field, then make one page to support a claim.",
       "हर बदले हुए खेत की फोटो जोड़ें, फिर दावे के साथ देने के लिए एक पन्ना बनाएँ।")}</p>
 
@@ -78,14 +80,16 @@ export default function ClaimRecord({ night, runId }) {
       {open ? say("Hide claim document", "दावे का दस्तावेज़ छिपाएँ") : say("Make claim document", "दावे का दस्तावेज़ बनाएँ")}</Button>
 
     {open && <>
-      <article className="claim-doc" data-testid="claim-doc" lang={lang === "en" ? "en" : "hi"} aria-labelledby="claim-doc-title">
-        <p className="claim-mark">{say("PRACTICE RECORD · simulated farm, forecast and alert", "अभ्यास रिकॉर्ड · खेत, पूर्वानुमान और चेतावनी नकली हैं")}</p>
-        <h3 id="claim-doc-title">{say("Crop damage record to support a claim", "दावे के साथ देने के लिए फसल नुकसान का रिकॉर्ड")}</h3>
+      <article className="claim-doc" data-testid="claim-doc" lang={lang === "en" ? "en" : "hi"} aria-labelledby={titleId + "doc"}>
+        <p className="claim-mark">{real ? say("FARMER’S OWN RECORD · not checked by anyone else", "किसान का अपना रिकॉर्ड · किसी और ने जाँचा नहीं है")
+          : person ? say("PRACTICE RECORD · simulated forecast and alert", "अभ्यास रिकॉर्ड · पूर्वानुमान और चेतावनी नकली हैं")
+            : say("PRACTICE RECORD · simulated farm, forecast and alert", "अभ्यास रिकॉर्ड · खेत, पूर्वानुमान और चेतावनी नकली हैं")}</p>
+        <h3 id={titleId + "doc"}>{say("Crop damage record to support a claim", "दावे के साथ देने के लिए फसल नुकसान का रिकॉर्ड")}</h3>
         <p>{say("Not an official claim form. Your insurer or agriculture office decides what is needed.",
           "यह आधिकारिक दावा फ़ॉर्म नहीं है। क्या चाहिए, यह बीमा कंपनी या कृषि कार्यालय तय करता है।")}</p>
         <dl>
-          <div><dt>{say("Farmer", "किसान")}</dt><dd>{say("Sita (fictional)", "सीता (काल्पनिक)")}</dd></div>
-          <div><dt>{say("Village", "गाँव")}</dt><dd>{say("Khandauli, Agra", "खंदौली, आगरा")}</dd></div>
+          <div><dt>{say("Farmer", "किसान")}</dt><dd>{person?.name ?? say("Sita (fictional)", "सीता (काल्पनिक)")}</dd></div>
+          <div><dt>{say("Village", "गाँव")}</dt><dd>{person ? person.place || "—" : say("Khandauli, Agra", "खंदौली, आगरा")}</dd></div>
           <div><dt>{say("Night of", "रात")}</dt><dd>{day(night.night + "T12:00:00+05:30")}</dd></div>
           <div><dt>{say("Damage recorded", "नुकसान दर्ज हुआ")}</dt><dd>{day(night.observed_at)}, {time(night.observed_at)}</dd></div>
           <div><dt>{say("Frost alert", "पाले की चेतावनी")}</dt><dd>{night.alert
@@ -100,7 +104,7 @@ export default function ClaimRecord({ night, runId }) {
             <li><b>{say("Seen by the farmer:", "किसान ने देखा:")}</b> {say("visible changes", "बदलाव दिखे")}{draft.notes[row.id]?.trim() ? " · " + draft.notes[row.id].trim() : ""}</li>
             <li><b>{say("Forecast:", "पूर्वानुमान:")}</b> {say(`${row.models} of ${row.modelCount} models reached this crop’s danger level (${row.limit}°C).`,
               `${row.modelCount} में से ${row.models} मॉडल इस फसल की खतरे की सीमा (${row.limit}°C) तक पहुँचे।`)}
-              {row.placeholder && " " + say("Danger level: demo placeholder.", "खतरे की सीमा: केवल डेमो के लिए।")}
+              {row.placeholder && " " + (person ? say("Danger level: placeholder, not yet reviewed.", "खतरे की सीमा: अस्थायी, अभी जाँची नहीं गई।") : say("Danger level: demo placeholder.", "खतरे की सीमा: केवल डेमो के लिए।"))}
               {night.alert && !row.alerted && " " + say("This field was not in the alert.", "यह खेत चेतावनी में नहीं था।")}</li>
             <li><b>{say("Plan:", "योजना:")}</b> {row.task
               ? `${t("fieldDo_" + row.task.action)} · ${row.task.stop ? time(row.task.by) + " – " + time(row.task.stop) : say("by ", "समय सीमा ") + time(row.task.by)}`

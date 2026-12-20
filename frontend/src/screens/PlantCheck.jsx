@@ -14,6 +14,7 @@ const ERRORS = {
   AI_KEY: ["The AI key was not accepted. Ask the person who runs this app.", "AI की चाबी स्वीकार नहीं हुई। ऐप चलाने वाले से पूछें।"],
   AI_UNUSABLE: ["The AI did not give an answer that is safe to show. Try again or use another photo.", "AI से दिखाने लायक सुरक्षित जवाब नहीं मिला। फिर कोशिश करें या दूसरी फोटो लें।"],
   BAD_PHOTO: ["This photo could not be opened. Try a JPEG or PNG.", "यह फोटो नहीं खुली। JPEG या PNG फोटो चुनें।"],
+  AI_LIMIT: ["You have asked many times this hour. Try again later.", "आपने इस घंटे में बहुत बार पूछा है। बाद में फिर कोशिश करें।"],
   OTHER: ["Something went wrong. Try again.", "कुछ गड़बड़ हुई। फिर कोशिश करें।"],
 };
 
@@ -24,7 +25,10 @@ const toBase64 = blob => new Promise((resolve, reject) => {
   reader.readAsDataURL(blob);
 });
 
-export default function PlantCheck({ runId }) {
+const demoHelper = runId => ({ status: () => plantCheckStatus(runId, FARM.farmerId), ask: body => askAboutPlant(runId, FARM.farmerId, body) });
+
+// `helper` ({ status, ask }) is the signed-in farmer's own route in live mode.
+export default function PlantCheck({ runId, helper }) {
   const { lang } = useLang();
   const say = (en, hi) => lang === "en" ? en : hi;
   const [open, setOpen] = useState(false);
@@ -37,11 +41,11 @@ export default function PlantCheck({ runId }) {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    if (!open || !runId) return;
+    if (!open || !(runId || helper)) return;
     let live = true;
-    plantCheckStatus(runId, FARM.farmerId).then(s => live && setReady(s.on)).catch(() => live && setReady(false));
+    (helper ?? demoHelper(runId)).status().then(s => live && setReady(s.on)).catch(() => live && setReady(false));
     return () => { live = false; };
-  }, [open, runId]);
+  }, [open, runId, helper]);
   useEffect(() => () => { if (photo) URL.revokeObjectURL(photo.url); }, [photo]);
 
   async function choose(event) {
@@ -58,7 +62,7 @@ export default function PlantCheck({ runId }) {
     event.preventDefault();
     setBusy(true); setError(""); setAnswer(null);
     try {
-      setAnswer(await askAboutPlant(runId, FARM.farmerId, { photo: await toBase64(photo.blob), crop, lang: lang === "en" ? "en" : "hi", note: note.trim() }));
+      setAnswer(await (helper ?? demoHelper(runId)).ask({ photo: await toBase64(photo.blob), crop, lang: lang === "en" ? "en" : "hi", note: note.trim() }));
     } catch (e) { setError(ERRORS[e.code] ? e.code : "OTHER"); }
     finally { setBusy(false); }
   }
@@ -74,8 +78,8 @@ export default function PlantCheck({ runId }) {
         <label>{say("Photo of the sick part", "बीमार हिस्से की फोटो")}
           <input type="file" accept="image/*" onChange={choose} /></label>
         {photo && <img src={photo.url} alt={say("Photo to ask about", "जिस फोटो के बारे में पूछना है")} />}
-        <label>{say("What worries you? (optional)", "क्या चिंता है? (वैकल्पिक)")}
-          <input maxLength={200} value={note} onChange={change(setNote)} placeholder={say("e.g. spots spreading since yesterday", "जैसे: कल से धब्बे बढ़ रहे हैं")} /></label>
+        <label>{say("Your question (optional)", "आपका सवाल (वैकल्पिक)")}
+          <input maxLength={200} value={note} onChange={change(setNote)} placeholder={say("e.g. Will these spots spread to other plants?", "जैसे: क्या ये धब्बे दूसरे पौधों में फैलेंगे?")} /></label>
         <p className="small">{say("Asking sends this photo and your note to Google’s Gemini AI. Google may keep them, and its staff may see them. Show only the plant: no people, papers or phone numbers.",
           "पूछने पर यह फोटो और आपकी बात Google के Gemini AI को जाती है। Google इन्हें रख सकता है और उसके लोग देख सकते हैं। केवल पौधा दिखाएँ: लोग, काग़ज़ या फ़ोन नंबर नहीं।")}</p>
         <Button type="submit" variant="primary" disabled={!photo}>{busy ? say("Looking at the photo…", "फोटो देख रहे हैं…") : say("Ask the AI", "AI से पूछें")}</Button>

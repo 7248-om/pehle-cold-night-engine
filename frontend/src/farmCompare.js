@@ -18,19 +18,19 @@ export const SCENARIOS = {
 
 const ACTIONS = { irrigate: { en: "pump", hi: "पंप" }, cover: { en: "cover", hi: "ढकें" } };
 
-export function taskList(tasks, lang = "en") {
+export function taskList(tasks, lang = "en", names) {
   if (!tasks?.length) return lang === "en" ? "Nothing" : "कुछ नहीं";
-  return tasks.map(t => `${t.field_id} ${ACTIONS[t.action]?.[lang] ?? t.action}`).join(" · ");
+  return tasks.map(t => `${names?.[t.field_id] ?? t.field_id} ${ACTIONS[t.action]?.[lang] ?? t.action}`).join(" · ");
 }
 
 // Total cash out for a scenario: placeholder action cost plus diesel at the placeholder price.
 export const spend = row => row.action_cost_inr + row.fuel_inr;
 
-export function scenarioRows(scenarios, lang = "en") {
+export function scenarioRows(scenarios, lang = "en", names) {
   return scenarios.map(row => ({
     key: row.scenario,
     label: SCENARIOS[row.scenario]?.[lang] ?? row.scenario,
-    tasks: taskList(row.tasks, lang),
+    tasks: taskList(row.tasks, lang, names),
     cost: money(row.action_cost_inr),
     fuel: `${row.fuel_l} L · ${money(row.fuel_inr)}`,
     work: `${row.crew_h} / ${row.pump_h}`,
@@ -79,13 +79,13 @@ export function outageTimes(span, night) {
   return { from: at(from), to: at(to) };
 }
 
-export function adviceText(advice, lang = "en") {
+export function adviceText(advice, lang = "en", names) {
   if (!advice) return "";
   if (!advice.found) {
     return lang === "en" ? `No extra crew or pump time up to ${advice.bound_h} h protects another field.`
       : `${advice.bound_h} घंटे तक ज़्यादा लोग या पंप समय से भी कोई और खेत नहीं बचता।`;
   }
-  const adds = advice.adds.map(a => `${a.field_id} ${ACTIONS[a.action]?.[lang] ?? a.action}`).join(", ");
+  const adds = advice.adds.map(a => `${names?.[a.field_id] ?? a.field_id} ${ACTIONS[a.action]?.[lang] ?? a.action}`).join(", ");
   const parts = lang === "en"
     ? [`Add ${advice.extra_crew_h} crew h and ${advice.extra_pump_h} pump h to include ${adds}`,
        `(+${money(advice.benefit_gain_inr)} before diesel, illustrative).`]
@@ -100,14 +100,18 @@ export function adviceText(advice, lang = "en") {
 // Synthetic farm map: low field at the bottom of the slope, high field at the top.
 const SLOT = { low: { x: 20, y: 120 }, middle: { x: 150, y: 70 }, high: { x: 280, y: 20 } };
 export function mapPlots(fields, plan) {
+  // Fields on the same kind of ground share its row.
+  const row = position => fields.filter(f => f.position === position);
   return fields.map(field => {
+    const same = row(field.position), slot = 360 / same.length;
+    const place = same.length > 1 && { x: 20 + same.indexOf(field) * slot, width: Math.min(100, slot - 8) };
     const choice = plan?.chosen?.find(o => o.field_id === field.field_id);
     const skip = plan?.skipped?.find(o => o.field_id === field.field_id);
     return {
       id: field.field_id,
       crop: field.crop,
       position: field.position,
-      ...(SLOT[field.position] ?? SLOT.middle),
+      ...(SLOT[field.position] ?? SLOT.middle), ...place,
       atRisk: field.windows.length > 0,
       models: field.score_text,
       task: choice?.action ?? null,

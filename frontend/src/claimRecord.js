@@ -19,16 +19,21 @@ export function claimRows(night) {
 }
 
 // Photos and notes live in this tab's memory only: never uploaded, gone after a reload, sign-out or new night.
-let draft = { runId: null, photos: [], notes: {} };
+// The demo has one farm, so a new night drops the old draft. Live drafts ("live/…") are kept side by side,
+// because one farmer can have several farms on the same page.
+const drafts = new Map();
+const drop = id => { drafts.get(id)?.photos.forEach(p => URL.revokeObjectURL(p.url)); drafts.delete(id); };
 export function clearDraft() {
-  draft.photos.forEach(p => URL.revokeObjectURL(p.url));
-  draft = { runId: null, photos: [], notes: {} };
+  [...drafts.keys()].forEach(drop);
 }
 export function readDraft(runId) {
-  if (draft.runId !== runId) { clearDraft(); draft.runId = runId; }
-  return draft;
+  if (!drafts.has(runId)) {
+    if (!String(runId).startsWith("live/")) clearDraft();
+    drafts.set(runId, { runId, photos: [], notes: {} });
+  }
+  return drafts.get(runId);
 }
 export function writeDraft(runId, change) {
-  draft = { ...readDraft(runId), ...change };
-  return draft;
+  drafts.set(runId, { ...readDraft(runId), ...change });
+  return drafts.get(runId);
 }

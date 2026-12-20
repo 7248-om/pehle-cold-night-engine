@@ -1,5 +1,6 @@
 // Deterministic farmer-specific suggestions from dated same-farm observations (Phase 2).
 // Never modifies crop thresholds. With no history, surfaces the baseline plan unchanged.
+import { CROP_META } from "./copy.js";
 import { FARM_OBS_KEY } from "./offlineQueue.js";
 
 const VALID = new Set(["changes", "unsure", "clear", "unseen"]);
@@ -40,7 +41,7 @@ export function saveFarmObservation(storage, record) {
   }
 }
 
-export function buildFarmSuggestions(farmId, fields, history, currentNight = null) {
+export function buildFarmSuggestions(farmId, fields, history, currentNight = null, names) {
   const fieldMeta = new Map((fields ?? []).map(f => [f.field_id, f]));
   const relevant = (history ?? [])
     .filter(r => r && r.farm_id === farmId && isDateString(r.night) && r.observations && typeof r.observations === "object")
@@ -64,17 +65,19 @@ export function buildFarmSuggestions(farmId, fields, history, currentNight = nul
     const meta = fieldMeta.get(fid);
     const crop = meta?.crop ?? "";
     const position = meta?.position ?? "";
+    const en = names?.[fid] ?? `field ${fid}`, hi = names?.[fid] ?? `खेत ${fid}`;
+    const cropEn = crop, cropHi = names ? CROP_META[crop]?.hi ?? crop : crop;
     let text_en;
     let text_hi;
     if (status === "changes") {
-      text_en = `On ${record.night}, visible changes were noted on field ${fid} (${crop}${position ? `, ${position}` : ""}). Inspect this field closely under tonight's forecast and confirm action with local extension guidance. Crop thresholds remain unchanged.`;
-      text_hi = `${record.night} को खेत ${fid} (${crop}) में बदलाव दिखे थे। आज रात के पूर्वानुमान के साथ इस खेत को ध्यान से जाँचें और स्थानीय कृषि सलाह से पुष्टि करें। फसल की तापमान सीमा नहीं बदली गई है।`;
+      text_en = `On ${record.night}, visible changes were noted on ${en} (${cropEn}${position ? `, ${position}` : ""}). Inspect this field closely under tonight's forecast and confirm action with local extension guidance. Crop thresholds remain unchanged.`;
+      text_hi = `${record.night} को ${hi} (${cropHi}) में बदलाव दिखे थे। आज रात के पूर्वानुमान के साथ इस खेत को ध्यान से जाँचें और स्थानीय कृषि सलाह से पुष्टि करें। फसल की तापमान सीमा नहीं बदली गई है।`;
     } else if (status === "unsure") {
-      text_en = `On ${record.night}, morning check for field ${fid} (${crop}${position ? `, ${position}` : ""}) was marked unsure. Plan an early inspection if cold hours return. Crop thresholds remain unchanged.`;
-      text_hi = `${record.night} की सुबह खेत ${fid} (${crop}) की जाँच में पक्का नहीं था। ठंड होने पर इस खेत को पहले देख लें। फसल की तापमान सीमा नहीं बदली गई है।`;
+      text_en = `On ${record.night}, morning check for ${en} (${cropEn}${position ? `, ${position}` : ""}) was marked unsure. Plan an early inspection if cold hours return. Crop thresholds remain unchanged.`;
+      text_hi = `${record.night} की सुबह ${hi} (${cropHi}) की जाँच में पक्का नहीं था। ठंड होने पर इस खेत को पहले देख लें। फसल की तापमान सीमा नहीं बदली गई है।`;
     } else {
-      text_en = `On ${record.night}, no visible changes were noted on field ${fid} (${crop}${position ? `, ${position}` : ""}). Keep following tonight's forecast and baseline crop thresholds.`;
-      text_hi = `${record.night} को खेत ${fid} (${crop}) में कोई बदलाव नहीं दिखा। आज रात का पूर्वानुमान और मूल फसल सीमा लागू रहती है।`;
+      text_en = `On ${record.night}, no visible changes were noted on ${en} (${cropEn}${position ? `, ${position}` : ""}). Keep following tonight's forecast and baseline crop thresholds.`;
+      text_hi = `${record.night} को ${hi} (${cropHi}) में कोई बदलाव नहीं दिखा। आज रात का पूर्वानुमान और मूल फसल सीमा लागू रहती है।`;
     }
     return {
       field_id: fid,

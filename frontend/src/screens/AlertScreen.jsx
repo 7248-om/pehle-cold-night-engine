@@ -1,5 +1,5 @@
 import ShareAlert from "../ShareAlert.jsx";
-import React from "react";
+import React, { useId } from "react";
 import HindiAudio from "../HindiAudio.jsx";
 import { Button, EmptyState, Icon, Section, Skeleton, StatusChip } from "../ui/index.jsx";
 import { ageText, alertPhase, captureText, cropNames, messageNote } from "../alertView.js";
@@ -50,7 +50,8 @@ function MessageStatus({ message }) {
 }
 
 export default function AlertScreen({ night, loading, busy, beforeForecast, onFirstForecast, onOpen, onNext }) {
-  const { lang, t } = useLang();
+  const { lang, t, Listen, real } = useLang();
+  const titleId = useId();
   const phase = alertPhase(night);
 
   if (phase === "waiting") {
@@ -77,14 +78,15 @@ export default function AlertScreen({ night, loading, busy, beforeForecast, onFi
   const { alert } = night;
   if (phase === "new") {
     return (
-      <section className="alert-card" data-story-focus="alert" data-phase="new" aria-labelledby="alert-title">
+      <section className="alert-card" data-story-focus="alert" data-phase="new" aria-labelledby={titleId}>
         <p className="alert-meta"><Icon name="alert" size={18} /> {t("alertFrom", { time: formatTime12(alert.sent_at) })}
           {alert.reminded_at && <StatusChip state="attention">{t("alertReminded", { time: formatTime12(alert.reminded_at) })}</StatusChip>}
         </p>
-        <h2 id="alert-title">{t("alertTitle")}</h2>
+        <h2 id={titleId}>{t("alertTitle")}</h2>
         <p className="alert-lead">{t("alertPreview", { crops: cropNames(alert.fields_at_risk, lang) })}</p>
         <Button variant="primary" className="btn-lg alert-main" busy={busy} disabled={loading || night.read_only}
           onClick={onOpen}>{t("openMessage")}</Button>
+        {Listen && <Listen text={lang === "en" ? alert.spoken_en : alert.spoken_hi} />}
         <MessageStatus message={night.message} />
         <p className="tag">{t("simulatedData")}</p>
       </section>
@@ -92,18 +94,20 @@ export default function AlertScreen({ night, loading, busy, beforeForecast, onFi
   }
 
   return (
-    <section className="alert-card" data-story-focus="alert" data-phase="open" aria-labelledby="alert-title">
+    <section className="alert-card" data-story-focus="alert" data-phase="open" aria-labelledby={titleId}>
       <p className="alert-meta"><Icon name="check" size={18} /> {t("alertOpened", { time: formatTime12(alert.opened_at) })}</p>
-      <h2 id="alert-title">{t("alertTitle")}</h2>
+      <h2 id={titleId}>{t("alertTitle")}</h2>
       {alert.risk_passed && <p className="notice" data-tone="info" role="status">{t("alertRiskPassed")}</p>}
       <p className="alert-text" lang={lang}>{lang === "en" ? alert.text_en : alert.text_hi}</p>
-      <HindiAudio text={lang === "en" ? alert.text_en : alert.text_hi} rawHindi={alert.text_hi} url={alert.audio_url} />
+      {Listen ? <Listen text={lang === "en" ? alert.spoken_en : alert.spoken_hi} />
+        : <HindiAudio text={lang === "en" ? alert.text_en : alert.text_hi} rawHindi={alert.text_hi} url={alert.audio_url} />}
       <MessageStatus message={night.message} />
       {alert.action_by && (
         <p className="alert-deadline"><strong>{t("alertDecideBy", { time: formatTime12(alert.action_by) })}</strong>
-          <span className="small muted">{t("alertDeadlineRule")}</span></p>
+          <span className="small muted">{alert.at_frost
+            ? (lang === "en" ? "First likely frost hour" : "पाले का पहला संभावित घंटा") : t("alertDeadlineRule")}</span></p>
       )}
-      {!alert.risk_passed && <ShareAlert lang={lang} simulated text={lang === "en" ? alert.text_en : alert.text_hi} />}
+      {!alert.risk_passed && <ShareAlert lang={lang} simulated={!real} practice={!!Listen} text={lang === "en" ? alert.text_en : alert.text_hi} />}
       <h3>{t("alertFieldsTitle")}</h3>
       <FieldList night={night} />
       <ForecastAge forecast={night.forecast} />

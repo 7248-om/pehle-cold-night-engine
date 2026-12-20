@@ -1,5 +1,5 @@
 // Step 2: the next job first, then anything that changed. Only one main button shows at a time.
-import React, { useState } from "react";
+import React, { useId, useState } from "react";
 import HindiAudio from "../HindiAudio.jsx";
 import { CROP_META, formatTime12 } from "../copy.js";
 import { OUTAGES, outageTimes, planChange } from "../farmCompare.js";
@@ -11,17 +11,18 @@ import { Choices, CoverIcon } from "./TonightSetup.jsx";
 const ACTION_ICON = { cover: <CoverIcon />, irrigate: "💧" };
 
 export function useJobText() {
-  const { lang, t } = useLang();
+  const { lang, t, Listen } = useLang();
   const say = (en, hi) => lang === "en" ? en : hi;
   const time = iso => formatTime12(iso);
   const when = task => task.stop ? say(`${time(task.by)} to ${time(task.stop)}`, `${time(task.by)} से ${time(task.stop)} तक`)
     : say(`Finish by ${time(task.by)}`, `${time(task.by)} तक पूरा करें`);
   const crop = key => CROP_META[key]?.[lang === "en" ? "en" : "hi"] ?? key;
-  return { lang, t, say, time, when, crop };
+  return { lang, t, say, time, when, crop, Listen };
 }
 
 export function Job({ task, night, main, disabled, onDone }) {
-  const { lang, t, say, time, when, crop } = useJobText();
+  const { lang, t, say, time, when, crop, Listen } = useJobText();
+  const waiting = night.queued?.includes(task.field_id);
   const done = night.completed?.[task.field_id];
   const { state, left } = jobState(task, done, night.now);
   const note = {
@@ -39,11 +40,13 @@ export function Job({ task, night, main, disabled, onDone }) {
       <p className="tw-when">{when(task)}</p>
       {done ? <p className="tw-done">✓ {say("Marked done at", "पूरा बताया गया:")} {time(done)}</p> : <p className="tw-left">{note}</p>}
     </div>
-    {!done && !night.read_only && <div className="tw-job-actions">
+    {waiting && <p className="tw-left">{say("Waiting to sync", "भेजना बाकी")}</p>}
+    {!done && !waiting && !night.read_only && <div className="tw-job-actions">
       {canFinish ? <Button variant={main ? "primary" : undefined} className="btn-lg btn-block" disabled={disabled} onClick={() => onDone(task.field_id)}
         aria-label={`${say("Done", "काम हो गया")}: ${crop(task.crop)}`}>✓ {say("Done", "काम हो गया")}</Button>
         : <p className="small">{say(`You can mark this done after ${time(task.stop)}.`, `${time(task.stop)} के बाद इसे पूरा बता सकते हैं।`)}</p>}
-      {!night.outdated && task.text_hi && Date.parse(night.now) <= Date.parse(task.by) && <HindiAudio key={task.text_hi} text={task.text_hi} schedule />}
+      {!night.outdated && task.text_hi && Date.parse(night.now) <= Date.parse(task.by) && (Listen
+        ? <Listen text={lang === "en" ? task.text_en : task.text_hi} /> : <HindiAudio key={task.text_hi} text={task.text_hi} schedule />)}
     </div>}
   </article>;
 }
@@ -51,12 +54,13 @@ export function Job({ task, night, main, disabled, onDone }) {
 function ForecastChanged({ night, advice, disabled, onUse, onKeep }) {
   const { t, say, when, crop } = useJobText();
   const { rows, dropsStarted } = advice;
+  const titleId = useId();
   const cropOf = id => crop(night.fields.find(f => f.field_id === id)?.crop);
   const badge = r => !r.before ? say("New job", "नया काम") : !r.after ? say("Removed", "हटाया गया")
     : r.before.action !== r.after.action ? say("Action changed", "काम बदला") : say("Deadline moved", "समय सीमा बदली");
   const line = task => task ? `${t("fieldDo_" + task.action)} · ${when(task)}` : say("No work", "कोई काम नहीं");
-  return <section className="tw-changed" aria-labelledby="tw-changed-title" data-testid="plan-changed">
-    <h3 id="tw-changed-title">⚠️ {say("The forecast changed", "मौसम का अनुमान बदल गया है")}</h3>
+  return <section className="tw-changed" aria-labelledby={titleId} data-testid="plan-changed">
+    <h3 id={titleId}>⚠️ {night.farm_changed ? say("Your farm details changed", "आपके खेत की जानकारी बदल गई है") : say("The forecast changed", "मौसम का अनुमान बदल गया है")}</h3>
     {rows.length ? <>
       <p>{say("Here is the new advice:", "नई सलाह यह है:")}</p>
       {rows.map(r => <dl key={r.id}>
@@ -108,7 +112,9 @@ export default function TonightPlan({ night, disabled, onDone, onReplan, onOutag
     {changed && kept && <p role="status" className="tw-note">{say("You kept your plan. It was made with an older forecast.", "आपने पुरानी योजना रखी है। यह पुराने अनुमान से बनी थी।")}{" "}
       <button type="button" className="tw-link" onClick={() => setKept(false)}>{say("See the new advice", "नई सलाह देखें")}</button></p>}
     {underWay && <p role="status" className="tw-note">{say("The forecast changed, but it is too late to start a new job here. Finish the work you started.", "मौसम का अनुमान बदला है, पर अब नया काम शुरू करने का समय नहीं है। जो काम शुरू किया है उसे पूरा करें।")}</p>}
-    {night.outdated && !changed && !underWay && !finished && <p role="status" className="tw-note">{say("The forecast changed after this plan was made.", "यह योजना बनने के बाद मौसम का अनुमान बदल गया है।")}</p>}
+    {night.outdated && !changed && !underWay && !finished && <p role="status" className="tw-note">{night.farm_changed
+      ? say("Your farm details changed after this plan was made. Choose “Change people or pump” to make a new one.", "यह योजना बनने के बाद खेत की जानकारी बदली है। नई योजना के लिए “लोग या पंप बदलें” दबाएँ।")
+      : say("The forecast changed after this plan was made.", "यह योजना बनने के बाद मौसम का अनुमान बदल गया है।")}</p>}
     {night.outage && <p role="status" className="tw-note" data-testid="outage-note">💧 {say("Pump off", "पंप बंद")}: {time(night.outage.from)} – {time(night.outage.to)}. {say("Your plan was changed for this.", "इसके हिसाब से योजना बदली गई है।")}</p>}
 
     <div className="tw-jobs" aria-label={say("Your jobs", "आपके काम")} role="group">

@@ -38,10 +38,10 @@ export function Choices({ legend, name, value, options, onChange, icon }) {
 export default function TonightSetup({ night, disabled, busy, onSave, onCancel, onError }) {
   const { lang, t } = useLang();
   const say = (en, hi) => lang === "en" ? en : hi;
-  const had = night.resources, windows = had?.pump ?? [], split = windows.length > 1;
+  const had = night.resources ?? night.suggested, windows = had?.pump ?? [], split = windows.length > 1;
   const [people, setPeople] = useState(had?.people ?? 3);
   const [hours, setHours] = useState(had?.hours_each ?? 2);
-  const [cloth, setCloth] = useState(had?.cloth_fields == null || had.cloth_fields >= 3 ? "all" : String(had.cloth_fields));
+  const [cloth, setCloth] = useState(had?.cloth_fields == null || had.cloth_fields >= night.fields.length ? "all" : String(had.cloth_fields));
   const [pump, setPump] = useState(!had || windows.length > 0 ? "yes" : "no");
   const [replace, setReplace] = useState(false);
   const [from, setFrom] = useState(windows[0]?.from.slice(11, 16) ?? "01:00");
@@ -67,7 +67,9 @@ export default function TonightSetup({ night, disabled, busy, onSave, onCancel, 
       <Count icon="⏱️" label={say("Hours each can work", "हर एक कितने घंटे काम करेगा")} unit={say("h", "घंटे")} value={hours} max={10} onChange={setHours}
         less={say("Fewer hours", "घंटे कम करें")} more={say("More hours", "घंटे बढ़ाएँ")} />
       <Choices icon={<CoverIcon />} name="cloth" legend={say("Sheets or straw to cover crops", "फसल ढकने की चादर या पुआल")} value={cloth} onChange={setCloth}
-        options={[["all", say("Enough for all", "सबके लिए काफ़ी")], ["2", say("2 fields", "2 खेत")], ["1", say("1 field", "1 खेत")], ["0", say("None", "नहीं है")]]} />
+        options={[["all", say("Enough for all", "सबके लिए काफ़ी")],
+          ...Array.from({ length: Math.max(0, night.fields.length - 1) }, (_, i) => night.fields.length - 1 - i)
+            .map(n => [String(n), say(n === 1 ? "1 field" : `${n} fields`, `${n} खेत`)]), ["0", say("None", "नहीं है")]]} />
       <Choices icon="💧" name="pump" legend={say("Do you have a pump tonight?", "आज रात पंप मिलेगा?")} value={pump} onChange={setPump}
         options={[["yes", say("Yes", "हाँ")], ["no", say("No", "नहीं")]]} />
       {pump === "yes" && <div className="tw-pump">

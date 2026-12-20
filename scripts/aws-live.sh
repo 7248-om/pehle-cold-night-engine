@@ -29,6 +29,10 @@ fi
 if [[ -n "${PEHLE_SITE_URL:-}" ]]; then
   params+=("SiteUrl=$PEHLE_SITE_URL")
 fi
+# Plant photo helper: PEHLE_GEMINI_PARAM names an SSM SecureString the team created. Off when unset.
+if [[ -n "${PEHLE_GEMINI_PARAM:-}" ]]; then
+  params+=("GeminiParameter=$PEHLE_GEMINI_PARAM")
+fi
 # Upload the function bundle but supply the small template directly to CloudFormation.
 sam package -t .aws-sam/live/template.yaml --resolve-s3 --output-template-file .aws-sam/live-packaged.yaml
 deploy_live() {

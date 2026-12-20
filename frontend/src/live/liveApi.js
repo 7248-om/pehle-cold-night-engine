@@ -66,9 +66,10 @@ export function fieldPayload(rows) {
     area_acres: Number(area_acres), value_inr: Math.round(Number(value_inr)) }));
 }
 
-export function navFor(role) {
+// "My field" (tonight's drawing, plan and work) joins the farmer's tabs only when there is something to do.
+export function navFor(role, plan = false) {
   const mine = ["data", "My data", "मेरा डेटा"];
-  if (role === "farmer") return [["tonight", "Tonight", "आज रात"], ["messages", "Messages", "संदेश"], ["farm", "My farm", "मेरा खेत"], mine];
+  if (role === "farmer") return [["tonight", "Tonight", "आज रात"], ...(plan ? [["plan", "My field", "खेत"]] : []), ["messages", "Messages", "संदेश"], ["farm", "My farm", "मेरा खेत"], mine];
   const staff = [["board", "Tonight board", "आज रात"], ["farms", "Farms", "खेत"], ["people", "People", "लोग"],
     ["places", "Villages & zones", "गाँव और क्षेत्र"], ["crops", "Crop rules", "फसल नियम"]];
   return role === "admin" ? [...staff, ["settings", "Settings", "सेटिंग"], ["audit", "Audit log", "रिकॉर्ड"], mine] : [...staff, mine];
