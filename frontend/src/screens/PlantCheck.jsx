@@ -78,8 +78,8 @@ export default function PlantCheck({ runId, helper }) {
         <label>{say("Photo of the sick part", "बीमार हिस्से की फोटो")}
           <input type="file" accept="image/*" onChange={choose} /></label>
         {photo && <img src={photo.url} alt={say("Photo to ask about", "जिस फोटो के बारे में पूछना है")} />}
-        <label>{say("What worries you? (optional)", "क्या चिंता है? (वैकल्पिक)")}
-          <input maxLength={200} value={note} onChange={change(setNote)} placeholder={say("e.g. spots spreading since yesterday", "जैसे: कल से धब्बे बढ़ रहे हैं")} /></label>
+        <label>{say("Your question (optional)", "आपका सवाल (वैकल्पिक)")}
+          <input maxLength={200} value={note} onChange={change(setNote)} placeholder={say("e.g. Will these spots spread to other plants?", "जैसे: क्या ये धब्बे दूसरे पौधों में फैलेंगे?")} /></label>
         <p className="small">{say("Asking sends this photo and your note to Google’s Gemini AI. Google may keep them, and its staff may see them. Show only the plant: no people, papers or phone numbers.",
           "पूछने पर यह फोटो और आपकी बात Google के Gemini AI को जाती है। Google इन्हें रख सकता है और उसके लोग देख सकते हैं। केवल पौधा दिखाएँ: लोग, काग़ज़ या फ़ोन नंबर नहीं।")}</p>
         <Button type="submit" variant="primary" disabled={!photo}>{busy ? say("Looking at the photo…", "फोटो देख रहे हैं…") : say("Ask the AI", "AI से पूछें")}</Button>

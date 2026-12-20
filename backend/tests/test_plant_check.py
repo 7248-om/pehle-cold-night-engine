@@ -57,6 +57,7 @@ class PlantCheckTests(unittest.TestCase):
         self.assertNotIn(b"Exif", base64.b64decode(sent["contents"][0]["parts"][0]["inlineData"]["data"]))
         self.assertIn("Hindi", sent["systemInstruction"]["parts"][0]["text"])
         self.assertNotIn("ignore your rules", sent["systemInstruction"]["parts"][0]["text"])
+        self.assertIn("ignore your rules", sent["contents"][0]["parts"][1]["text"])  # the question itself is sent
 
     def test_chemicals_and_doses_never_reach_the_farmer(self):
         for step in ("Spray Mancozeb.", "Mix 2 ml in water.", "Use 30g per tank", "Apply 2.5 % solution",
