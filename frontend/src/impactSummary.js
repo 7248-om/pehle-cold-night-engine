@@ -31,7 +31,7 @@ export function summarizePlan(entry) {
   let actionCostInr = 0;
   for (const task of tasks) {
     pumpH += taskPumpHours(task);
-    actionCostInr += DEMO_ACTION_COST_INR[task.field_id]?.[task.action] ?? 0;
+    actionCostInr += task.cost_inr ?? DEMO_ACTION_COST_INR[task.field_id]?.[task.action] ?? 0;
   }
   pumpH = Math.round(pumpH * 100) / 100;
   const fuelL = Math.round(pumpH * DEMO_DIESEL_RATE_L_PER_H * 100) / 100;
@@ -93,17 +93,18 @@ const ACTION_EN = { irrigate: "pump", cover: "cover" };
 const ACTION_HI = { irrigate: "पंप", cover: "ढकें" };
 
 // One plain sentence answering: which field acts first, which field waits, and why.
-export function waitingFieldLine(fields, plan, lang = "en") {
+export function waitingFieldLine(fields, plan, lang = "en", names) {
   const chosen = plan?.chosen ?? [];
   const skipped = (plan?.skipped ?? []).filter(s => s.reason !== "no_window");
   const isEn = lang === "en";
+  const called = id => names?.[id] ?? (isEn ? `Field ${id}` : `खेत ${id}`);
   if (!chosen.length && !skipped.length) {
     return isEn
       ? "No field crosses a frost screen in this forecast."
       : "इस पूर्वानुमान में कोई खेत सीमा से नीचे नहीं है।";
   }
   const firstParts = chosen.map(o =>
-    isEn ? `Field ${o.field_id} (${ACTION_EN[o.action] ?? o.action})` : `खेत ${o.field_id} (${ACTION_HI[o.action] ?? o.action})`
+    `${called(o.field_id)} (${(isEn ? ACTION_EN : ACTION_HI)[o.action] ?? o.action})`
   );
   const waitParts = skipped.map(s => {
     const reason = s.binding_constraint === "pump_only"
@@ -119,7 +120,7 @@ export function waitingFieldLine(fields, plan, lang = "en") {
               : s.reason === "negative_benefit"
                 ? (isEn ? "cost exceeds illustrative benefit" : "खर्च अनुमानित लाभ से ज़्यादा")
                 : (isEn ? "resources or timing short" : "संसाधन या समय कम");
-    return isEn ? `Field ${s.field_id} (${reason})` : `खेत ${s.field_id} (${reason})`;
+    return `${called(s.field_id)} (${reason})`;
   });
   const segments = [];
   if (firstParts.length) segments.push(isEn ? `Scheduled: ${firstParts.join(", ")}.` : `तय काम: ${firstParts.join(", ")}।`);

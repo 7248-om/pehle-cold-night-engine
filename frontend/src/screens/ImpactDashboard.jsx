@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useId } from "react";
 import { compareImpact } from "../impactSummary.js";
 import { money } from "../fieldPlan.js";
 import { useLang } from "../langContext.jsx";
@@ -9,7 +9,8 @@ function signed(value, suffix = "") {
 }
 
 export default function ImpactDashboard({ night }) {
-  const { lang } = useLang();
+  const { lang, real } = useLang();
+  const titleId = useId();
   const say = (en, hi) => lang === "en" ? en : hi;
   const impact = compareImpact(night);
   if (!impact.hasPlan) return null;
@@ -20,9 +21,10 @@ export default function ImpactDashboard({ night }) {
     : `${say("Revised", "संशोधित")} (${revised?.planId})`;
 
   return (
-    <section className="card stack impact-dashboard" aria-labelledby="impact-title" data-testid="impact-dashboard">
+    <section className="card stack impact-dashboard" aria-labelledby={titleId} data-testid="impact-dashboard">
       <div>
-        <h3 id="impact-title">{say("Original vs. revised plan impact (simulated)", "मूल बनाम नई योजना का अंतर (अभ्यास)")}</h3>
+        <h3 id={titleId}>{real ? say("Original vs. revised plan impact (estimate)", "मूल बनाम नई योजना का अंतर (अनुमान)")
+          : say("Original vs. revised plan impact (simulated)", "मूल बनाम नई योजना का अंतर (अभ्यास)")}</h3>
         <p className="small muted">{say(
           "Reconciled directly with the printable report below. Placeholder costs only — makes no claim about actual crop losses prevented.",
           "नीचे दी गई प्रिंट रिपोर्ट से बिल्कुल मेल खाता है। खर्च केवल उदाहरण हैं — यह वास्तविक फसल नुकसान रुकने का दावा नहीं करता।"

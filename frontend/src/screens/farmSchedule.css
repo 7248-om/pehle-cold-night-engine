@@ -25,6 +25,7 @@
   body.printing-report * { visibility: hidden; }
   body.printing-report .farm-report, body.printing-report .farm-report * { visibility: visible; }
   body.printing-report .farm-report { display: block; position: absolute; inset: 0 auto auto 0; width: 100%; color: #000; font-size: 11pt; }
+  body.printing-report .farm-report[hidden] { display: none; }
   .farm-report table { border-collapse: collapse; width: 100%; }
   .farm-report th, .farm-report td { border: 1px solid #999; padding: 4px; text-align: left; }
   .farm-report-mark { font-weight: 700; border: 2px solid #000; padding: 4px; }

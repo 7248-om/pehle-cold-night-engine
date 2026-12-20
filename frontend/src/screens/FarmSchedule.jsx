@@ -20,8 +20,10 @@ import "./tonight.css";
 // This component remounts after every save, so the next one needs to know where to put the farmer.
 let arrivedFrom = null;
 
+const siteOf = url => { try { return new URL(url).hostname; } catch { return ""; } };
+
 function Details({ night, offlineStatus }) {
-  const { lang, t } = useLang();
+  const { lang, t, live } = useLang();
   const say = (en, hi) => lang === "en" ? en : hi;
   const limits = night.resources, change = night.tasks && night.proposal ? planChange(night, night.proposal) : null;
   return <details className="tw-details">
@@ -44,19 +46,23 @@ function Details({ night, offlineStatus }) {
       <h3>{say("Where the danger levels come from", "खतरे की सीमा कहाँ से आई")}</h3>
       <p>{say("The model counts show agreement, not measured odds. Local calibration is pending.", "मॉडलों की सहमति दिखाई गई है। स्थानीय जाँच बाकी है।")}</p>
       {night.fields.map(f => <div key={f.field_id}>
-        <b>{CROP_META[f.crop]?.[lang === "en" ? "en" : "hi"]} · {f.threshold_c} °C · {f.exposure} h</b>
+        <b>{CROP_META[f.crop]?.[lang === "en" ? "en" : "hi"]}{live && " · " + t("fieldLabel", { id: f.field_id })} · {f.threshold_c} °C · {f.exposure} h</b>
         <p>{f.models_met}/{f.model_count} {say("models reached this level", "मॉडल इस सीमा तक पहुँचे")}. {f.threshold_is_placeholder
-          ? say("Demo cutoff only. The paper gives crop context.", "सीमा केवल उदाहरण है। शोध में फसल का संदर्भ है।")
-          : say("Reference adapted for this simulation.", "संदर्भ को इस अभ्यास के लिए अपनाया गया।")}{" "}
-          <a href={f.source} target="_blank" rel="noreferrer">{say("Read source", "स्रोत देखें")} · {new URL(f.source).hostname}</a></p>
+          ? live ? say("This limit is a placeholder, not yet reviewed.", "यह सीमा अस्थायी है, अभी जाँची नहीं गई।")
+            : say("Demo cutoff only. The paper gives crop context.", "सीमा केवल उदाहरण है। शोध में फसल का संदर्भ है।")
+          : live ? say("This limit comes from the cited source.", "यह सीमा बताए गए स्रोत से है।")
+            : say("Reference adapted for this simulation.", "संदर्भ को इस अभ्यास के लिए अपनाया गया।")}{" "}
+          {siteOf(f.source) ? <a href={f.source} target="_blank" rel="noreferrer">{say("Read source", "स्रोत देखें")}{(!live || lang === "en") && " · " + siteOf(f.source)}</a>
+            : f.source}</p>
       </div>)}
       <ImpactDashboard night={night} />
     </div>
   </details>;
 }
 
-export default function FarmSchedule({ night, runId, onSaved, locked, offlineStatus }) {
-  const { lang, t } = useLang();
+// `write` saves the steps in live mode; `person` is who the claim document is for. The demo passes neither.
+export default function FarmSchedule({ night, runId, onSaved, locked, offlineStatus, write, person }) {
+  const { lang, t, live } = useLang();
   const say = (en, hi) => lang === "en" ? en : hi;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -73,7 +79,7 @@ export default function FarmSchedule({ night, runId, onSaved, locked, offlineSta
     return () => { active.current = false; };
   }, []);
 
-  const closed = night.now.slice(11, 16) === "08:00";
+  const closed = night.closed ?? night.now.slice(11, 16) === "08:00";
   const planned = !!night.tasks;
   const total = night.tasks?.length ?? 0, done = Object.keys(night.completed ?? {}).length;
   const disabled = locked || busy;
@@ -85,6 +91,11 @@ export default function FarmSchedule({ night, runId, onSaved, locked, offlineSta
     setBusy(true); setError("");
     try {
       let result;
+      if (write) {
+        result = await write(steps);
+        if (active.current && result) { arrivedFrom = steps.at(-1)[0] === "outage" ? "plan" : steps.at(-1)[0]; onSaved(result); }
+        return;
+      }
       for (const [name, values] of steps) {
         result = await writeFarmStep(runId, FARM, name, { revision: revision.current, ...values });
         revision.current = result.revision;
@@ -97,16 +108,16 @@ export default function FarmSchedule({ night, runId, onSaved, locked, offlineSta
       }
       if (active.current) { arrivedFrom = steps.at(-1)[0] === "outage" ? "plan" : steps.at(-1)[0]; onSaved(result); }
     } catch (e) {
-      if (active.current) setError(e.status === 409
+      if (active.current) setError(e.plain ? e.plain : e.status === 409
         ? say("The night changed. Refresh to continue.", "जानकारी बदली है। पेज फिर से खोलें।")
         : say(`That did not save. ${e.message}`, "यह सहेजा नहीं गया। जानकारी जाँचकर फिर कोशिश करें।"));
     } finally { if (active.current) setBusy(false); }
   }
 
   const steps = [say("What you have", "आपके पास क्या है"), say("Do the work", "काम करें"), say("Morning check", "सुबह देखें")];
-  const heading = closed ? say("Good morning. Check your fields", "सुप्रभात। अपने खेत देखें")
+  const heading = closed && night.late ? say("Check last night’s fields", "पिछली रात के खेत देखें") : closed ? say("Good morning. Check your fields", "सुप्रभात। अपने खेत देखें")
     : setup ? say("What do you have tonight?", "आज रात आपके पास क्या है?") : say("Tonight’s work", "आज रात का काम");
-  const lead = closed ? null
+  const lead = closed ? live ? say(`Night of ${night.night}`, `${night.night} की रात`) : null
     : setup ? say("Tell us, and we will make your plan.", "हमें बताएँ, हम आपकी योजना बनाएँगे।")
       : planned && total > 0 ? say(`${done} of ${total} done`, `${total} में से ${done} काम पूरे`) : null;
 
@@ -135,7 +146,7 @@ export default function FarmSchedule({ night, runId, onSaved, locked, offlineSta
         {night.tasks.map(task => <Job key={task.field_id} task={task} night={night} disabled={disabled} onDone={id => save(["done", { field_id: id }])} />)}
       </div>}
       <MorningCheck night={night} disabled={disabled} onSave={observations => save(["observations", { observations }])} />
-      {night.observed_at && <ClaimRecord night={night} runId={runId} />}
+      {night.observed_at && <ClaimRecord night={night} runId={runId} person={person} />}
     </>}
 
     <footer>
