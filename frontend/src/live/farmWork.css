@@ -1,0 +1,26 @@
+.work-panel, .work-sheet, .work-preview { display:grid; gap:var(--s3); min-width:0; }
+.work-panel, .work-box { margin-block:var(--s3); overflow-wrap:anywhere; }
+.work-sheet, .work-box { border:1px solid var(--line-strong); border-radius:var(--radius-sm); padding:var(--s3); background:var(--surface); }
+.work-sheet { border-top:4px solid var(--brand); }
+.work-panel .work-box, .work-sheet p, .work-sheet h3, .work-sheet h4, .work-preview p { margin:0; }
+.work-box summary { cursor:pointer; color:var(--brand-ink); font-weight:700; padding:.65rem 0; }
+.work-box[open] > summary { margin-bottom:var(--s2); border-bottom:1px solid var(--line); }
+.work-inputs { display:grid; gap:var(--s2); grid-template-columns:repeat(auto-fit,minmax(min(9rem,100%),1fr)); }
+.work-inputs label { align-content:space-between; }
+.work-panel .live-form, .work-inputs label, .work-box select, .work-sheet select, .work-inputs input { min-width:0; max-width:100%; }
+.work-box fieldset:not(:has([name=down]:checked)) .outage-hours { display:none; }
+.work-preview { margin-top:var(--s3); }
+.work-choice, .work-job { display:flex; flex-wrap:wrap; justify-content:space-between; gap:var(--s2); align-items:center; text-align:left; }
+.work-choice { padding:var(--s3); color:var(--ink); background:var(--page); border:1px solid var(--line-strong); border-radius:var(--radius-sm); font:inherit; cursor:pointer; }
+.work-choice[aria-pressed=true] { background:var(--brand); color:white; }
+.work-choice:disabled { cursor:default; opacity:.75; }
+.work-job { padding-block:var(--s2); border-bottom:1px solid var(--line); }
+.work-job small { display:block; color:var(--ink-2); }
+.work-hours { display:grid; grid-template-columns:repeat(auto-fit,minmax(6rem,1fr)); padding:0; gap:.4rem; list-style:none; }
+.work-hours li { display:grid; align-content:start; border-radius:var(--radius-sm); padding:.5rem; background:var(--page); }
+.work-hours li[data-cold=true] { background:var(--warn-bg); color:var(--dawn-ink); }
+@media print {
+  body:has(.work-print) :is(header, nav, footer, button, form) { display:none!important; }
+  body:has(.work-print) *:not(:has(.work-print), .work-print, .work-print *) { display:none!important; }
+  body:has(.work-print) :has(.work-print) { display:block!important; padding:0; margin:0; border:0; box-shadow:none; }
+}

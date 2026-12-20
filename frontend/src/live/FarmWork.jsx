@@ -1,0 +1,218 @@
+import React, { useEffect, useState } from "react";
+import { Button } from "../ui/index.jsx";
+import { ACTIONS, live, rupees, time12, when } from "./liveApi.js";
+import { Notice, useAction, useLive, useResource } from "./context.jsx";
+import "./farmWork.css";
+
+const strategies = {
+  recommended: ["Recommended", "सुझाई गई योजना"], budget: ["Lowest cost", "कम खर्च"],
+  conservative: ["Wider frost margin", "अधिक सावधानी"], greedy: ["Benefit per work hour", "प्रति घंटे लाभ"],
+  no_more_work: ["No more work", "और काम नहीं"],
+};
+const outcomes = {
+  unseen: ["Not checked", "नहीं देखा"], clear: ["Looks fine", "ठीक है"],
+  changes: ["Visible changes", "बदलाव दिखा"], unsure: ["Not sure", "पक्का नहीं"],
+};
+const clock = i => String((21 + i) % 24).padStart(2, "0") + ":00";
+const total = plan => plan.cost_inr + plan.fuel_inr;
+
+function Tasks({ plan, complete, busy, queued = [] }) {
+  const { say } = useLive();
+  const lines = plan.tasks.map(t => [t.name, say(...ACTIONS[t.action]), t.by
+    ? say(`Finish by ${time12(t.by)}`, `${time12(t.by)} तक पूरा करें`)
+    : `${time12(t.start)} – ${time12(t.stop)}`].join(" · "));
+  return <>
+    {!lines.length && <p>{say("No work scheduled under these limits.", "इन सीमाओं में कोई काम तय नहीं है।")}</p>}
+    {plan.tasks.map((t, i) => <div key={t.field_id} className="work-job">
+      <span>{lines[i]}<small>{t.crew_h} {say("work h", "काम घंटे")} · {rupees(t.cost_inr)}</small></span>
+      {t.done_at ? <strong>✓ {when(t.done_at)}</strong> : queued.includes(t.field_id) ? <strong>{say("Waiting to sync", "भेजना बाकी")}</strong> : complete &&
+        <Button busy={busy} onClick={() => complete(t.field_id)}>{say("Mark done", "काम पूरा")}</Button>}
+    </div>)}
+    <p className="small">{plan.crew_h} {say("work h", "काम घंटे")} · {plan.pump_h} {say("pump h", "पंप घंटे")} · {plan.fuel_l} L</p>
+    <p>{say("Estimated spend", "अनुमानित खर्च")} <strong>{rupees(total(plan))}</strong> · {say("including diesel", "डीज़ल सहित")} {rupees(plan.fuel_inr)}</p>
+    <p className="small">{say("Estimated benefit before diesel", "डीज़ल से पहले अनुमानित लाभ")} · {rupees(plan.benefit_inr)}</p>
+  </>;
+}
+
+function Compare({ farm, current, post, busy, save }) {
+  const { say } = useLive();
+  const [preview, show] = useState(null);
+  const [pick, select] = useState("recommended");
+  const defaults = current?.limits || farm.resources;
+  const options = [
+    ["people", "People", "लोग", 1, 24], ["crew_hours", "Total work hours", "कुल काम के घंटे", 0, 24],
+    ["pump_hours", "Pump hours", "पंप घंटे", 0, 24], ["cloth_fields", "Fields with covers", "कवर वाले खेत", 0, farm.fields.length],
+    ["diesel_l", "Diesel (L)", "डीज़ल (लीटर)", 0, 1000], ["target", "Budget target (fields)", "कम खर्च का लक्ष्य (खेत)", 0, farm.fields.length],
+  ];
+  function calculate(e) {
+    e.preventDefault();
+    const values = new FormData(e.currentTarget);
+    const limits = {};
+    for (const [key] of options) if (values.get(key) !== "") limits[key] = Number(values.get(key));
+    if (values.has("down")) limits.outage = { start: +values.get("start"), end: +values.get("end") };
+    post("preview", { limits }, data => { show(data); select("recommended"); });
+  }
+  return <details className="work-box">
+    <summary>{say("Compare strategies & pump outages", "योजनाओं और पंप की रुकावट की तुलना")}</summary>
+    <form className="live-form" onSubmit={calculate} onChange={() => show(null)}>
+      <fieldset disabled={busy}>
+        <p className="small">{say("For tonight only. Leave covers and diesel blank for no limit. Count completed work in your totals.",
+          "सिर्फ़ आज रात के लिए। कवर और डीज़ल की सीमा न हो तो खाली छोड़ें। पूरे काम को कुल में जोड़ें।")}</p>
+        <div className="work-inputs">{options.map(([key, en, hi, min, max], i) =>
+          <label key={key}>{say(en, hi)}<input name={key} type="number" min={min} max={max} step="1" required={i < 3}
+            defaultValue={defaults[key] ?? (key === "people" ? 1 : "")} /></label>)}</div>
+        <label className="live-check"><input type="checkbox" name="down" defaultChecked={!!defaults.outage} />
+          {say("Pump unavailable for part of the night", "रात में कुछ समय पंप बंद")}</label>
+        <div className="work-inputs outage-hours">{["start", "end"].map((key, i) =>
+          <label key={key}>{i ? say("Back at (IST)", "फिर चालू") : say("Off at (IST)", "बंद")}
+            <select name={key} defaultValue={defaults.outage?.[key] ?? (i ? 6 : 4)}>
+              {Array.from({ length: 10 }, (_, j) => <option key={j} value={i+j}>{clock(i+j)}</option>)}
+            </select></label>)}</div>
+        <Button type="submit" busy={busy}>{say("Compare plans", "योजनाएँ देखें")}</Button>
+      </fieldset>
+    </form>
+    {preview && <div className="work-preview">
+      <p>{say("Preview only · costs and benefits are illustrative.", "सिर्फ़ तुलना · खर्च और लाभ अनुमान हैं।")}</p>
+      <p className="small">{say(`Lowest cost aims for ${preview.target} fields. Recommended maximizes estimated benefit before diesel.`,
+        `कम खर्च का लक्ष्य ${preview.target} खेत है। सुझाई गई योजना डीज़ल से पहले अनुमानित लाभ बढ़ाती है।`)}</p>
+      {Object.entries(preview.plans).map(([id, plan]) =>
+        <button type="button" className="work-choice" key={id} aria-pressed={id === pick} disabled={!plan || busy} onClick={() => select(id)}>
+          <strong>{say(...strategies[id])}</strong>
+          <span>{plan ? `${plan.tasks.length} ${say("fields", "खेत")} · ${rupees(total(plan))}` : say("Target unavailable", "लक्ष्य संभव नहीं")}</span>
+        </button>)}
+      <h4>{say(...strategies[pick])}</h4>
+      <Tasks plan={preview.plans[pick]} />
+      {current && <p>{say("Change in spend", "खर्च में बदलाव")} · {rupees(total(preview.plans[pick]) - total(current))}</p>}
+      <Button busy={busy} variant="primary" onClick={() => save({ preview: preview.preview, limits: preview.limits, strategy: pick })}>
+        {current ? say("Replace unfinished work", "बाकी काम बदलें") : say("Save tonight’s plan", "आज की योजना सहेजें")}</Button>
+    </div>}
+  </details>;
+}
+
+function Record({ row, current, busy, post, farm, data, pending }) {
+  const { say } = useLive();
+  const ref = { key: row.key, revision: row.revision };
+  const changed = row.forecast !== data.forecast_fetched_at || row.farm_revision !== farm.revision;
+  const done = row.tasks.filter(t => t.done_at).length;
+  const morning = row.night < data.night;
+  const heading = say(...strategies[row.strategy]);
+  function print(e) {
+    const article = e.currentTarget.closest("article");
+    article.classList.add("work-print");
+    try { window.print(); } finally { article.classList.remove("work-print"); }
+  }
+  return <article className="work-sheet">
+    <h3>{farm.name} · {row.night}</h3>
+    <p className="small">{row.simulated && <strong>{say("Practice only · ", "सिर्फ़ अभ्यास · ")}</strong>}
+      {row.source} · {when(row.forecast)}</p>
+    {current && changed && <p className="live-warn">{say("The farm or forecast changed. Compare again before acting.",
+      "खेत या पूर्वानुमान बदला है। काम से पहले फिर तुलना करें।")}</p>}
+    <h4>{heading} · {done}/{row.tasks.length} {say("done", "पूरे")}</h4>
+    <Tasks plan={row} busy={busy} queued={pending?.key === row.key ? pending.field_ids : []} complete={id => post("complete", { ...ref, field_id: id })} />
+    <p className="small">{say("Illustrative values. Observations do not establish cause or loss.",
+      "अनुमानित आंकड़े। निरीक्षण से कारण या नुकसान तय नहीं होता।")}</p>
+    {row.observed_at && <div><strong>{say("Morning check", "सुबह की जाँच")} · {when(row.observed_at)}</strong>
+      {row.fields.map(f => <p key={f.field_id}>{f.name} · {say(...outcomes[row.observations[f.field_id]])}</p>)}</div>}
+    {morning ? <form className="live-form" onSubmit={e => {
+      e.preventDefault();
+      post("observe", { ...ref, observations: Object.fromEntries(new FormData(e.currentTarget)) });
+    }}>
+      <h4>{say("How do your fields look?", "आपके खेत कैसे दिख रहे हैं?")}</h4>
+      {row.fields.map(f => <label key={f.field_id}>{f.name}
+        <select name={f.field_id} defaultValue={row.observations?.[f.field_id] || "unseen"}>
+          {Object.entries(outcomes).map(([id, labels]) => <option key={id} value={id}>{say(...labels)}</option>)}
+        </select></label>)}
+      <Button type="submit" busy={busy}>{say("Save morning check", "सुबह की जाँच सहेजें")}</Button>
+    </form> : <p className="small">{say("Morning check opens at 6 AM IST in History.", "सुबह 6 बजे पिछली योजनाओं में जाँच भरें।")}</p>}
+    <Button onClick={print}>{say("Print / Save PDF", "प्रिंट / PDF सहेजें")}</Button>
+  </article>;
+}
+
+export function FarmWork({ farm, data, current, history, refresh }) {
+  const { say } = useLive();
+  const act = useAction();
+  const [notice, setNotice] = useState("");
+  const [pending, queue] = useState(null);
+  useEffect(() => {
+    if (!pending) return;
+    const sync = () => post("complete", pending);
+    const warn = e => { e.preventDefault(); e.returnValue = ""; };
+    window.addEventListener("online", sync);
+    window.addEventListener("beforeunload", warn);
+    return () => {
+      window.removeEventListener("online", sync);
+      window.removeEventListener("beforeunload", warn);
+    };
+  }, [pending]);
+  function post(op, body, receive) {
+    setNotice("");
+    return act.run(async () => {
+      if (pending && (op !== "complete" || pending.key !== body.key || pending.revision !== body.revision)) {
+        throw new Error(say("Sync your pending work first.", "पहले बाकी काम भेजें।"));
+      }
+      const payload = op === "complete" && !body.field_ids
+        ? { key: body.key, revision: body.revision, field_ids: [...(pending?.field_ids || []), body.field_id] } : body;
+      let result;
+      try {
+        result = await live(`/farms/${farm.farm_id}/work/${op}`, { method: "POST", body: payload });
+      } catch (error) {
+        if (op !== "complete" || error.status !== 0) throw error;
+        queue(payload);
+        return;
+      }
+      queue(null);
+      if (receive) receive(result);
+      else {
+        refresh(result.record);
+        setNotice(say("Saved", "सहेजा गया"));
+      }
+    });
+  }
+  const other = history.filter(r => r.key !== current?.key);
+  return <div className="work-panel">
+    {pending && <div className="live-warn" role="status">
+      <p>{say("Work queued. Stay on this screen until connected. Leaving discards unsynced changes.",
+        "काम भेजना बाकी है। नेटवर्क आने तक इसी स्क्रीन पर रहें। बाहर जाने पर बदलाव खो जाएँगे।")}</p>
+      <Button disabled={act.busy} onClick={() => post("complete", pending)}>{say("Retry sync", "फिर भेजें")}</Button>
+    </div>}
+    {current && <Record pending={pending} row={current} farm={farm} data={data} current busy={act.busy} post={post} />}
+    {!pending && data.status === "ok" && !data.stale && <Compare key={current?.revision || 0} current={current} farm={farm}
+      post={post} busy={act.busy} save={body => post("save", body)} />}
+    <details className="work-box">
+      <summary>{say("History & morning checks", "पिछली योजनाएँ और सुबह की जाँच")} · {other.length}</summary>
+      {!other.length && <p>{say("Saved plans appear here after the night ends at 6 AM IST.",
+        "रात खत्म होने पर सुबह 6 बजे सहेजी योजनाएँ यहाँ दिखेंगी।")}</p>}
+      {other.map(r => <details key={r.key}>
+        <summary>{r.night} · {say(...strategies[r.strategy])}{r.simulated && say(" · Practice", " · अभ्यास")}</summary>
+        <Record pending={pending} row={r} farm={farm} data={data} busy={act.busy} post={post} />
+      </details>)}
+    </details>
+    {notice && <p role="status">{notice}</p>}
+    <Notice error={act.error} />
+    {act.error?.status === 409 && <Button onClick={() => window.location.reload()}>{say("Reload latest plan", "नई योजना लोड करें")}</Button>}
+  </div>;
+}
+
+export function FieldHours({ data, crops }) {
+  const { say } = useLive();
+  const [id, choose] = useState("");
+  const f = data.fields.find(row => row.field_id === id) || data.fields[0];
+  const rule = crops?.find(c => c.crop === f.crop && c.stage === f.stage);
+  return <details className="work-box">
+    <summary>{say("Hourly field temperatures & evidence", "हर घंटे का तापमान और स्रोत")}</summary>
+    <div className="live-form"><label>{say("Choose field", "खेत चुनें")}
+      <select value={f.field_id} onChange={e => choose(e.target.value)}>
+        {data.fields.map(field => <option key={field.field_id} value={field.field_id}>{field.name}</option>)}
+      </select></label></div>
+    <p>{say("Estimated field temperature", "खेत का अनुमानित तापमान")} · {say("Threshold", "सीमा")} {f.threshold_c} °C
+      {f.threshold_is_placeholder && say(" · provisional", " · अस्थायी")}</p>
+    <ol className="work-hours">{f.hourly.map(h => <li key={h.hour} data-cold={h.field_c <= f.threshold_c}>
+      <small>{time12(h.hour)}{h.interpolated && "*"}</small><strong>{h.field_c}°C</strong>
+      {h.field_c <= f.threshold_c && <small>{say("At or below", "सीमा या कम")}</small>}
+    </li>)}</ol>
+    <p className="small">{say("* Interpolated. Exposure duration also matters. No estimate after 5 AM.",
+      "* बीच के समय का अनुमान। ठंड की अवधि भी महत्वपूर्ण है। सुबह 5 के बाद अनुमान नहीं है।")}</p>
+    {rule?.source && <p className="small">{say("Crop source", "फसल का स्रोत")} · {rule.source.startsWith("https://")
+      ? <a href={rule.source} target="_blank" rel="noreferrer">{rule.source}</a> : rule.source}</p>}
+  </details>;
+}
