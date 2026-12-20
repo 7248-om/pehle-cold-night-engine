@@ -184,6 +184,8 @@ function NewOwnFarm({ crops, onDone }) {
           {zones.data.zones.map(z => <option key={z.zone_id} value={z.zone_id}>{z.name}</option>)}</select></label>
       <FieldsEditor rows={rows} setRows={setRows} crops={crops} />
       <ResourcesEditor value={resources} onChange={setResources} />
+      <p className="small muted">{say("Save your farm first. Then you can add crop photos here, under My farm.",
+        "पहले अपना खेत सहेजें। फिर यहीं “मेरा खेत” में फसल की फोटो जोड़ सकते हैं।")}</p>
       <Button type="submit" variant="primary" busy={act.busy}>{say("Add farm", "खेत जोड़ें")}</Button>
       <Notice error={act.error} />
     </form>
