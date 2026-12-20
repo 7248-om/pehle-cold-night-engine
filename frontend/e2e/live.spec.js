@@ -82,6 +82,14 @@ async function seed(request) {
   return { admin, email, farm, zone };
 }
 
+// Tonight shows the alert alone; its button moves on to the My field tab, as in the demo.
+async function openPlan(page) {
+  const alert = page.getByTestId("live-alert");
+  await alert.getByRole("button", { name: /^(Open message|संदेश खोलें)$/ }).click();
+  await alert.getByRole("button", { name: /^(See what to do|देखें क्या करना है)/ }).click();
+  await expect(alert).toHaveCount(0);
+}
+
 test.beforeAll(async ({ request }) => {
   const status = await request.post("/v2/auth/code", { data: { email: ADMIN } });
   test.skip(status.status() !== 202 || !fs.existsSync(OUTBOX),
@@ -143,12 +151,12 @@ test("live: admin sets up a farm, a cold forecast alerts the farmer, the board s
   await signIn(page, request, farmerEmail);
   await acceptNotice(page);
   const alert = page.getByTestId("live-alert");
-  await expect(alert).toContainText("Frost risk tonight");
+  await expect(alert).toContainText("Frost alert");
   await expect(page.getByText("Test forecast (Synthetic test forecast). Not real weather.")).toBeVisible();
-  await expect(page.locator(".live-tasks")).toContainText("Field A");
   expect(await seriousViolations(page)).toEqual([]);
-  await alert.getByRole("button", { name: "I have read this" }).click();
-  await expect(alert).toContainText("Read at");
+  await alert.getByRole("button", { name: "Open message" }).click();
+  await expect(alert).toContainText("You opened this at");
+  await expect(alert.locator(".alert-fields")).toContainText("Potato · Field A");
   await page.getByRole("button", { name: "Sign out" }).click();
 
   await signIn(page, request, ADMIN);
@@ -243,7 +251,7 @@ test("live: a farmer registers, waits, is approved, adds a farm and sees tonight
   await expect(page.getByRole("button", { name: "Save farm" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Crop photos" })).toBeVisible();
   await page.getByRole("button", { name: "Tonight" }).click();
-  await expect(page.getByTestId("live-alert")).toContainText("Frost risk tonight");
+  await expect(page.getByTestId("live-alert")).toContainText("Frost alert");
   if (testInfo.project.name === "phone") {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
   }
@@ -304,6 +312,7 @@ test("live: the night scene draws the farmer's own fields, three or many @phone"
   await signIn(page, request, email);
   await acceptNotice(page);
   const scene = page.locator(".night-scene");
+  await openPlan(page);
   const field = name => scene.locator("li", { hasText: name });
   await expect(scene).toContainText("Test forecast");
   await expect(scene).toContainText("placeholder cooling values, not measured");
@@ -420,7 +429,7 @@ test("live: an admin turns on practice weather for a video; the farmer sees a la
 
   await signIn(page, request, email);
   await acceptNotice(page);
-  await expect(page.getByTestId("live-alert")).toContainText("Frost risk tonight");
+  await expect(page.getByTestId("live-alert")).toContainText("Frost alert");
   await expect(page.getByText("Practice weather: a simulated cold night for training. Not a real warning.")).toBeVisible();
   // Alert emails say it is practice too.
   const lines = fs.readFileSync(OUTBOX, "utf8").split("\n").filter(l => l.startsWith(`${email} NOTICE `));
@@ -523,7 +532,7 @@ test("live: the whole site reads in Hindi or English, and the choice stays and r
   if (testInfo.project.name === "phone") await page.setViewportSize({ width: 360, height: 800 });
   const { admin, email, farm, zone } = await seed(request);
   const typed = ["Low potato", "High wheat", "Test farm", "Test Farmer", "Test village", "Uttar Pradesh", "Agra", email];
-  const fixed = ["Pehle", "Open-Meteo", "Synthetic test forecast", "GFS", "ICON", "WhatsApp", "JPEG", "IST"];
+  const fixed = ["Pehle", "Open-Meteo", "Synthetic test forecast", "GFS", "ICON", "WhatsApp", "JPEG", "IST", "Google", "Gemini"];
   const hi = page.getByRole("button", { name: "हिन्दी" }), en = page.getByRole("button", { name: "English" });
 
   // Sign-in page and the data notice.
@@ -547,11 +556,20 @@ test("live: the whole site reads in Hindi or English, and the choice stays and r
   expect(await leftovers(page, "hi", fixed)).toEqual([]);
   await page.getByRole("button", { name: /मैं समझ गया/ }).click();
 
+  // Open the alert and save a plan, so the job cards, reasons and numbers are on screen too.
+  await openPlan(page);
+  await page.getByRole("button", { name: "मेरी योजना बनाएँ" }).click();
+  await expect(page.getByRole("heading", { name: "आज रात का काम" })).toBeVisible();
+
   // Every farmer screen, both ways.
-  for (const [tab, tabEn] of [["आज रात", "Tonight"], ["संदेश", "Messages"], ["मेरा खेत", "My farm"], ["मेरा डेटा", "My data"]]) {
+  for (const [tab, tabEn] of [["खेत", "My field"], ["आज रात", "Tonight"], ["संदेश", "Messages"], ["मेरा खेत", "My farm"], ["मेरा डेटा", "My data"]]) {
     await page.getByRole("navigation").getByRole("button", { name: tab, exact: true }).click();
     await expect(page.locator("main [aria-busy=true]")).toHaveCount(0);
-    await page.evaluate(() => document.querySelectorAll("details").forEach(d => { d.open = true; }));
+    // Opening the what-if section adds more sections, so open until none is left.
+    await expect(async () => {
+      const closed = await page.evaluate(() => [...document.querySelectorAll("details:not([open])")].map(d => { d.open = true; }).length);
+      expect(closed + await page.locator("main .skeleton, main [aria-busy=true]").count()).toBe(0);
+    }).toPass();
     expect(await leftovers(page, "hi", [...fixed, ...typed]), tab).toEqual([]);
     if (testInfo.project.name === "phone") expect(await page.evaluate(() => document.documentElement.scrollWidth), tab).toBeLessThanOrEqual(360);
     await en.click();
@@ -585,6 +603,7 @@ test("live: the whole site reads in Hindi or English, and the choice stays and r
 });
 
 async function signInHindi(page, email) {
+  await expect(page.getByRole("heading", { name: "पहले में साइन इन करें" })).toBeVisible();  // My data has an email box too
   await page.getByLabel("ईमेल").fill(email);
   const before = lastCode(email);
   await page.getByRole("button", { name: "कोड भेजें" }).click();
@@ -641,10 +660,105 @@ test("farmer can listen to tonight and inbox without acknowledging an alert @pho
   await expect(page.getByText(/Install an English voice/)).toBeVisible();
 });
 
+test("live: a frost alert gives the farmer the demo's steps, with their own fields @phone", async ({ page, request }, testInfo) => {
+  if (testInfo.project.name === "phone") await page.setViewportSize({ width: 360, height: 800 });
+  const { email } = await seed(request);
+  await signIn(page, request, email);
+  await acceptNotice(page);
+  const fits = async () => expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  const alert = page.getByTestId("live-alert"), work = page.locator(".farm-work"), say = name => page.getByRole("button", { name, exact: true });
+  await expect(work).toHaveCount(0);  // like the demo, the steps open with the message
+  await say("Open message").click();
+  await expect(alert).toContainText("This is a practice alert.");
+  await expect(alert).toContainText("Fields at risk");
+  await expect(alert).toContainText("Forecast from");
+  // Nothing else crowds the alert. The next tab appears once the message is open, and its button leads there.
+  const field = page.getByRole("navigation").getByRole("button", { name: "My field" });
+  await expect(field).toBeVisible();
+  await expect(page.locator(".night-scene, .farm-work, .plant-check")).toHaveCount(0);
+  await page.getByRole("button", { name: /^See what to do/ }).click();
+  await expect(field).toHaveAttribute("aria-current", "page");
+  await expect(alert).toHaveCount(0);
+  await page.goBack();
+  await expect(alert).toBeVisible();
+  await page.goForward();
+
+  // 1. What you have. With nobody to help there is no job, and the reason names the farmer's field.
+  await expect(work.getByRole("heading", { name: "What do you have tonight?" })).toBeVisible();
+  await expect(work.getByText("2 fields", { exact: true })).toHaveCount(0);  // the farm has two, so "all" or one
+  for (let i = 0; i < 24 && await say("Fewer people").isEnabled(); i++) await say("Fewer people").click();
+  await say("Make my plan").click();
+  await expect(work).toContainText("Your other fields");
+  await expect(work.getByTestId("schedule-skip-A")).toContainText("Potato · Low potato");
+  await say("👥 Change people or pump").click();
+  for (let i = 0; i < 3; i++) await say("More people").click();
+  await say("Make my plan").click();
+
+  // 2. Do the work, then tell the app the pump has stopped.
+  await expect(work.getByRole("heading", { name: "Tonight’s work" })).toBeVisible();
+  await expect(work).not.toContainText("The forecast changed");
+  await work.getByText("Numbers and details").click();
+  await expect(work.getByTestId("impact-dashboard")).toContainText("Revised (P2)");
+  await expect(work).toContainText("Where the danger levels come from");
+  await fits();
+  expect(await seriousViolations(page)).toEqual([]);
+  if (await say("💧 Pump is not working").isVisible()) {
+    await say("💧 Pump is not working").click();
+    const spans = work.locator(".tw-outage input[type=radio]");
+    if (await spans.count()) {
+      await spans.last().check({ force: true });
+      await say("Make a new plan").click();
+      await expect(work.getByTestId("outage-note")).toContainText("Pump off");
+    }
+  }
+
+  // Finished work waits on the phone while there is no network.
+  const done = work.getByRole("button", { name: /^Done/ });
+  if (await done.count()) {
+    await page.context().setOffline(true);
+    try {
+      await done.first().click();
+      await expect(work.getByText("Waiting to sync")).toBeVisible();
+    } finally { await page.context().setOffline(false); }
+    await expect(work).toContainText("Marked done at");
+  }
+  await page.reload();
+  await expect(work).toBeVisible();
+  await expect(work.getByRole("button", { name: "Print or save farm report" })).toBeVisible();
+
+  // Practice weather can skip to the morning check, and back.
+  await say("Skip to morning").click();
+  await expect(work.getByRole("heading", { name: "Good morning. Check your fields" })).toBeVisible();
+  await expect(page.getByText("Practice: this shows the next morning.")).toBeVisible();
+  await work.getByRole("radio", { name: "I see a change" }).first().check({ force: true });
+  await say("Save what I saw").click();
+  await say("Make claim document").click();
+  await expect(page.getByTestId("claim-doc")).toContainText("PRACTICE RECORD");
+  await fits();
+  expect(await seriousViolations(page)).toEqual([]);
+  await say("Back to tonight").click();
+  await expect(work.getByRole("heading", { name: "Tonight’s work" })).toBeVisible();
+
+  // The plant photo helper and the what-if scenario are here too.
+  await page.getByText("Is a plant sick? Ask with a photo").click();
+  await expect(page.getByText(/The AI helper is not set up|Photo of the sick part/).first()).toBeVisible();
+  await page.getByText("Explore a separate what-if scenario").click();
+  await expect(page.getByTestId("which-field-waits")).toContainText(/Low potato|High wheat/);
+  await page.getByText("Compare strategies, costs and pump outages").click();
+  await expect(page.getByTestId("farm-compare")).toContainText("Preview only");
+  await page.getByText("Compare multiple nights").click();
+  await expect(page.locator(".mn-card")).toHaveCount(2);
+  await fits();
+  expect(await seriousViolations(page)).toEqual([]);
+});
+
 test("live farm comparison, work log and hourly estimates @phone", async ({ page, request }) => {
   const { email } = await seed(request);
   await signIn(page, request, email);
   await acceptNotice(page);
+  await openPlan(page);
+  const more = page.getByText("More: temperatures, plan comparison and past nights");
+  await more.click();
   await page.getByText("Hourly field temperatures & evidence").click();
   await expect(page.locator(".work-hours li")).toHaveCount(9);
   await page.getByText("Compare strategies & pump outages").click();
@@ -656,23 +770,31 @@ test("live farm comparison, work log and hourly estimates @phone", async ({ page
   await page.getByRole("button", { name: "Compare plans" }).click();
   await expect(page.locator(".work-choice")).toHaveCount(5);
   await expect(page.locator(".work-preview")).toContainText("0 pump h");
-  await expect(page.locator(".work-sheet")).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
   await page.getByRole("button", { name: "Save tonight’s plan" }).click();
-  await expect(page.locator(".work-sheet")).toContainText("Practice only");
-  const done = page.getByRole("button", { name: "Mark done" });
-  if (await done.count()) {
-    await page.context().setOffline(true);
-    try {
-      await done.first().click();
-      await expect(page.getByText("Waiting to sync")).toBeVisible();
-    } finally { await page.context().setOffline(false); }
-    await expect(page.locator(".work-sheet")).toContainText("✓");
-  }
+  // The saved plan is the same one the farmer's step 2 shows.
+  const work = page.locator(".farm-work");
+  await expect(work.getByRole("heading", { name: "Tonight’s work" })).toBeVisible();
+  await work.getByText("Numbers and details").click();
+  await expect(work.getByTestId("resource-summary")).toContainText("12 h");
   await page.reload();
-  await expect(page.locator(".work-sheet")).toContainText("Estimated spend");
-  await expect(page.getByRole("button", { name: "Print / Save PDF" })).toBeVisible();
+  await expect(work.getByRole("button", { name: "Print or save farm report" })).toBeVisible();
   await page.getByRole("button", { name: "हिन्दी" }).click();
-  await expect(page.locator(".work-sheet")).toContainText("अनुमानित खर्च");
+  await expect(work.getByRole("heading", { name: "आज रात का काम" })).toBeVisible();
+  expect(await seriousViolations(page)).toEqual([]);
+});
+
+test("live: a night without frost stays simple, with no plan tab @phone", async ({ page, request }) => {
+  const { admin, email, farm } = await seed(request);
+  const { farm: now } = await call(request, admin, "GET", `/v2/farms/${farm.farm_id}`);
+  const { name, crop, stage, position, area_acres, value_inr } = now.fields.find(f => f.name === "High wheat");
+  await call(request, admin, "PUT", `/v2/farms/${farm.farm_id}`, { revision: now.revision, name: now.name, zone_id: now.zone_id,
+    resources: now.resources, fields: [{ name, crop, stage, position, area_acres, value_inr }] });
+  await signIn(page, request, email);
+  await acceptNotice(page);
+  await expect(page.getByTestId("live-clear")).toBeVisible();
+  await expect(page.getByTestId("live-alert")).toHaveCount(0);
+  await expect(page.getByRole("navigation").getByRole("button", { name: "My field" })).toHaveCount(0);
+  await expect(page.locator(".night-scene, .farm-work, .plant-check, .live-farm details")).toHaveCount(0);
   expect(await seriousViolations(page)).toEqual([]);
 });
