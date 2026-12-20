@@ -65,7 +65,7 @@ On **My farm**, a farmer can add photos of their crop (camera or gallery), optio
 ## Alert emails, reminders and the pause switch
 
 - When tonight's check first finds frost risk on a farm, the farmer gets an **email** in their language, as well as the alert in the app. Locally the email is printed in the server terminal (`[pehle live] email to …`); on AWS it goes through SES.
-- If the farmer has not opened the alert after **30 minutes**, one reminder email goes out. After **60 minutes** the farm is flagged **Needs a call** on the board, and the village's coordinators get one email each. Every step happens once per farm and night and is in the audit log.
+- If the farmer has not opened the alert after **30 minutes**, one reminder email goes out. After **60 minutes** the farm is flagged **Needs a call** on the board, and the village's coordinators get one email each. Each step happens once per alert and is in the audit log. If the risk clears and then comes back, that is a new alert: unread again, with its own message, email and reminder. Real forecasts send at most 3 alert emails per farm and night; practice alerts and app messages have no limit.
 - Reminders are checked with each hourly forecast refresh, so they can arrive up to an hour later than set.
 - **Settings** (admin): pause every outgoing email with a reason shown on the board, turn alert emails off, and change the two timings. Alerts still show in the app while emails are paused, and the board still flags who has not read theirs.
 - A failed email never stops the night's checks; it is recorded as `email.failed`.

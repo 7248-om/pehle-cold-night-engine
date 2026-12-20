@@ -5,7 +5,7 @@ import re
 import sys
 import tempfile
 import unittest
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -794,6 +794,39 @@ class TestPracticeWeather(Live):
         self.assertEqual(night["alert"]["status"], "cleared")
         actions = [e["action"] for e in self.ok(self.call("GET", "/v2/audit", self.a))["events"]]
         self.assertEqual(actions.count("zone.weather"), 2)
+
+    def alert_emails(self):
+        return [s for e, s in self.mail.sent if e == "ravi@example.org" and "पाले का खतरा" in s]
+
+    def test_every_time_the_risk_comes_back_the_farmer_is_told_again(self):
+        for round_ in (1, 2, 3, 4):
+            self.ok(self.weather("practice", 2 * round_ - 1))
+            night = self.tonight()
+            self.assertEqual(len(self.alert_emails()), round_)
+            self.assertIsNone(night["alert"]["opened_at"])  # unread again, even if the last one was read
+            self.assertTrue(night["alert"]["emailed_at"])
+            self.ok(self.call("POST", f"/v2/zones/{self.z['zone_id']}/refresh", self.a, {}))
+            self.assertEqual(len(self.alert_emails()), round_)  # the same risk again is not a new alert
+            self.ok(self.call("PUT", f"/v2/farms/{self.farm_row['farm_id']}/alert/opened", self.rt, {}))
+            self.ok(self.weather("real", 2 * round_))
+        kinds = [m["kind"] for m in self.ok(self.call("GET", "/v2/messages", self.rt))["messages"]]
+        self.assertEqual((kinds.count("alert"), kinds.count("cleared")), (4, 4))
+
+    def test_a_real_forecast_that_keeps_changing_stops_emailing_but_not_the_app(self):
+        from live import api as module
+        original, limit = module.tonight, module.ALERT_EMAILS_PER_NIGHT
+        module.tonight = lambda *a: {**original(*a), "simulated": False}
+        try:
+            for _ in range(limit + 2):
+                for kind in ("cold", "mild"):
+                    self.kind[0] = kind
+                    self.ok(self.call("POST", f"/v2/zones/{self.z['zone_id']}/refresh", self.a, {}))
+                    self.clock[0] += timedelta(minutes=11)
+        finally:
+            module.tonight = original
+        self.assertEqual(len(self.alert_emails()), limit)
+        kinds = [m["kind"] for m in self.ok(self.call("GET", "/v2/messages", self.rt))["messages"]]
+        self.assertEqual(kinds.count("alert"), limit + 2)
 
     def test_only_admins_switch_and_values_are_checked(self):
         self.assertEqual(self.weather("practice", 1, self.rt)[0], 403)

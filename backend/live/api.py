@@ -28,6 +28,7 @@ PLANT_PER_HOUR = 20           # AI photo questions per person, because the key h
 MAX_PENDING = 500             # verified registrations waiting for approval
 FARMS_PER_FARMER = 3
 PHOTOS_PER_FARM = 30
+ALERT_EMAILS_PER_NIGHT = 3    # per farm; a real forecast that keeps changing must not flood anyone
 INVITE_GAP_MINUTES = 10       # between two delivered invitations to the same person
 STATUSES = ("active", "pending", "disabled", "rejected")
 ID = re.compile(r"[a-z0-9][a-z0-9-]{1,47}")
@@ -1105,7 +1106,7 @@ class LiveAPI:
         raise LiveProblem(405, "METHOD_NOT_ALLOWED", "Unsupported method.")
 
     def check(self, farm):
-        """Run tonight's check and keep one alert per farm and night (created once, then updated)."""
+        """Run tonight's check. One alert record per farm and night: updated while the risk lasts, new if it returns."""
         now = self.now()
         night = night_key(now)
         result = tonight(farm, self.captures(farm["zone_id"], night), now, self.rules())
@@ -1116,20 +1117,22 @@ class LiveAPI:
         if result.get("at_risk"):
             first = min(w["from"] for f in result["fields"] for w in f["frost_windows"])
             risky = [f["name"] for f in result["fields"] if f["at_risk"]]
-            new = not alert
-            rising = new or alert.get("status") == "cleared"
-            if new:
-                alert = {"created_at": self.stamp(), "opened_at": None, "channel": "in_app"}
-                self.audit(None, "alert.created", farm["farm_id"], {"night": night})
+            # Risk that comes back after clearing is a new warning: unread again, told again, with its own reminder.
+            rising = not alert or alert.get("status") == "cleared"
+            if rising:
+                times = (alert or {}).get("times", 1 if alert else 0) + 1
+                alert = {"created_at": self.stamp(), "opened_at": None, "channel": "in_app", "times": times}
+                self.audit(None, "alert.created", farm["farm_id"], {"night": night, "times": times})
             alert.update(status="active", simulated=result["simulated"], source=result.get("forecast_source"),
                          first_frost=first, fields=risky,
                          updated_at=self.stamp(), forecast_fetched_at=result["forecast_fetched_at"])
-            if new:
+            if rising:
                 owner = self.store.get("LIVE#USERS", farm["owner_id"])
-                if self.post(owner, "alert", farm, alert, self.settings(), tasks=result.get("tasks")):
+                # Practice alerts are switched on by hand, so each one is emailed. The app message is never limited.
+                email = result["simulated"] or alert["times"] <= ALERT_EMAILS_PER_NIGHT
+                if self.post(owner, "alert", farm, alert, self.settings(), email=email, tasks=result.get("tasks")):
                     alert["emailed_at"] = self.stamp()
                     alert["channel"] = "in_app+email"
-            if rising:
                 self.call_phone(farm, alert, result.get("tasks"))
         elif alert and alert.get("status") == "active" and result["status"] == "ok":
             alert.update(status="cleared", updated_at=self.stamp())
