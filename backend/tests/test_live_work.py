@@ -117,3 +117,40 @@ class TestWork(Live):
         self.assertEqual((saved["revision"], saved["alert"]["status"]), (1, "active"))
         self.assertEqual(self.post("observe", **body)[0], 409)
         self.assertEqual(len(self.ok(self.call("GET", self.path, self.token))["records"]), 1)
+
+
+class TestWhatIf(Live):
+    def setUp(self):
+        super().setUp()
+        v, z = self.setup_village()
+        owner, self.token = self.farmer(v["village_id"])
+        self.f = self.farm(v["village_id"], z["zone_id"], owner["user_id"])
+        self.path = "/v2/farms/" + self.f["farm_id"] + "/what-if/"
+        self.v, self.z = v, z
+
+    def view(self, path, token=None):
+        return self.call("GET", self.path + path, token or self.token)
+
+    def test_views_use_the_farms_own_fields_and_save_nothing(self):
+        self.assertEqual(self.ok(self.view("plan"))["status"], "no_forecast")
+        self.api.refresh(self.z)
+        plan = self.ok(self.view("plan?crew_hours=8&pump_hours=6&conservative=true"))
+        self.assertEqual(sorted(f["name"] for f in plan["fields"]), ["Potato plot", "Wheat"])
+        self.assertEqual(plan["plan"]["resources"], {"crew_hours": 8, "pump_hours": 6})
+        self.assertTrue(plan["simulated"])
+        data = self.ok(self.view("compare?target=1&pump_down=01:00-03:00"))
+        self.assertEqual([s["strategy"] for s in data["strategies"]], ["recommended", "budget", "conservative"])
+        nights = self.ok(self.view("nights"))
+        self.assertEqual([n["status"] for n in nights["nights"]], ["ok", "missing_forecast"])
+        self.assertEqual(len(nights["choices"]), 4)
+        self.assertEqual(self.store.query("LIVE#WORK#" + self.f["owner_id"]), [])
+
+    def test_scope_and_bad_options(self):
+        self.api.refresh(self.z)
+        _, other = self.farmer(self.v["village_id"], "other@example.org")
+        self.assertEqual(self.view("plan", other)[0], 404)
+        self.assertEqual(self.view("plan", self.a)[0], 200)
+        for path in ("plan?crew_hours=25", "plan?crew_hours=x", "plan?target=1", "compare?pump_down=1-2",
+                     "compare?target=3", "nights?nights=2020-01-01", "plan?conservative=maybe"):
+            self.assertEqual(self.view(path)[0], 400, path)
+        self.assertEqual(self.view("else")[0], 404)

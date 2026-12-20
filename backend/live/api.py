@@ -996,6 +996,9 @@ class LiveAPI:
         if len(rest) >= 2 and rest[1] == "work":
             from .work import route
             return route(self, method, rest[2:], user, farm, body)
+        if len(rest) == 3 and rest[1] == "what-if" and method == "GET":
+            from .whatif import read
+            return 200, read(self, farm, rest[2], query)
         if len(rest) >= 2 and rest[1] == "photos":
             return self.photo_route(method, rest[2:], user, farm, body, query)
         if len(rest) == 1 and method == "GET":
