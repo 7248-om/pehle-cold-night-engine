@@ -2,7 +2,7 @@
 
 **One cold night, one farm.** Sita receives a frost warning in Hindi, enters tonight’s resources and compares possible work across three fields.
 
-[Watch the 1:42 farm replay](content/Pehle-farm.mp4) · [Try the Sydney demo](https://825wnn933i.execute-api.ap-southeast-2.amazonaws.com/?lang=en) · [Run locally](#quick-start) · [Farmer walkthrough](content/demo_script.md) · [Planning assumptions](docs/field-plan.md) · [Decision rule](docs/cost-loss.md)
+[Watch the 1:42 farm replay](content/Pehle-farm.mp4) · [Open the live site on AWS](https://92ye5wnf18.execute-api.ap-southeast-2.amazonaws.com/?app=live) (sign-in needed) · [Run locally](#quick-start) · [Farmer walkthrough](content/demo_script.md) · [Planning assumptions](docs/field-plan.md) · [Decision rule](docs/cost-loss.md)
 
 ## Try the farmer workflow
 
@@ -36,7 +36,9 @@ Other views:
 
 ## Where AWS runs
 
-The temporary Sydney deployment serves the website and replay through API Gateway and one Lambda. DynamoDB records confirmations. Private S3 stores forecast snapshots. The farmer phone plays matching Hindi MP3s generated with Amazon Polly. The [direct stack](infra/direct.yaml) stops serving requests at 00:00 IST on 21 December 2026. Use the local replay afterward. See the [deployment guide](docs/aws-deploy.md#direct-https-deployment-for-sydney).
+The [live site](https://92ye5wnf18.execute-api.ap-southeast-2.amazonaws.com/?app=live) runs on AWS in Sydney, with accounts and real forecasts. It needs an approved account, so use the [local replay](#quick-start) to try Pehle without signing in. Its [stack](infra/live.yaml) uses API Gateway, Lambda, DynamoDB, private S3 storage, EventBridge Scheduler and Amazon SES.
+
+An earlier, temporary Sydney deployment served the website and replay through API Gateway and one Lambda. DynamoDB records confirmations. Private S3 stores forecast snapshots. The farmer phone plays matching Hindi MP3s generated with Amazon Polly. The [direct stack](infra/direct.yaml) stops serving requests at 00:00 IST on 21 December 2026. Use the local replay afterward. See the [deployment guide](docs/aws-deploy.md#direct-https-deployment-for-sydney).
 
 The default replay uses the [AWS SDK for Python](https://github.com/boto/boto3) to read and write forecast snapshots and record alerts and confirmations. [Moto](https://github.com/getmoto/moto) emulates S3 and DynamoDB locally. The [AWS SAM template](infra/template.yaml) builds locally and passes `sam validate --lint` ([saved output](docs/evidence/sam-build.txt): built locally, not deployed). No AWS account is required for this path.
 

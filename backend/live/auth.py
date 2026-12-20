@@ -4,7 +4,8 @@
 - Codes: 6 digits, stored only as an HMAC, valid 10 minutes, 5 tries, 3 codes per 15 minutes.
 - Sessions: random bearer tokens, stored only as a SHA-256 hash, valid 12 hours, removed on sign-out.
 - Mail: ConsoleMailer prints the code on this machine's server console (local development only).
-  SesMailer sends through Amazon SES when configured. Nothing else is supported.
+  GmailMailer sends from a Gmail account on this machine, when .env has GMAIL_USER and GMAIL_APP_PASSWORD.
+  SesMailer sends through Amazon SES when hosted. Nothing else is supported.
 """
 
 import hashlib
@@ -12,8 +13,11 @@ import hmac
 import os
 import re
 import secrets
+import smtplib
+import ssl
 import sys
 import time
+from email.message import EmailMessage
 from pathlib import Path
 
 CODE_TTL = 10 * 60
@@ -72,6 +76,47 @@ class ConsoleMailer:
             with self.outbox.open("a") as handle:
                 handle.write(f"{email} NOTICE {subject}\n")
         print(f"[pehle live] email to {email}: {subject}", file=self.stream, flush=True)
+
+
+class GmailMailer(ConsoleMailer):
+    """This machine only: real email through Gmail. Codes still print here too, as a backup."""
+    kind = "gmail"
+    made_up = re.compile(r"@(.+\.)?example(\.(com|org|net))?$")  # reserved names: no inbox exists
+
+    def __init__(self, user, password, stream=None, connect=smtplib.SMTP_SSL):
+        super().__init__(stream=stream)
+        self.user, self.password, self.connect = user, password, connect
+
+    def send_code(self, email, code):
+        from .notify import code_email
+        super().send_code(email, code)
+        self._send(email, *code_email(code))
+
+    def send_notice(self, email, subject, body, html=None):
+        super().send_notice(email, subject, body, html)
+        self._send(email, subject, body, html)
+
+    def _send(self, email, subject, text, html=None):
+        if self.made_up.search(email):
+            return
+        message = EmailMessage()
+        message["Subject"], message["From"], message["To"] = subject, f"Pehle <{self.user}>", email
+        message.set_content(text)
+        if html:
+            message.add_alternative(html, subtype="html")
+        with self.connect("smtp.gmail.com", 465, timeout=15, context=ssl.create_default_context()) as server:
+            server.login(self.user, self.password)
+            server.send_message(message)
+
+
+def local_mailer(settings, outbox=None):
+    """(mailer, one line for the terminal). Browser tests set an outbox and never send real email."""
+    user, password = settings.get("GMAIL_USER", "").strip(), "".join(settings.get("GMAIL_APP_PASSWORD", "").split())
+    if outbox or not (user and password):
+        return ConsoleMailer(outbox=outbox), "Email: off. Sign-in codes print here only."
+    if not EMAIL.fullmatch(user):
+        return ConsoleMailer(), "Email: off. GMAIL_USER in .env must be a full email address."
+    return GmailMailer(user, password), "Email: ON through Gmail. Codes and alerts go to real inboxes, and also print here."
 
 
 class SesMailer:
