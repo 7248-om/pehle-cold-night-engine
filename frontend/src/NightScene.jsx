@@ -123,14 +123,14 @@ export default function NightScene({ runId, asOf, night }) {
 }
 
 // One real farm, from live mode's tonight check. Shows nothing until there is a forecast with hourly values.
-export function LiveNight({ data, lang }) {
+export function LiveNight({ data, lang, tasks, completed, heading = "h3" }) {
   const say = (en, hi) => lang === "en" ? en : hi;
   const scene = useMemo(() => { const night = liveNight(data); return night && { ...night, now: data.as_of }; }, [data]);
   if (!scene) return null;
   const source = !data.simulated ? say("Open-Meteo forecast", "Open-Meteo पूर्वानुमान")
     : data.forecast_source?.startsWith("Practice") ? say("Practice weather · simulated", "अभ्यास मौसम · नकली")
       : say("Test forecast", "परीक्षण पूर्वानुमान");
-  return <NightView scene={scene} lang={lang} tasks={scene.tasks} heading="h3" checked
+  return <NightView scene={scene} lang={lang} tasks={tasks ?? scene.tasks} completed={completed} heading={heading} checked
     badge={`${source} · ${data.forecast_age_h} ${say("h old", "घंटे पुराना")}${data.stale ? " · " + say("old forecast", "पुराना पूर्वानुमान") : ""}`}
     extraNote={say("Field temperatures are estimated from the area forecast with placeholder cooling values, not measured.",
       "खेत का तापमान इलाके के पूर्वानुमान से, अनुमानित मानों से निकाला गया है; मापा नहीं गया।")} />;
