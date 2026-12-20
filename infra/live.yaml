@@ -15,6 +15,10 @@ Parameters:
     Type: String
     Default: /pehle/live/secret
     Description: SSM SecureString holding the sign-in code secret (create it before deploying)
+  GeminiParameter:
+    Type: String
+    Default: ''
+    Description: Optional SSM SecureString holding a Gemini key for the plant photo helper, such as /pehle/live/gemini
   SiteUrl:
     Type: String
     Default: ''
@@ -26,6 +30,7 @@ Parameters:
     Description: Unix seconds after which the demo routes stop; 0 keeps them. Live routes never expire.
 Conditions:
   NotifyErrors: !Not [!Equals [!Ref AlarmTopicArn, '']]
+  PlantHelp: !Not [!Equals [!Ref GeminiParameter, '']]
 Globals:
   Function:
     Runtime: python3.12
@@ -145,6 +150,20 @@ Resources:
                   StringEquals:
                     ses:FromAddress: !Ref MailFrom
 
+  # Only when the team has stored a Gemini key for the plant photo helper.
+  PlantKeyPolicy:
+    Type: AWS::IAM::Policy
+    Condition: PlantHelp
+    Properties:
+      PolicyName: PlantKey
+      Roles: [!Ref HostedRole]
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Action: [ssm:GetParameter]
+            Resource: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${GeminiParameter}'
+
   HostedApi:
     Type: AWS::Serverless::HttpApi
     Properties:
@@ -168,6 +187,7 @@ Resources:
           PEHLE_MAIL_FROM: !Ref MailFrom
           PEHLE_LIVE_SECRET_PARAM: !Ref SecretParameter
           PEHLE_SITE_URL: !Ref SiteUrl
+          PEHLE_GEMINI_PARAM: !Ref GeminiParameter
           PEHLE_TABLE: !Ref PehleStateTable
           PEHLE_S3_BUCKET: !Ref PehleArtifactsBucket
       Events:

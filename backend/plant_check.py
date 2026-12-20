@@ -115,8 +115,8 @@ def check_answer(raw):
 
 
 class PlantChecker:
-    def __init__(self, key, model=DEFAULT_MODEL, opener=urllib.request.urlopen):
-        self._key, self.model, self._open = key, model, opener
+    def __init__(self, key, model=DEFAULT_MODEL, opener=urllib.request.urlopen, timeout=TIMEOUT_S):
+        self._key, self.model, self._open, self.timeout = key, model, opener, timeout
 
     def check(self, body):
         photo, crop, lang, note = read_request(body)
@@ -145,7 +145,7 @@ class PlantChecker:
         request = urllib.request.Request(URL.format(model), data=json.dumps(payload).encode(), method="POST",
                                          headers={"Content-Type": "application/json", "x-goog-api-key": self._key})
         try:
-            with self._open(request, timeout=TIMEOUT_S) as response:
+            with self._open(request, timeout=self.timeout) as response:
                 reply = json.loads(response.read())
         except urllib.error.HTTPError as error:
             detail = error.read(4000).decode("utf-8", "replace")

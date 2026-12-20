@@ -7,6 +7,7 @@ import os
 import time
 
 import boto3
+from botocore.exceptions import ClientError
 
 from aws_trace import SdkTrace
 from hosted_app import build_live, build_server, handle_event, handle_task
@@ -35,8 +36,23 @@ def _live(table, s3):
     ssm = boto3.client("ssm")
     name = os.environ.get("PEHLE_LIVE_SECRET_PARAM", "/pehle/live/secret")
     secret = ssm.get_parameter(Name=name, WithDecryption=True)["Parameter"]["Value"].encode()
-    return build_live(table, s3, os.environ["PEHLE_S3_BUCKET"], secret,
+    live = build_live(table, s3, os.environ["PEHLE_S3_BUCKET"], secret,
                       os.environ.get("PEHLE_MAIL_FROM", ""), boto3.client("ses"))
+    live.plant = _plant(ssm, os.environ.get("PEHLE_GEMINI_PARAM", ""))
+    return live
+
+
+def _plant(ssm, name):
+    """The plant photo helper, only when the team has stored a Gemini key. The site works without it."""
+    if not name:
+        return None
+    from plant_check import PlantChecker
+    try:
+        key = ssm.get_parameter(Name=name, WithDecryption=True)["Parameter"]["Value"].strip()
+    except ClientError as error:
+        print("[pehle plant] off:", error.response["Error"]["Code"], flush=True)
+        return None
+    return PlantChecker(key, timeout=12) if key else None  # two tries must end before the Lambda does
 
 
 def handler(event, _context=None):
