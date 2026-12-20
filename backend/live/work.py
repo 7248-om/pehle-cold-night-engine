@@ -3,23 +3,53 @@ import hashlib
 import json
 from datetime import datetime, timedelta
 
+from pehle_engine.explanations import explain_skipped
 from pehle_engine.field_plan import prepare
 from pehle_engine.farm_options import budget_plan
 from pehle_engine.timing import timestamp
-from pehle_engine.triage import solve_exact, solve_greedy
-from .night import fixture_for, night_key, STALE_HOURS
+from pehle_engine.triage import TriagePlan, solve_exact, solve_greedy
+from .night import evidence, fixture_for, named, night_key, STALE_HOURS
+
+HISTORY = 10  # plans kept per night: the first one and the newest
+
+
+def pump_hours_given(rows):
+    """Whole-hour pump times, as ordered (start, end) hours after 9 PM."""
+    from .api import bad, number, only
+    if not isinstance(rows, list) or len(rows) > 10:
+        bad("Give up to ten pump times.")
+    windows, last = [], 0
+    for row in rows:
+        if not isinstance(row, dict):
+            bad("Give up to ten pump times.")
+        only(row, ("start", "end"), ("start", "end"))
+        a = number(row, "start", last, 9, whole=True)
+        last = number(row, "end", a + 1, 10, whole=True)
+        windows.append((a, last))
+    return windows
 
 
 def limits(body, farm, done, night, rate):
     from .api import bad, number, only
-    only(body, ("crew_hours", "pump_hours", "target", "people", "diesel_l", "cloth_fields", "outage"))
+    only(body, ("crew_hours", "pump_hours", "target", "people", "hours_each", "diesel_l", "cloth_fields", "pump", "outage"))
     values = {**farm["resources"], "people": 1, **body}
+    if "hours_each" in body:  # asked as people and hours each; the total always follows from them
+        values["crew_hours"] = number(values, "people", 0, 24, whole=True) * number(body, "hours_each", 0, 10, whole=True)
+    windows = pump_hours_given(body["pump"]) if "pump" in body else [(0, 10)]
+    if "outage" in values:
+        outage = values["outage"]
+        only(outage, ("start", "end"), ("start", "end"))
+        a = number(outage, "start", 0, 9, whole=True)
+        b = number(outage, "end", a + 1, 10, whole=True)
+        windows = [(lo, hi) for s, e in windows for lo, hi in ((s, min(e, a)), (max(s, b), e)) if lo < hi]
+    if "pump" in body:
+        values["pump_hours"] = sum(b - a for a, b in windows)
     totals = {k: number(values, k, 0, 24, whole=True) for k in ("crew_hours", "pump_hours")}
     left = {"crew_hours": totals["crew_hours"] - sum(t["crew_h"] for t in done),
             "pump_hours": totals["pump_hours"] - sum(t["pump_h"] for t in done)}
     if min(left.values()) < 0:
         bad("Allow for the hours already used.")
-    available = {"people": number(values, "people", 1, 24, whole=True)}
+    available = {"people": number(values, "people", 0 if "hours_each" in body else 1, 24, whole=True)}
     for key, used in (("diesel_l", sum(t["pump_h"] for t in done) * rate),
                       ("cloth_fields", sum(t["action"] == "cover" for t in done))):
         available[key] = None
@@ -33,15 +63,9 @@ def limits(body, farm, done, night, rate):
     start = datetime.fromisoformat(night + "T21:00:00+05:30")
     def at(offset):
         return (start + timedelta(hours=offset)).isoformat()
-    windows = [(0, 10)]
-    if "outage" in values:
-        outage = values["outage"]
-        only(outage, ("start", "end"), ("start", "end"))
-        a = number(outage, "start", 0, 9, whole=True)
-        b = number(outage, "end", a + 1, 10, whole=True)
-        windows = [(0, a), (b, 10)]
-    available["pump"] = [{"from": at(a), "to": at(b)} for a, b in windows if a < b]
-    return values, left, available, goal
+    available["pump"] = [{"from": at(a), "to": at(b)} for a, b in windows]
+    off = values.get("outage")
+    return values, left, available, goal, off and {"from": at(off["start"]), "to": at(off["end"])}
 
 
 def compare(farm, capture, now, rules, settings, saved):
@@ -50,7 +74,7 @@ def compare(farm, capture, now, rules, settings, saved):
     price = fixture["fuel_price_inr_per_l"]
     done = [t for t in saved.get("tasks", []) if t.get("done_at")]
     jobs = {t["field_id"] for t in done}
-    values, left, available, goal = limits(settings, farm, done, night_key(now), rate)
+    values, left, available, goal, off = limits(settings, farm, done, night_key(now), rate)
     names = {f["field_id"]: f["name"] for f in farm["fields"]}
     if any(names.get(t["field_id"]) != t["name"] for t in done):
         raise ValueError("A completed field changed. Keep the saved record for this night.")
@@ -78,7 +102,10 @@ def compare(farm, capture, now, rules, settings, saved):
                           "cost_inr": field.action_costs[option.action]["cost_inr"]})
         tasks.sort(key=lambda t: t.get("by") or t["start"])
         pump = sum(t["pump_h"] for t in tasks)
-        return {"tasks": tasks, "crew_h": sum(t["crew_h"] for t in tasks), "pump_h": pump,
+        chosen = TriagePlan(tuple(choices), (), sum(o.benefit_inr for o in choices), 0)
+        why = explain_skipped(fields, p["options"], p["reasons"], p["resources"], p["feasible"], chosen,
+                              {k: r["run"] for k, r in rows.items()}, ((off["from"], off["to"]),) if off else ())
+        return {"tasks": tasks, "skipped": [named(s, names) for s in why], "crew_h": sum(t["crew_h"] for t in tasks), "pump_h": pump,
                 "fuel_l": pump * rate, "fuel_inr": pump * rate * price,
                 "cost_inr": sum(t["cost_inr"] for t in tasks),
                 "benefit_inr": sum(t["benefit_inr"] for t in tasks)}
@@ -93,12 +120,20 @@ def compare(farm, capture, now, rules, settings, saved):
              "conservative": summary(safe, solve(safe)),
              "greedy": summary(normal, solve_greedy(*args)["chosen"]),
              "no_more_work": summary(normal, [])}
+    models = len(capture["models"])
     result = {"plans": plans, "limits": values, "target": goal + len(done),
+              "pump": available["pump"], "outage": off, "evidence": [
+                  evidence(r, rules[r["crop"], r["stage"]], models, names[r["field_id"]]) for r in normal["rows"]],
               "farm_revision": farm["revision"], "forecast": capture["fetched_at"],
               "revision": saved.get("revision", 0), "source": capture["source"],
               "night": night_key(now), "simulated": capture["source"] != "Open-Meteo"}
     result["preview"] = hashlib.sha256(json.dumps(result, sort_keys=True).encode()).hexdigest()
     return result
+
+
+def slim(task):
+    """One job as the plan history keeps it: when, what, and the figures the report adds up."""
+    return {k: task.get(k) for k in ("field_id", "name", "action", "by", "start", "stop", "crew_h", "pump_h", "cost_inr")}
 
 
 def route(api, method, rest, user, farm, body):
@@ -133,9 +168,14 @@ def route(api, method, rest, user, farm, body):
         if not plan:
             bad("Choose a feasible plan.")
         rev = result["revision"]
+        at = api.stamp()
+        entry = {"plan_id": f"P{rev + 1}", "at": at, "forecast": result["forecast"], "strategy": strategy,
+                 "benefit_inr": plan["benefit_inr"], "outage": result["outage"], "tasks": [slim(t) for t in plan["tasks"]]}
+        past = [*saved.get("history", []), entry]
         record = {**plan, "strategy": strategy, "key": key, "farm_id": farm["farm_id"],
-                  "saved_at": api.stamp(), "fields": [{"field_id": f["field_id"], "name": f["name"]}
-                                                     for f in farm["fields"]],
+                  "saved_at": at, "fields": result["evidence"], "pump": result["pump"], "outage": result["outage"],
+                  "greedy_inr": result["plans"]["greedy"]["benefit_inr"],
+                  "history": past if len(past) <= HISTORY else [past[0], *past[1 - HISTORY:]],
                   **{k: result[k] for k in ("night", "forecast", "source", "simulated", "limits", "farm_revision")}}
     elif op in ("complete", "observe"):
         only(body, ("key", "revision", "field_id", "field_ids", "observations"), ("key", "revision"))

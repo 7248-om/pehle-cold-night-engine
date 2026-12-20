@@ -62,3 +62,33 @@ class TestWork(Live):
         self.assertEqual(data["work"][0]["observations"], observation["observations"])
         self.ok(self.call("POST", "/v2/me/delete", self.token, {"confirm_email": "ravi@example.org"}))
         self.assertFalse(self.store.query("LIVE#WORK#" + self.f["owner_id"]))
+
+    def test_setup_step_people_pump_times_and_pump_stopping(self):
+        ask = {"people": 3, "hours_each": 2, "pump": [{"start": 3, "end": 10}]}
+        p = self.ok(self.post("preview", limits=ask))
+        self.assertEqual((p["limits"]["crew_hours"], p["limits"]["pump_hours"]), (6, 7))
+        self.assertEqual(p["pump"], [{"from": "2026-12-19T00:00:00+05:30", "to": "2026-12-19T07:00:00+05:30"}])
+        p = self.ok(self.post("preview", limits={**ask, "outage": {"start": 4, "end": 6}}))
+        self.assertEqual([(w["from"][11:16], w["to"][11:16]) for w in p["pump"]], [("00:00", "01:00"), ("03:00", "07:00")])
+        self.assertEqual(p["limits"]["pump_hours"], 5)
+        self.assertEqual(p["outage"]["from"][11:16], "01:00")
+        self.assertEqual(self.ok(self.post("preview", limits={**ask, "people": 0}))["plans"]["recommended"]["tasks"], [])
+        for bad in ([{"start": 5, "end": 5}], [{"start": 4, "end": 6}, {"start": 5, "end": 8}], "all", [3]):
+            self.assertEqual(self.post("preview", limits={"pump": bad})[0], 400)
+
+    def test_saved_plan_keeps_reasons_evidence_and_earlier_plans(self):
+        self.settings = {"people": 1, "hours_each": 1, "pump": []}
+        first = self.save_plan()
+        self.assertTrue(first["skipped"])
+        for s in first["skipped"]:
+            self.assertNotIn("simulation", s["text_en"])
+            self.assertNotIn("Field " + s["field_id"], s["text_en"])
+            self.assertIn(s["name"], s["text_en"] + s["text_hi"])
+        potato = next(f for f in first["fields"] if f["crop"] == "potato")
+        self.assertEqual((potato["name"], potato["models_met"], potato["model_count"]), ("Potato plot", 2, 2))
+        self.assertTrue(potato["source"].startswith("https://"))
+        self.settings = {"people": 2, "crew_hours": 10, "pump_hours": 10}
+        second = self.save_plan()
+        self.assertEqual([h["plan_id"] for h in second["history"]], ["P1", "P2"])
+        self.assertEqual(second["history"][0]["tasks"], [])
+        self.assertTrue(second["history"][1]["tasks"][0]["cost_inr"])

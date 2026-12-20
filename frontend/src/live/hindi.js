@@ -89,6 +89,14 @@ export const EXACT = {
   "Forecast: Open-Meteo GFS and ICON for this zone's point, 9 PM–5 AM. Forecasts can change.": "पूर्वानुमान: इस क्षेत्र के बिंदु के लिए Open-Meteo GFS और ICON, रात 9 से सुबह 5 तक। पूर्वानुमान बदल सकता है।",
   "Crop damage thresholds come from cited sources; admins can update them, and every change is versioned.": "फसल को नुकसान के तापमान बताए गए स्रोतों से हैं। एडमिन इन्हें बदल सकते हैं और हर बदलाव दर्ज होता है।",
   "Field cooling, protection effectiveness and default costs are placeholders, not yet reviewed by an agronomist.": "खेत की ठंडक, बचाव का असर और खर्च अस्थायी अनुमान हैं। कृषि विशेषज्ञ ने इन्हें अभी नहीं जाँचा है।",
+  "Estimated benefit before diesel is agreement-weighted and excludes diesel, shown separately.": "अनुमानित लाभ मॉडलों की सहमति के हिसाब से है। इसमें डीज़ल का खर्च नहीं है, वह अलग दिखाया गया है।",
+  "Each night is planned independently with its own resource pool.": "हर रात की योजना अलग बनती है और उसके लोग और पंप भी अलग गिने जाते हैं।",
+  "Missing forecast dates are shown explicitly rather than filled with guesses.": "जिस रात का पूर्वानुमान नहीं है, वह साफ़ दिखाया जाता है। अंदाज़ा नहीं भरा जाता।",
+  "Highest illustrative benefit before diesel within crew and pump hours.": "लोगों और पंप के घंटों में डीज़ल से पहले सबसे ज़्यादा अनुमानित लाभ।",
+  "Highest benefit after widening the temperature margin when models disagree.": "मॉडल सहमत न हों तो ज़्यादा ठंड मानकर सबसे ज़्यादा अनुमानित लाभ।",
+  "The plant photo helper is not set up on this server.": "इस सर्वर पर AI मदद चालू नहीं है।",
+  "You have asked many times this hour. Try again later.": "आपने इस घंटे में बहुत बार पूछा है। बाद में फिर कोशिश करें।",
+  "Give up to ten pump times.": "पंप के दस तक समय दें।",
   "Model agreement is not a probability.": "कितने मॉडल सहमत हैं, यह संभावना का प्रतिशत नहीं है।",
 };
 
@@ -104,6 +112,8 @@ const PATTERNS = [
   [/^You can add up to (\d+) farms\. Ask your coordinator for more\.$/, (_, n) => `आप ${n} खेत तक जोड़ सकते हैं। ज़्यादा के लिए समन्वयक से कहें।`],
   [/^An invitation was just sent\. Wait (\d+) minutes\.$/, (_, n) => `निमंत्रण अभी भेजा गया है। ${n} मिनट रुकें।`],
   [/^Photos can be at most (\d+) pixels on each side\.$/, (_, n) => `फोटो हर तरफ़ ${n} पिक्सेल तक हो सकती है।`],
+  [/^Lowest action and diesel spend that still protects (\d+) field\(s\)\.$/, (_, n) => `${n} खेत बचाने के लिए काम और डीज़ल का सबसे कम खर्च।`],
+  [/^No plan protects (\d+) field\(s\) with these resources\.$/, (_, n) => `इन संसाधनों से ${n} खेत नहीं बच सकते।`],
   [/^(\d+) of (\d+) models$/, (_, a, b) => `${b} में से ${a} मॉडल`],
 ];
 
