@@ -178,6 +178,7 @@ export default function LiveFarm({ farm, crops, village, reloadFarms, page, onRe
       {night && !plan && <div data-testid={frost ? "live-alert" : "live-clear"}><AlertScreen night={night} busy={act.busy}
         onOpen={() => act.run(async () => { await live(`${path}/alert/opened`, { method: "PUT", body: {} }); tonight.reload(); onRead(); })}
         onNext={() => go("plan", farm.farm_id)} /></div>}
+      {night && !plan && !frost && <LiveNight data={data} lang={lang} heading="h3" />}
       {current && !frost && !plan && <Button onClick={() => go("plan", farm.farm_id)}>{say("See my saved plan", "मेरी सहेजी योजना देखें")}</Button>}
       {plan && <LiveNight data={data} lang={lang} heading="h2" completed={night.completed} tasks={current && night.tasks} />}
       {plan && <PlantCheck helper={plantHelper} />}
