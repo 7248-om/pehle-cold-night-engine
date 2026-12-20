@@ -1,9 +1,9 @@
 import React, { useState } from "react";
 import { buildShareDraft } from "./shareAlert.js";
 
-export default function ShareAlert({ lang, simulated, text }) {
+export default function ShareAlert({ lang, simulated, practice = false, text }) {
   const hi = lang === "hi";
-  const draft = buildShareDraft({ lang, simulated, text });
+  const draft = buildShareDraft({ lang, simulated, practice, text });
   const [copyState, setCopyState] = useState("");
   const [showPlain, setShowPlain] = useState(false);
 

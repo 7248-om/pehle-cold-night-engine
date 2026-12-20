@@ -79,7 +79,7 @@ def _parts(kind, lang, farm, alert, farmer=None, village=None, tasks=None):
         button, tasks_title = "पहले खोलें", "आज रात की योजना"
     notice = ""
     if alert.get("simulated"):
-        subject = f"{'[Demo]' if lang == 'en' else '[अभ्यास]'} {subject}"
+        subject = f"{'[Practice]' if lang == 'en' else '[अभ्यास]'} {subject}"
         practice = str(alert.get("source") or "").startswith("Practice")
         notice = (("Practice weather: a simulated cold night for training. Not a real warning." if practice
                    else "Test forecast. No real warning.") if lang == "en"
@@ -89,33 +89,78 @@ def _parts(kind, lang, farm, alert, farmer=None, village=None, tasks=None):
             "tasks_title": tasks_title, "footer": footer, "button": button, "link": site_link()}
 
 
+def both(lang):
+    """The reader's language first, then the other, so whoever opens the email can read it."""
+    return ("en", "hi") if lang == "en" else ("hi", "en")
+
+
+def plain(part, lead=()):
+    """One language's part as plain text."""
+    body = ([part["notice"]] if part.get("notice") else []) + [*lead, *part["lines"]]
+    if part.get("tasks"):
+        body += ["", part["tasks_title"] + ":"] + [f"- {t}" for t in part["tasks"]]
+    return "\n".join(body + ([part["link"]] if part.get("link") else []) + ["", part["footer"]])
+
+
+DIVIDER = "\n\n----------\n\n"
+
+
 def alert_message(kind, lang, farm, alert, farmer=None, village=None, tasks=None):
-    """(subject, plain text) in the reader's language. kind: alert, reminder, cleared or coordinator."""
+    """(subject, plain text) in one language, for the app. kind: alert, reminder, cleared or coordinator."""
     p = _parts(kind, lang, farm, alert, farmer, village, tasks)
-    body = ([p["notice"]] if p["notice"] else []) + p["lines"]
-    if p["tasks"]:
-        body += ["", p["tasks_title"] + ":"] + [f"- {t}" for t in p["tasks"]]
-    return p["subject"], "\n".join(body + ([p["link"]] if p["link"] else []) + ["", p["footer"]])
+    return p["subject"], plain(p)
 
 
-def alert_html(kind, lang, farm, alert, farmer=None, village=None, tasks=None):
-    """The same message as a styled HTML email (the plain text stays the fallback)."""
+def alert_email(kind, lang, farm, alert, farmer=None, village=None, tasks=None):
+    """(subject, plain text, HTML) with both languages, the reader's own first."""
     from .email_html import render
-    p = _parts(kind, lang, farm, alert, farmer, village, tasks)
-    return render(lang=lang, kind=kind, title=p["title"], lines=p["lines"], preheader=p["lines"][0],
-                  notice=p["notice"], tasks=p["tasks"], tasks_title=p["tasks_title"],
-                  button=(p["button"], p["link"]) if p["link"] else None, footer=p["footer"])
+    parts = [{**_parts(kind, one, farm, alert, farmer, village, tasks), "lang": one} for one in both(lang)]
+    return (f"{parts[0]['subject']} · {parts[1]['title']}", DIVIDER.join(plain(p) for p in parts), render(kind, parts))
 
 
-def code_html(code):
-    """The sign-in code email, in English and Hindi (the code arrives before we know the language)."""
+ROLE_NAMES = {"farmer": ("a farmer", "किसान"), "coordinator": ("a coordinator", "समन्वयक"),
+              "admin": ("an admin", "एडमिन")}
+
+
+def _invite_part(lang, person, inviter, place):
+    role, link = ROLE_NAMES[person["role"]][lang == "hi"], site_link()
+    if lang == "hi":
+        return {"lang": "hi", "subject": "पहले में आपको जोड़ा गया है", "title": f"नमस्ते {person['name']}", "lines": [
+            f"{inviter} ने आपको {'(' + place + ') ' if place else ''}{role} के रूप में Pehle में जोड़ा है।",
+            "Pehle पाले वाली रात से पहले चेतावनी देता है और बताता है कि कौन सा खेत कैसे बचाएँ।",
+            f"साइन इन करने के लिए Pehle खोलें और यह ईमेल लिखें: {person['email']}। हर बार 6 अंकों का कोड आएगा; पासवर्ड नहीं है।"],
+            "footer": "अगर आपको इसकी उम्मीद नहीं थी, तो इस ईमेल को अनदेखा करें।", "button": "पहले खोलें", "link": link}
+    return {"lang": "en", "subject": "You have been added to Pehle", "title": f"Hello {person['name']}", "lines": [
+        f"{inviter} added you to Pehle as {role}{' for ' + place if place else ''}.",
+        "Pehle warns you before a frost night and helps you decide which field to protect, and how.",
+        f"To sign in, open Pehle and enter this email: {person['email']}. "
+        "You get a 6-digit code each time; there is no password."],
+        "footer": "If you did not expect this, ignore this email.", "button": "Open Pehle", "link": link}
+
+
+def invite_message(person, inviter, villages=()):
+    """(subject, plain text, HTML) telling someone an account was made for them, in both languages.
+
+    No code or secret inside: signing in still needs the one-time code sent to their own address.
+    """
     from .email_html import render
-    return render(lang="en", kind="code", title="Your Pehle sign-in code", code=code,
-                  preheader=f"Your code is {code}. It works for 10 minutes.",
-                  lines=["Type this code on the sign-in page. It works for 10 minutes.",
-                         "साइन-इन पेज पर यह कोड लिखें। यह 10 मिनट तक चलेगा।"],
-                  footer="If you did not ask for this code, ignore this email. "
-                         "अगर आपने यह कोड नहीं माँगा, तो इस ईमेल को अनदेखा करें।")
+    parts = [_invite_part(one, person, inviter, ", ".join(villages)) for one in both(person.get("language", "hi"))]
+    text = DIVIDER.join(plain(p, lead=[p["title"] + ","]) for p in parts)
+    return " · ".join(p["subject"] for p in parts), text, render("invite", parts)
+
+
+def code_email(code):
+    """(subject, plain text, HTML) of the sign-in code email, in English and Hindi."""
+    from .email_html import render
+    parts = [{"lang": "en", "title": "Your Pehle sign-in code", "preheader": f"Your code is {code}. It works for 10 minutes.",
+              "lines": ["Type this code on the sign-in page. It works for 10 minutes."],
+              "footer": "If you did not ask for this code, ignore this email."},
+             {"lang": "hi", "title": "आपका Pehle साइन-इन कोड",
+              "lines": ["ऊपर दिया कोड साइन-इन पेज पर लिखें। यह 10 मिनट तक चलेगा।"],
+              "footer": "अगर आपने यह कोड नहीं माँगा, तो इस ईमेल को अनदेखा करें।"}]
+    text = (f"Your Pehle sign-in code is {code}. It is valid for 10 minutes. If you did not ask for it, ignore this email."
+            f"{DIVIDER}आपका Pehle साइन-इन कोड {code} है। यह 10 मिनट तक चलेगा। अगर आपने यह कोड नहीं माँगा, तो इस ईमेल को अनदेखा करें।")
+    return "Pehle sign-in code · साइन-इन कोड", text, render("code", parts, code=code)
 
 
 def minutes_since(iso, now):

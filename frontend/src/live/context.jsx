@@ -1,12 +1,14 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { live } from "./liveApi.js";
+import { errorText } from "./hindi.js";
 
 export const LiveContext = createContext(null);
 export const useLive = () => useContext(LiveContext);
 
 export function Notice({ error }) {
+  const { lang } = useLive();
   if (!error) return null;
-  return <p role="alert" className="live-error">{error.message || String(error)}</p>;
+  return <p role="alert" className="live-error">{errorText(error, lang)}</p>;
 }
 
 // Load one /v2 resource; reload() fetches it again.

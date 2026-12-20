@@ -16,7 +16,7 @@ export VITE_SES_SANDBOX=true
 if [[ "$(aws sesv2 get-account --query ProductionAccessEnabled --output text)" == True ]]; then
   export VITE_SES_SANDBOX=false
 fi
-(cd frontend && VITE_DEPLOYMENT=aws VITE_AWS_REGION="$AWS_REGION" VITE_API_BASE_URL="" npm run build)
+(cd frontend && VITE_HOME=live VITE_DEPLOYMENT=aws VITE_AWS_REGION="$AWS_REGION" VITE_API_BASE_URL="" npm run build)
 sam build -t infra/live.yaml --build-dir .aws-sam/live
 site=.aws-sam/live/HostedFunction/site
 mkdir -p "$site/pehle-voice"

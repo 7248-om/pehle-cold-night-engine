@@ -3,7 +3,6 @@
 .live-header { display: flex; flex-wrap: wrap; gap: var(--s3); align-items: center; justify-content: space-between;
   padding: var(--s3) var(--s4); background: var(--night); color: var(--on-night); }
 .live-brand { display: flex; align-items: center; gap: var(--s2); font-size: var(--fs-lg); }
-.live-badge { padding: 2px var(--s2); border-radius: 999px; background: var(--open-bg); color: var(--open); font-size: var(--fs-sm); font-weight: 700; }
 .live-who { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
 .live-lang { display: inline-flex; border: 1px solid var(--on-night-muted); border-radius: var(--radius-sm); overflow: hidden; }
 .live-lang button { min-height: 40px; padding: 0 var(--s3); border: 0; background: transparent; color: var(--on-night); font: inherit; cursor: pointer; }
@@ -82,3 +81,4 @@
   background: var(--surface); padding: var(--s4); border-radius: var(--radius); border: 1px solid var(--line); }
 .live-enrol > *, .live-enrol .live-form { margin: 0; min-width: 0; }
 .live-enrol select { width: 100%; min-width: 0; }
+.live-form textarea { width: 100%; min-width: 0; box-sizing: border-box; padding: var(--s2); border: 1px solid var(--line-strong); border-radius: var(--radius-sm); font: inherit; line-height: 1.5; resize: vertical; }

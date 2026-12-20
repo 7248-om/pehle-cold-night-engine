@@ -17,3 +17,10 @@ test("buildShareDraft labels simulated drafts in EN and HI and never marks deliv
   assert.equal(new URL(hi.whatsappUrl).searchParams.get("text"), hi.plainText);
   assert.equal(new URL(hi.mailtoUrl).searchParams.get("body"), hi.plainText);
 });
+
+test("a practice alert from the real website is shared as practice, never as a real warning", () => {
+  const draft = buildShareDraft({ lang: "en", simulated: true, practice: true, text: "Frost possible" });
+  assert.match(draft.subject, /Practice · Not a real warning/);
+  assert.doesNotMatch(draft.plainText, /Demo/);
+  assert.equal(buildShareDraft({ lang: "en", simulated: false, practice: true, text: "x" }).subject, "Pehle · Frost risk");
+});

@@ -8,11 +8,7 @@ import { Notice, useAction, useLive, useResource } from "./context.jsx";
 import CropPhotos from "./CropPhotos.jsx";
 import { UnreadMessages } from "./LiveMessages.jsx";
 import { LiveNight } from "../NightScene.jsx";
-
-function cropLabel(crops, crop, stage) {
-  const row = crops?.find(c => c.crop === crop && c.stage === stage);
-  return row?.label || `${crop} · ${stage.replace(/_/g, " ")}`;
-}
+import { cropName, serverText } from "./hindi.js";
 
 function spokenPlan(farm, data, alert, say) {
   const lines = [farm.name, say(`Night of ${data.night}`, `${data.night} की रात`)];
@@ -69,7 +65,7 @@ export function TonightCard({ farm, crops, canOpen }) {
             <strong>{say("Frost risk tonight", "आज रात पाले का खतरा")}</strong>
             <span>{say(`From about ${time12(alert.first_frost)} on: ${alert.fields.join(", ")}`,
               `लगभग ${time12(alert.first_frost)} से: ${alert.fields.join(", ")}`)}</span>
-            {canOpen && !data.stale && <ShareAlert lang={lang} simulated={data.simulated}
+            {canOpen && !data.stale && <ShareAlert lang={lang} simulated={data.simulated} practice
               text={say(`Night of ${data.night}. Frost possible from about ${time12(alert.first_frost)} IST. Check the latest forecast in Pehle.`,
                 `${data.night} की रात लगभग ${time12(alert.first_frost)} (भारतीय समय) से पाला पड़ सकता है। पहले में ताज़ा पूर्वानुमान देखें।`)} />}
             {canOpen && (alert.opened_at
@@ -94,7 +90,7 @@ export function TonightCard({ farm, crops, canOpen }) {
             </li>))}</ol>
         </>}
         {!current && data.skipped.filter(s => s.reason !== "no_window").map(s => (
-          <p key={s.field_id} className="small">{s.name}: {s.why}</p>))}
+          <p key={s.field_id} className="small">{s.name}: {serverText(s.why, lang)}</p>))}
       </>}
       <Notice error={act.error} />
       {canOpen && <Notice error={work.error} />}
@@ -108,14 +104,14 @@ export function TonightCard({ farm, crops, canOpen }) {
               <th scope="col">{say("Coldest at field", "खेत पर सबसे ठंडा")}</th><th scope="col">{say("Damage below", "नुकसान इससे नीचे")}</th>
               <th scope="col">{say("Models", "मॉडल")}</th><th scope="col">{say("Risk", "खतरा")}</th></tr></thead>
             <tbody>{data.fields.map(f => (
-              <tr key={f.field_id}><th scope="row">{f.name}</th><td>{cropLabel(crops, f.crop, f.stage)}</td>
-                <td>{f.lowest_field_c} °C</td><td>{f.threshold_c} °C</td><td>{f.agreement}</td>
+              <tr key={f.field_id}><th scope="row">{f.name}</th><td>{cropName(f.crop, f.stage, lang)}</td>
+                <td>{f.lowest_field_c} °C</td><td>{f.threshold_c} °C</td><td>{serverText(f.agreement, lang)}</td>
                 <td>{f.at_risk ? say(`Frost ${time12(f.frost_windows[0].from)}`, `पाला ${time12(f.frost_windows[0].from)}`) : say("No", "नहीं")}</td></tr>))}
             </tbody>
           </table>
         </div>
         <details className="small"><summary>{say("How this is worked out", "यह कैसे निकाला गया")}</summary>
-          <ul>{data.assumptions.map(a => <li key={a}>{a}</li>)}</ul></details>
+          <ul>{data.assumptions.map(a => <li key={a}>{serverText(a, lang)}</li>)}</ul></details>
       </>}
     </Section>
   );
@@ -136,19 +132,19 @@ export function FarmerTonight() {
 }
 
 export function FieldsEditor({ rows, setRows, crops }) {
-  const { say } = useLive();
+  const { say, lang } = useLive();
   const stages = crops || [];
   const update = (i, patch) => setRows(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   return (
     <fieldset className="live-fields">
       <legend>{say("Fields", "खेत")}</legend>
       {rows.map((r, i) => (
-        <div key={i} className="live-field" role="group" aria-label={r.name || `Field ${i + 1}`}>
+        <div key={i} className="live-field" role="group" aria-label={r.name || say(`Field ${i + 1}`, `खेत ${i + 1}`)}>
           <label>{say("Name", "नाम")}<input value={r.name} maxLength={40} required onChange={e => update(i, { name: e.target.value })} /></label>
           <label>{say("Crop and stage", "फसल और अवस्था")}
             <select value={`${r.crop}|${r.stage}`} onChange={e => { const [crop, stage] = e.target.value.split("|"); update(i, { crop, stage }); }}>
               {stages.map(c => <option key={`${c.crop}|${c.stage}`} value={`${c.crop}|${c.stage}`}>
-                {cropLabel(stages, c.crop, c.stage)} (≤ {c.threshold_c} °C)</option>)}
+                {cropName(c.crop, c.stage, lang)} (≤ {c.threshold_c} °C)</option>)}
             </select></label>
           <label>{say("Position", "स्थान")}
             <select value={r.position} onChange={e => update(i, { position: e.target.value })}>
@@ -193,7 +189,7 @@ export function FarmForm({ farm, crops, onSaved }) {
       <FieldsEditor rows={rows} setRows={setRows} crops={crops} />
       <ResourcesEditor value={resources} onChange={setResources} />
       <Button type="submit" variant="primary" busy={act.busy}>{say("Save farm", "खेत सहेजें")}</Button>
-      {saved && <p role="status" className="live-ok">{say("Saved. Tonight's check uses these fields.", "सहेजा गया।")}</p>}
+      {saved && <p role="status" className="live-ok">{say("Saved. Tonight's check uses these fields.", "सहेजा गया। आज रात की जाँच इन्हीं खेतों से होगी।")}</p>}
       <Notice error={act.error} />
     </form>
   );

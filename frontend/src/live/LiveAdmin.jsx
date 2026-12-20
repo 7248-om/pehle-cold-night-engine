@@ -4,6 +4,7 @@ import { blankField, fieldPayload, live, time12, when } from "./liveApi.js";
 import { Notice, useAction, useLive, useResource } from "./context.jsx";
 import { FarmForm, FieldsEditor, ResourcesEditor, TonightCard } from "./LiveFarmer.jsx";
 import CropPhotos from "./CropPhotos.jsx";
+import { eventName, serverText } from "./hindi.js";
 
 const ROLE = { admin: ["Admin", "एडमिन"], coordinator: ["Coordinator", "समन्वयक"], farmer: ["Farmer", "किसान"] };
 
@@ -17,7 +18,7 @@ function Table({ label, head, children }) {
 }
 
 export function Board() {
-  const { say, user } = useLive();
+  const { say, user, lang } = useLive();
   const board = useResource("/board");
   const zones = useResource("/zones");
   const act = useAction();
@@ -28,15 +29,15 @@ export function Board() {
   const refresh = zone => act.run(async () => {
     const r = await live(`/zones/${zone.zone_id}/refresh`, { method: "POST", body: {} });
     setNote(r.fetched ? say(`${zone.name}: forecast fetched, ${r.farms_checked} farm(s) checked.`, `${zone.name}: पूर्वानुमान आया, ${r.farms_checked} खेत जाँचे।`)
-      : r.message || say("Not fetched.", "नहीं आया।"));
+      : serverText(r.message, lang) || say("Not fetched.", "नहीं आया।"));
     board.reload(); zones.reload();
   });
   const practice = z => z.weather === "practice";
   const switchWeather = zone => {
     const to = practice(zone) ? "real" : "practice";
     if (to === "practice" && !window.confirm(say(
-      `Use a simulated cold night for ${zone.name}? Farmers in this zone get practice frost alerts and emails, marked "practice". Use it for training or a demo video, then switch back.`,
-      `${zone.name} के लिए नकली ठंडी रात चलाएँ? इस क्षेत्र के किसानों को "अभ्यास" लिखी चेतावनी और ईमेल मिलेंगे। प्रशिक्षण या डेमो वीडियो के बाद वापस बदलें।`))) return;
+      `Use a simulated cold night for ${zone.name}? Farmers in this zone get practice frost alerts and emails, marked "practice". Use it for training, then switch back.`,
+      `${zone.name} के लिए नकली ठंडी रात चलाएँ? इस क्षेत्र के किसानों को "अभ्यास" लिखी चेतावनी और ईमेल मिलेंगे। प्रशिक्षण के बाद वापस बदलें।`))) return;
     act.run(async () => {
       await live(`/zones/${zone.zone_id}`, { method: "PUT", body: { revision: zone.revision, weather: to } });
       setNote(to === "practice" ? say(`${zone.name}: practice cold night is on.`, `${zone.name}: अभ्यास की ठंडी रात चालू।`)
@@ -177,12 +178,38 @@ export function Farms() {
   </>;
 }
 
+// What happened to an invitation, with the text to pass on by hand (WhatsApp, print) when email cannot reach them.
+function InviteResult({ result }) {
+  const { say } = useLive();
+  const [copied, setCopied] = useState(false);
+  const { user, invite } = result;
+  const link = `${window.location.origin}/?app=live`;
+  const text = /https?:\/\//.test(invite.text) ? invite.text : `${invite.text}\n${link}`;
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(text); setCopied(true); }
+    catch { document.getElementById("invite-text")?.select(); }  // no clipboard access: the text is selected instead
+  };
+  return <div className="live-form" data-testid="invite-result">
+    <p role="status" className={invite.emailed ? "live-ok" : "live-warn"}>{!invite.emailed
+      ? say(`${user.name} can sign in, but the email to ${user.email} could not be sent. Send them this message yourself.`,
+        `${user.name} साइन इन कर सकते हैं, पर ${user.email} पर ईमेल नहीं जा सका। यह संदेश उन्हें खुद भेजें।`)
+      : invite.printed
+        ? say(`${user.name} was added. This server only prints emails in its terminal, so send them this message yourself.`,
+          `${user.name} जुड़ गए। यह सर्वर ईमेल केवल टर्मिनल में छापता है, इसलिए यह संदेश उन्हें खुद भेजें।`)
+        : say(`Invitation sent to ${user.email}.`, `${user.email} पर निमंत्रण भेजा गया।`)}</p>
+    <label>{say("Invitation message", "निमंत्रण संदेश")}
+      <textarea id="invite-text" readOnly rows={7} value={text} onFocus={e => e.currentTarget.select()} /></label>
+    <Button onClick={copy}>{copied ? say("Copied", "कॉपी हो गया") : say("Copy invitation", "निमंत्रण कॉपी करें")}</Button>
+  </div>;
+}
+
 export function People() {
   const { say, user } = useLive();
   const users = useResource("/users");
   const villages = useResource("/villages");
   const act = useAction();
   const [form, setForm] = useState({ email: "", name: "", role: "farmer", village_ids: [], language: "hi" });
+  const [invited, setInvited] = useState(null);
   if (users.error || villages.error) return <Notice error={users.error || villages.error} />;
   if (!users.data || !villages.data) return <p aria-busy="true">…</p>;
   const vnames = Object.fromEntries(villages.data.villages.map(v => [v.village_id, v.name]));
@@ -213,7 +240,12 @@ export function People() {
           <td>{u.village_ids.map(v => vnames[v] || v).join(", ") || "—"}</td>
           <td>{{ active: say("Active", "सक्रिय"), disabled: say("Disabled", "बंद"), pending: say("Waiting for approval", "मंज़ूरी बाकी"),
             rejected: say("Rejected", "अस्वीकृत") }[u.status]}{u.consent?.version ? "" : " · " + say("not signed in yet", "अभी साइन इन नहीं")}</td>
-          <td>{u.user_id !== user.user_id && ["active", "disabled"].includes(u.status) && <Button busy={act.busy} onClick={() => {
+          <td>{u.user_id !== user.user_id && u.status === "active" && !u.consent?.version && (user.role === "admin" || u.role === "farmer") &&
+            <Button busy={act.busy} onClick={() => { setInvited(null); act.run(async () => {
+              setInvited(await live(`/users/${u.user_id}/invite`, { method: "POST", body: {} })); users.reload();
+              document.getElementById("invite")?.scrollIntoView({ block: "start" }); }); }}>
+              {say(`Send invitation to ${u.name}`, `${u.name} को निमंत्रण भेजें`)}</Button>}
+            {u.user_id !== user.user_id && ["active", "disabled"].includes(u.status) && <Button busy={act.busy} onClick={() => {
             const disabling = u.status === "active";
             if (disabling && !window.confirm(say(`Disable ${u.name}? They are signed out at their next request.`, `${u.name} को बंद करें?`))) return;
             act.run(async () => { await live(`/users/${u.user_id}`, { method: "PUT",
@@ -229,10 +261,10 @@ export function People() {
       <Notice error={act.error} />
     </Section>
     <Section title={say("Invite someone", "किसी को जोड़ें")} id="invite"
-      description={say("They sign in with this email. A code is sent each time; there is no password.",
-        "वे इस ईमेल से साइन इन करेंगे। हर बार कोड आएगा; पासवर्ड नहीं है।")}>
-      <form className="live-form" onSubmit={e => { e.preventDefault(); act.run(async () => {
-        await live("/users", { method: "POST", body: form });
+      description={say("They get an email with a link to sign in. A code is sent each time; there is no password.",
+        "उन्हें साइन इन के लिंक वाला ईमेल जाएगा। हर बार कोड आएगा; पासवर्ड नहीं है।")}>
+      <form className="live-form" onSubmit={e => { e.preventDefault(); setInvited(null); act.run(async () => {
+        setInvited(await live("/users", { method: "POST", body: form }));
         setForm({ ...form, email: "", name: "" }); users.reload(); }); }}>
         <label>{say("Name", "नाम")}<input required maxLength={80} value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} /></label>
         <label>{say("Email", "ईमेल")}<input type="email" required value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} /></label>
@@ -248,6 +280,8 @@ export function People() {
         </fieldset>
         <Button type="submit" variant="primary" busy={act.busy}>{say("Invite", "जोड़ें")}</Button>
       </form>
+      <Notice error={act.error} />
+      {invited && <InviteResult key={invited.user.user_id} result={invited} />}
     </Section>
   </>;
 }
@@ -299,7 +333,7 @@ export function Places() {
 }
 
 export function Audit() {
-  const { say } = useLive();
+  const { say, lang } = useLive();
   const audit = useResource("/audit");
   if (audit.error) return <Notice error={audit.error} />;
   if (!audit.data) return <p aria-busy="true">…</p>;
@@ -308,7 +342,7 @@ export function Audit() {
       "पिछले 200 बदलाव, साइन इन और पूर्वानुमान।")}>
       <Table label={say("Audit log", "रिकॉर्ड")} head={[say("When", "कब"), say("Who", "कौन"), say("What", "क्या"), say("Record", "रिकॉर्ड")]}>
         {audit.data.events.map(e => <tr key={e.sk || e.at + e.action}>
-          <td>{when(e.at)}</td><td>{e.actor_email || say("System", "सिस्टम")}</td><th scope="row">{e.action}</th><td>{e.target}</td></tr>)}
+          <td>{when(e.at)}</td><td>{e.actor_email || say("System", "सिस्टम")}</td><th scope="row">{eventName(e.action, lang)}</th><td>{e.target}</td></tr>)}
       </Table>
     </Section>
   );

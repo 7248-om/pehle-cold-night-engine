@@ -155,7 +155,7 @@ test("live: admin sets up a farm, a cold forecast alerts the farmer, the board s
   await page.getByRole("button", { name: "English" }).click();
   await expect(page.locator("#board tr", { hasText: "Ravi's farm" }).last()).toContainText(/Active · read \d/);
   await page.getByRole("button", { name: "Audit log" }).click();
-  await expect(page.locator("#audit")).toContainText("alert.opened");
+  await expect(page.locator("#audit")).toContainText("Alert read");
 });
 
 test("live: a farmer edits their fields on a 360px phone @phone", async ({ page, request }) => {
@@ -337,7 +337,7 @@ function notices(email) {
 test("live: alert email, admin pause switch and crop rule versions", async ({ page, request }) => {
   const { admin, email } = await seed(request);
   // The cold forecast created an alert, and the farmer (language en) was emailed once.
-  await expect.poll(() => notices(email)).toEqual([`${email} NOTICE [Demo] Pehle: frost risk tonight on Test farm`]);
+  await expect.poll(() => notices(email).filter(l => !l.includes("added to Pehle"))).toEqual([`${email} NOTICE [Practice] Pehle: frost risk tonight on Test farm · आज रात पाले का खतरा`]);
 
   await signIn(page, request, ADMIN);
   await acceptNotice(page);
@@ -424,7 +424,7 @@ test("live: an admin turns on practice weather for a video; the farmer sees a la
   await expect(page.getByText("Practice weather: a simulated cold night for training. Not a real warning.")).toBeVisible();
   // Alert emails say it is practice too.
   const lines = fs.readFileSync(OUTBOX, "utf8").split("\n").filter(l => l.startsWith(`${email} NOTICE `));
-  expect(lines.at(-1)).toContain("[Demo]");
+  expect(lines.at(-1)).toContain("[Practice]");
 
   // Switch back so other tests see the usual forecast.
   const zones = (await call(request, admin, "GET", "/v2/zones")).zones.filter(z => z.zone_id === farm.zone_id);
@@ -437,7 +437,7 @@ test("live: the farmer reads the frost alert message in the app @phone", async (
   await signIn(page, request, email);
   await acceptNotice(page);
   const unread = page.locator(".live-unread");
-  await expect(unread).toContainText("1 new message · [Demo] Pehle: frost risk tonight on Test farm");
+  await expect(unread).toContainText("1 new message · [Practice] Pehle: frost risk tonight on Test farm");
   await unread.getByRole("button", { name: "Open messages" }).click();
   const message = page.locator(".live-message").first();
   await expect(message).toContainText("Frost alert");
@@ -475,6 +475,129 @@ test("admin uses the same login for a private farmer profile @phone", async ({ p
   await expect(page.getByRole("button", { name: "People" })).toBeVisible();
 });
 
+test("live: inviting a farmer sends a welcome message the admin can also copy, and can send again", async ({ page, request }) => {
+  const admin = await apiToken(request, ADMIN);
+  const village = (await call(request, admin, "POST", "/v2/villages", { name: `Invite ${Date.now().toString(36)}`, district: "Agra", state: "Uttar Pradesh" })).village;
+  const email = unique("invited");
+  const name = `Guest ${Date.now().toString(36)}`;
+  await signIn(page, request, ADMIN);
+  await acceptNotice(page);
+  await page.getByRole("button", { name: "English" }).click();
+  await page.getByRole("button", { name: "People" }).click();
+  const invite = page.locator("#invite");
+  await invite.getByLabel("Name").fill(name);
+  await invite.getByLabel("Email").fill(email);
+  await invite.getByLabel("Language").selectOption("en");
+  await invite.getByLabel(village.name).check();
+  await invite.getByRole("button", { name: "Invite", exact: true }).click();
+  const result = page.getByTestId("invite-result");
+  await expect(result.getByRole("status")).toContainText(`${name} was added`);
+  await expect(result.getByLabel("Invitation message")).toHaveValue(new RegExp(`as a farmer for ${village.name}[^]*${email}[^]*/\\?app=live`));
+  await expect.poll(() => notices(email)).toEqual([`${email} NOTICE You have been added to Pehle · पहले में आपको जोड़ा गया है`]);
+  expect(await seriousViolations(page)).toEqual([]);
+
+  // Sending again straight away is refused, with the reason on screen.
+  await page.getByRole("button", { name: `Send invitation to ${name}` }).click();
+  await expect(invite).toContainText("An invitation was just sent");
+  expect(notices(email)).toHaveLength(1);
+});
+
+// Words on screen in the other language. `allowed` covers names, units and data that people typed.
+async function leftovers(page, lang, allowed) {
+  return page.evaluate(({ lang, allowed }) => {
+    const out = [];
+    const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    while (walk.nextNode()) {
+      const el = walk.currentNode.parentElement;
+      if (!el || el.closest("script, style, .live-lang, [hidden]") || !el.getClientRects().length) continue;
+      let text = walk.currentNode.textContent.replace(/https?:\/\/\S+/g, " ");
+      for (const word of allowed) text = text.split(word).join(" ");
+      if (lang === "hi" ? /[A-Za-z]{3,}/.test(text) : /[\u0900-\u097f]/.test(text)) out.push(text.trim());
+    }
+    return out;
+  }, { lang, allowed });
+}
+
+test("live: the whole site reads in Hindi or English, and the choice stays and reaches emails @phone", async ({ page, request }, testInfo) => {
+  test.setTimeout(60000);
+  if (testInfo.project.name === "phone") await page.setViewportSize({ width: 360, height: 800 });
+  const { admin, email, farm, zone } = await seed(request);
+  const typed = ["Low potato", "High wheat", "Test farm", "Test Farmer", "Test village", "Uttar Pradesh", "Agra", email];
+  const fixed = ["Pehle", "Open-Meteo", "Synthetic test forecast", "GFS", "ICON", "WhatsApp", "JPEG", "IST"];
+  const hi = page.getByRole("button", { name: "हिन्दी" }), en = page.getByRole("button", { name: "English" });
+
+  // Sign-in page and the data notice.
+  await page.goto("/?app=live");
+  await hi.click();
+  expect(await leftovers(page, "hi", fixed)).toEqual([]);
+  await page.getByRole("button", { name: "नए किसान? पंजीकरण करें" }).click();
+  await expect(page.getByRole("heading", { name: /पंजीकरण/ })).toBeVisible();
+  await page.getByRole("button", { name: "मेरा खाता पहले से है" }).click();
+  await page.getByLabel("ईमेल").fill(email);
+  const before = lastCode(email);
+  await page.getByRole("button", { name: "कोड भेजें" }).click();
+  await expect(page.getByLabel("कोड")).toBeVisible();
+  await page.getByLabel("कोड").fill("000000");
+  await page.getByRole("button", { name: "साइन इन", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("कोड गलत है");
+  await expect.poll(() => { const c = lastCode(email); return c && c !== before ? c : null; }).not.toBeNull();
+  await page.getByLabel("कोड").fill(lastCode(email));
+  await page.getByRole("button", { name: "साइन इन", exact: true }).click();
+  await expect(page.getByRole("button", { name: /मैं समझ गया/ })).toBeVisible();  // chosen here, kept for an English account
+  expect(await leftovers(page, "hi", fixed)).toEqual([]);
+  await page.getByRole("button", { name: /मैं समझ गया/ }).click();
+
+  // Every farmer screen, both ways.
+  for (const [tab, tabEn] of [["आज रात", "Tonight"], ["संदेश", "Messages"], ["मेरा खेत", "My farm"], ["मेरा डेटा", "My data"]]) {
+    await page.getByRole("navigation").getByRole("button", { name: tab, exact: true }).click();
+    await expect(page.locator("main [aria-busy=true]")).toHaveCount(0);
+    await page.evaluate(() => document.querySelectorAll("details").forEach(d => { d.open = true; }));
+    expect(await leftovers(page, "hi", [...fixed, ...typed]), tab).toEqual([]);
+    if (testInfo.project.name === "phone") expect(await page.evaluate(() => document.documentElement.scrollWidth), tab).toBeLessThanOrEqual(360);
+    await en.click();
+    await expect(page.getByRole("navigation").getByRole("button", { name: tabEn, exact: true })).toBeVisible();
+    expect(await leftovers(page, "en", [...fixed, ...typed]), tabEn).toEqual([]);
+    await hi.click();
+  }
+  expect(await seriousViolations(page)).toEqual([]);
+
+  // Saved on the account, so a fresh visit and the next email start in Hindi.
+  const token = await page.evaluate(() => sessionStorage.getItem("pehle.live.token"));
+  await expect.poll(async () => (await call(request, token, "GET", "/v2/me")).user.language).toBe("hi");
+  await page.reload();
+  await expect(page.getByRole("navigation").getByRole("button", { name: "संदेश", exact: true })).toBeVisible();
+
+  // Every admin screen in Hindi.
+  await page.getByRole("button", { name: "साइन आउट" }).click();
+  await signInHindi(page, ADMIN);
+  const people = (await call(request, admin, "GET", "/v2/users")).users.flatMap(u => [u.email, u.name]);
+  const places = [(await call(request, admin, "GET", "/v2/villages")).villages.flatMap(v => [v.name, v.district, v.state]),
+    (await call(request, admin, "GET", "/v2/zones")).zones.map(z => z.name), (await call(request, admin, "GET", "/v2/farms")).farms.map(f => f.name)].flat();
+  const names = [...fixed, ...typed, ...people, ...places, zone.name, farm.name].sort((a, b) => b.length - a.length);
+  for (const tab of ["आज रात", "खेत", "लोग", "गाँव और क्षेत्र", "फसल नियम", "सेटिंग", "मेरा डेटा"]) {
+    await page.getByRole("navigation").getByRole("button", { name: tab, exact: true }).click();
+    await expect(page.locator("main [aria-busy=true]")).toHaveCount(0);
+    expect(await leftovers(page, "hi", names), tab).toEqual([]);
+  }
+  await page.getByRole("button", { name: "English" }).click();  // leave the shared admin as other tests expect
+  const adminToken = await page.evaluate(() => sessionStorage.getItem("pehle.live.token"));
+  await expect.poll(async () => (await call(request, adminToken, "GET", "/v2/me")).user.language).toBe("en");
+});
+
+async function signInHindi(page, email) {
+  await page.getByLabel("ईमेल").fill(email);
+  const before = lastCode(email);
+  await page.getByRole("button", { name: "कोड भेजें" }).click();
+  await expect.poll(() => { const c = lastCode(email); return c && c !== before ? c : null; }).not.toBeNull();
+  await page.getByLabel("कोड").fill(lastCode(email));
+  await page.getByRole("button", { name: "साइन इन", exact: true }).click();
+  await expect(page.getByRole("navigation").or(page.getByRole("button", { name: /मैं समझ गया|I understand/ }))).toBeVisible();
+  const accept = page.getByRole("button", { name: /मैं समझ गया|I understand/ });
+  if (await accept.isVisible()) await accept.click();
+  await expect(page.getByRole("navigation")).toBeVisible();
+  await page.getByRole("button", { name: "हिन्दी" }).click();
+}
+
 test("farmer can listen to tonight and inbox without acknowledging an alert @phone", async ({ page, request }) => {
   await page.addInitScript(() => {
     window.spoken = [];
@@ -505,7 +628,12 @@ test("farmer can listen to tonight and inbox without acknowledging an alert @pho
   await button("English").click();
   expect(await page.evaluate(() => window.line)).toBeNull();
   await button("Open messages").click();
+  await button("हिन्दी").click();  // a message is read in the language shown, not only the one it was emailed in
+  await button("सुनें").click();
+  expect(await page.evaluate(() => [window.line.lang, /[\u0900-\u097f]/.test(window.line.text)])).toEqual(["hi-IN", true]);
+  await button("English").click();
   await button("Listen").click();
+  expect(await page.evaluate(() => [window.line.lang, /[\u0900-\u097f]/.test(window.line.text)])).toEqual(["en-IN", false]);
   await button("Stop").click();
   await expect(button("I have read this")).toBeVisible();
   await page.evaluate(() => { window.voices = []; });

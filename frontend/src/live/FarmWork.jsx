@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Button } from "../ui/index.jsx";
 import { ACTIONS, live, rupees, time12, when } from "./liveApi.js";
 import { Notice, useAction, useLive, useResource } from "./context.jsx";
+import { serverText } from "./hindi.js";
 import "./farmWork.css";
 
 const strategies = {
@@ -90,7 +91,7 @@ function Compare({ farm, current, post, busy, save }) {
 }
 
 function Record({ row, current, busy, post, farm, data, pending }) {
-  const { say } = useLive();
+  const { say, lang } = useLive();
   const ref = { key: row.key, revision: row.revision };
   const changed = row.forecast !== data.forecast_fetched_at || row.farm_revision !== farm.revision;
   const done = row.tasks.filter(t => t.done_at).length;
@@ -104,7 +105,7 @@ function Record({ row, current, busy, post, farm, data, pending }) {
   return <article className="work-sheet">
     <h3>{farm.name} · {row.night}</h3>
     <p className="small">{row.simulated && <strong>{say("Practice only · ", "सिर्फ़ अभ्यास · ")}</strong>}
-      {row.source} · {when(row.forecast)}</p>
+      {serverText(row.source, lang)} · {when(row.forecast)}</p>
     {current && changed && <p className="live-warn">{say("The farm or forecast changed. Compare again before acting.",
       "खेत या पूर्वानुमान बदला है। काम से पहले फिर तुलना करें।")}</p>}
     <h4>{heading} · {done}/{row.tasks.length} {say("done", "पूरे")}</h4>

@@ -1,9 +1,9 @@
 // Pure helpers for user-reviewed alert drafts (never auto-sent, never marked delivered).
 
-export function buildShareDraft({ lang = "en", simulated = true, text = "" } = {}) {
+export function buildShareDraft({ lang = "en", simulated = true, practice = false, text = "" } = {}) {
   const hi = lang === "hi";
   const subject = simulated
-    ? (hi ? "पहले · अभ्यास · असली चेतावनी नहीं" : "Pehle · Demo · Simulated frost alert")
+    ? (hi ? "पहले · अभ्यास · असली चेतावनी नहीं" : practice ? "Pehle · Practice · Not a real warning" : "Pehle · Demo · Simulated frost alert")
     : (hi ? "पहले · पाले का खतरा" : "Pehle · Frost risk");
   const normalized = String(text ?? "").replace(/\r?\n/g, "\r\n");
   const plainText = `${subject}\r\n\r\n${normalized}`;

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Button, Section } from "../ui/index.jsx";
 import { live, when } from "./liveApi.js";
 import { Notice, useAction, useLive, useResource } from "./context.jsx";
+import { cropName } from "./hindi.js";
 
 // Admin settings: the pause switch for every outgoing email, and reminder timing.
 export function Settings() {
@@ -65,7 +66,7 @@ function RuleEditor({ rule, onSaved }) {
   const [history, setHistory] = useState(null);
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
   return (
-    <form className="live-form" aria-label={say(`Edit ${rule.crop} ${rule.stage}`, `${rule.crop} ${rule.stage} बदलें`)}
+    <form className="live-form" aria-label={say(`Edit ${rule.crop} ${rule.stage}`, `${cropName(rule.crop, rule.stage, "hi")} बदलें`)}
       onSubmit={e => { e.preventDefault(); act.run(async () => {
         await live(`/crops/${rule.crop}/${rule.stage}`, { method: "PUT", body: { ...form,
           threshold_c: Number(form.threshold_c), version: rule.version } });
@@ -87,7 +88,7 @@ function RuleEditor({ rule, onSaved }) {
         {!history ? <p aria-busy="true">…</p> : <ol className="live-list">
           {history.versions.map(v => <li key={v.version}><span>v{v.version} · {v.threshold_c} °C
             {v.placeholder ? say(" · placeholder", " · अस्थायी") : ""} · {v.reason} · {v.updated_by_name} · {when(v.updated_at)}</span></li>)}
-          <li><span>v0 · {history.original.threshold_c} °C · {say("from crops.json", "crops.json से")}</span></li>
+          <li><span>v0 · {history.original.threshold_c} °C · {say("original value", "मूल मान")}</span></li>
         </ol>}
       </details>
     </form>
@@ -96,7 +97,7 @@ function RuleEditor({ rule, onSaved }) {
 
 // Crop damage thresholds: the numbers tonight's check compares field temperatures against.
 export function CropRules() {
-  const { say, user } = useLive();
+  const { say, user, lang } = useLive();
   const crops = useResource("/crops");
   const [open, setOpen] = useState(null);
   if (crops.error) return <Notice error={crops.error} />;
@@ -108,11 +109,11 @@ export function CropRules() {
       <ul className="live-list live-rules">{crops.data.crops.map(r => {
         const key = `${r.crop}/${r.stage}`;
         return <li key={key}>
-          <span><strong>{r.crop} · {r.stage.replace(/_/g, " ")}</strong> · {say(`damage below ${r.threshold_c} °C`, `${r.threshold_c} °C से नीचे नुकसान`)}
+          <span><strong>{cropName(r.crop, r.stage, lang)}</strong> · {say(`damage below ${r.threshold_c} °C`, `${r.threshold_c} °C से नीचे नुकसान`)}
             {" · "}{r.placeholder ? <em>{say("placeholder", "अस्थायी")}</em> : say("sourced", "स्रोत सहित")}
             {" · "}v{r.version}{r.source && <> · <a href={r.source} target="_blank" rel="noreferrer">{say("source", "स्रोत")}</a></>}</span>
           {user.role === "admin" && <Button onClick={() => setOpen(open === key ? null : key)} aria-expanded={open === key}>
-            {open === key ? say("Close", "बंद करें") : say(`Edit ${r.crop} ${r.stage.replace(/_/g, " ")}`, `${r.crop} बदलें`)}</Button>}
+            {open === key ? say("Close", "बंद करें") : say(`Edit ${r.crop} ${r.stage.replace(/_/g, " ")}`, `${cropName(r.crop, r.stage, "hi")} बदलें`)}</Button>}
           {open === key && <RuleEditor rule={r} onSaved={() => { setOpen(null); crops.reload(); }} />}
         </li>;
       })}</ul>

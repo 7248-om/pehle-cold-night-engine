@@ -265,8 +265,9 @@ function NightView({ scene, lang, tasks = NOTHING, stuck = null, completed, badg
       {children}
       <p className="ns-note">{say("Temperatures are the forecast without protection. The drawing is an illustration, not a prediction that work succeeds.",
         "तापमान बिना बचाव का पूर्वानुमान है। यह केवल चित्र है; इससे बचाव की गारंटी नहीं है।")}
-        {[...new Set(scene.fields.filter(f => f.placeholder).map(f => f.crop))].map(key => " " + say(`${crop(key)} danger level: demo placeholder.`,
-          `${crop(key)} की खतरे की सीमा: केवल डेमो के लिए।`))}
+        {[...new Set(scene.fields.filter(f => f.placeholder).map(f => f.crop))].map(key => " " + (extraNote  // only real farms pass a note; the replay keeps its demo label
+          ? say(`${crop(key)} danger level: not yet checked by an expert.`, `${crop(key)} की खतरे की सीमा अभी विशेषज्ञ ने नहीं जाँची है।`)
+          : say(`${crop(key)} danger level: demo placeholder.`, `${crop(key)} की खतरे की सीमा: केवल डेमो के लिए।`)))}
         {extraNote && " " + extraNote}</p>
     </div>
   </section>;

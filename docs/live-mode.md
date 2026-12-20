@@ -34,6 +34,24 @@ Two ways:
 
 Registration gives the same answer for new and existing emails, never changes an existing account, and stops accepting new requests past 200 unconfirmed or 500 waiting (against bulk spam).
 
+### What an invitation does
+
+Pressing **Invite** under **People** creates an active account and emails the person, in their language: who added them, their role and village, and an **Open Pehle** button when `PEHLE_SITE_URL` is set. The email holds no code; signing in still needs the one-time code sent to their own address.
+
+The admin sees whether the email went out. If it could not be sent (for example an address that Amazon SES may not send to yet), the account still exists and the same text can be copied and passed on by hand. **Send invitation to <name>** repeats it for anyone who has not signed in, at most once every 10 minutes after a delivered one. Each attempt is in the audit log as `user.invite`. Invitations are not alert emails, so the pause switch does not stop them.
+
+## Two languages everywhere
+
+- **Website:** the हिन्दी / English switch is on every screen, including sign-in, the data notice and the waiting screen. The choice is kept on the device and saved to the person's account, so the next visit and their emails follow it. Server errors, reasons, crop names, dates and the audit log are translated in `frontend/src/live/hindi.js`. Names and notes that people typed stay as typed.
+- **Emails:** every email has both languages, the person's own first and the other below it.
+- **Messages:** stored in both languages and shown in whichever one is selected. Messages from before 20 Dec 2026 have only the language they were sent in.
+- **Guards:** `frontend/tests/hindi.test.js` reads the server source and fails if a message people can meet has no Hindi. `live.spec.js` scans every farmer screen in both languages and the admin screens in Hindi.
+- The Hindi wording is a draft and has not been checked by a fluent speaker.
+
+## The live site has no demo
+
+`scripts/aws-live.sh` builds with `VITE_HOME=live`, so every address on that site opens the real sign-in and the scripted Sita replay is left out of the build. `scripts/aws-direct.sh` and local runs do not set it: the submitted replay link and the README steps keep working. Practice weather keeps its labels, because a farmer must be able to tell it from a real warning.
+
 ## Crop photos
 
 On **My farm**, a farmer can add photos of their crop (camera or gallery), optionally tied to one field and with a short note. Staff see them when they open the farm under **Farms**.
@@ -69,7 +87,7 @@ On most nights the real forecast shows no frost, so nobody gets an alert. To tra
 
 - Only that zone's forecast is replaced, by a simulated cold night (it falls to about 1 °C by 5 AM). Accounts, registrations, farms, approvals, emails and the audit log stay real.
 - The zone's farms are re-checked at once, so frost alerts and alert emails follow as on a real cold night.
-- Everything is labelled: a yellow banner on the board, "practice weather" on each farm row and zone, "Practice weather: a simulated cold night for training. Not a real warning." on the farmer's screen, "Practice weather · simulated" on the farm drawing, and "[Demo]" / "[अभ्यास]" plus a line saying it is not a real warning in every email.
+- Everything is labelled: a yellow banner on the board, "practice weather" on each farm row and zone, "Practice weather: a simulated cold night for training. Not a real warning." on the farmer's screen, "Practice weather · simulated" on the farm drawing, and "[Practice]" / "[अभ्यास]" plus a line saying it is not a real warning in every email.
 - **Use real weather for <zone>** switches back and re-checks at once; a practice alert is then cleared if the real forecast shows no frost. Both switches are in the audit log (`zone.weather`).
 - Only admins can switch. Switch back after training or recording: farmers in that zone keep getting practice alerts until you do.
 
@@ -108,7 +126,7 @@ Everyone must accept the data notice (versioned, stored with a timestamp) before
 - **Forecast** (`backend/live/night.py`): Open-Meteo GFS and ICON for the zone's point, 9 PM–5 AM. If the provider fails, the last good forecast is kept and the board shows the failure.
 - **Night scene**: the Tonight page draws the farm's own fields (up to 10) hour by hour from the same check. `tonight` returns each field's `hourly` planner temperatures before any protection; the drawing is an illustration.
 - **Tonight's check**: the unchanged engine (`build_field_plan`) runs on the stored farm. Each farm gets at most one alert per night; it is updated if the forecast changes and marked *cleared* if the risk goes away. Farmers see it **in the app**.
-- **API**: `/v2/public/villages`, `/v2/auth/{register,code,verify,sign-out}`, `/v2/me`, `/v2/me/consent`, `/v2/users`, `/v2/villages`, `/v2/zones`, `/v2/zones/{id}/refresh`, `/v2/crops`, `/v2/farms`, `/v2/farms/{id}`, `/v2/farms/{id}/tonight`, `/v2/farms/{id}/photos` (GET list, POST raw JPEG with `?field_id=&caption=`), `/v2/farms/{id}/photos/{photo}` (GET image, DELETE), `/v2/farms/{id}/alert/opened`, `/v2/board`, `/v2/audit`, `/v2/settings` (GET, PUT), `/v2/crops/{crop}/{stage}` (PUT) and `/history`, `/v2/me/export`, `/v2/me/delete`, `/v2/messages` (GET), `/v2/messages/{id}/read` (PUT), `DELETE /v2/users/{id}`.
+- **API**: `/v2/public/villages`, `/v2/auth/{register,code,verify,sign-out}`, `/v2/me`, `/v2/me/consent`, `/v2/users`, `/v2/users/{id}/invite`, `/v2/villages`, `/v2/zones`, `/v2/zones/{id}/refresh`, `/v2/crops`, `/v2/farms`, `/v2/farms/{id}`, `/v2/farms/{id}/tonight`, `/v2/farms/{id}/photos` (GET list, POST raw JPEG with `?field_id=&caption=`), `/v2/farms/{id}/photos/{photo}` (GET image, DELETE), `/v2/farms/{id}/alert/opened`, `/v2/board`, `/v2/audit`, `/v2/settings` (GET, PUT), `/v2/crops/{crop}/{stage}` (PUT) and `/history`, `/v2/me/export`, `/v2/me/delete`, `/v2/messages` (GET), `/v2/messages/{id}/read` (PUT), `DELETE /v2/users/{id}`.
 - **On AWS** (`backend/hosted_app.py`, `backend/lambdas/hosted.py`, `infra/live.yaml`): the same `/v2` API in the hosted Lambda with `DynamoStore`, `S3Photos` and `SesMailer`. The sign-in secret is read from SSM. EventBridge Scheduler invokes the Lambda hourly with `{"pehle_live": "refresh"}` (forecasts, then reminders); `{"pehle_live": "bootstrap-admin", …}` creates the first admin. Neither can come through API Gateway. Live routes keep working after the demo's expiry date. Tested with Moto only; not deployed. See [live-mode-deployment.md](live-mode-deployment.md).
 
 ## What is still a placeholder
