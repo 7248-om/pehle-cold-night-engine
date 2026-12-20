@@ -390,11 +390,13 @@ test("live: a farmer downloads their data and deletes their account @phone", asy
   await acceptNotice(page);
   await page.getByRole("button", { name: "My data" }).click();
   const download = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Download my data" }).click();
+  await page.getByRole("button", { name: "Download my report (PDF)" }).click();
   const file = await download;
-  const data = JSON.parse(fs.readFileSync(await file.path(), "utf8"));
-  expect(data.profile.email).toBe(email);
-  expect(data.farms.map(f => f.farm_id)).toEqual([farm.farm_id]);
+  expect(file.suggestedFilename()).toMatch(/^pehle-my-report-\d{4}-\d\d-\d\d\.pdf$/);
+  const pdf = fs.readFileSync(await file.path(), "latin1");
+  expect(pdf.startsWith("%PDF-")).toBe(true);
+  for (const words of [email, "Farm: Test farm", "Low potato", "Frost alerts"]) expect(pdf).toContain(`(${words})`);
+  expect(pdf).not.toContain(farm.farm_id);  // words a farmer knows, not system ids
   expect(await seriousViolations(page)).toEqual([]);
   if (testInfo.project.name === "phone") {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
@@ -534,7 +536,7 @@ test("live: the whole site reads in Hindi or English, and the choice stays and r
   if (testInfo.project.name === "phone") await page.setViewportSize({ width: 360, height: 800 });
   const { admin, email, farm, zone } = await seed(request);
   const typed = ["Low potato", "High wheat", "Test farm", "Test Farmer", "Test village", "Uttar Pradesh", "Agra", email];
-  const fixed = ["Pehle", "Open-Meteo", "Synthetic test forecast", "GFS", "ICON", "WhatsApp", "JPEG", "IST", "Google", "Gemini"];
+  const fixed = ["Pehle", "Open-Meteo", "Synthetic test forecast", "GFS", "ICON", "WhatsApp", "JPEG", "PDF", "IST", "Google", "Gemini"];
   const hi = page.getByRole("button", { name: "हिन्दी" }), en = page.getByRole("button", { name: "English" });
 
   // Sign-in page and the data notice.
@@ -822,6 +824,18 @@ test("live: a visitor tries the farmer and admin sides without an email @phone",
   await expect(page.getByText("Demo copy · made-up farmers")).toBeVisible();
   await page.getByRole("button", { name: "Open message", exact: true }).click();
   await page.getByRole("button", { name: /^See what to do/ }).click();
+  // Three named fields, the highest one under the clock: no label may cover the heading, the clock or another label.
+  const size = page.viewportSize();
+  for (const width of [360, 660, 800, 960, 1040, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.locator(".night-scene").evaluate(scene => {
+      const boxes = q => [...scene.querySelectorAll(q)].map(e => e.getBoundingClientRect());
+      const labels = boxes(".ns-view li"), head = boxes("header h2, .ns-sim, .ns-clock strong, .ns-clock span");
+      const hit = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+      return labels.length === 3 ? labels.filter((a, n) => head.some(b => hit(a, b)) || labels.slice(n + 1).some(b => hit(a, b))).length : "labels missing";
+    }), `night drawing at ${width}px`).toBe(0);
+  }
+  await page.setViewportSize(size);
   await page.getByRole("button", { name: "Make my plan" }).click();
   await expect(page.locator(".farm-work").getByRole("heading", { name: "Tonight’s work" })).toBeVisible();
   await fits();
@@ -829,6 +843,11 @@ test("live: a visitor tries the farmer and admin sides without an email @phone",
   // The admin of the same copy sees what the farmer just did, and nobody real.
   await page.getByRole("button", { name: "See as admin" }).click();
   await expect(page.locator("#board tr", { hasText: "Ramesh's farm" })).toContainText(/read \d/);
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download report (PDF)" }).click();
+  const report = fs.readFileSync(await (await download).path(), "latin1");
+  for (const words of ["Tonight report", "Ramesh Kumar", "Mohan Singh", "Waiting for approval"]) expect(report).toContain(`(${words})`);
+  expect(report).not.toContain("@example.org");
   await page.getByRole("button", { name: "People", exact: true }).click();
   await page.getByRole("button", { name: "Approve Mohan Singh" }).click();
   await expect(page.locator("#requests")).toContainText("No requests waiting");

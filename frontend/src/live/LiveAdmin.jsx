@@ -5,6 +5,8 @@ import { Notice, useAction, useLive, useResource } from "./context.jsx";
 import { FarmForm, FieldsEditor, ResourcesEditor, TonightCard } from "./LiveFarmer.jsx";
 import CropPhotos from "./CropPhotos.jsx";
 import { eventName, serverText } from "./hindi.js";
+import { reportPdf, save } from "./pdf.js";
+import { fileName, tonightReport } from "./reports.js";
 
 const ROLE = { admin: ["Admin", "एडमिन"], coordinator: ["Coordinator", "समन्वयक"], farmer: ["Farmer", "किसान"] };
 
@@ -32,6 +34,11 @@ export function Board() {
       : serverText(r.message, lang) || say("Not fetched.", "नहीं आया।"));
     board.reload(); zones.reload();
   });
+  // Fresh from the server, so the paper matches this moment and not when the page was opened.
+  const report = () => act.run(async () => {
+    const [b, u, v, z] = await Promise.all(["/board", "/users", "/villages", "/zones"].map(path => live(path)));
+    save(await reportPdf(tonightReport({ board: b, users: u.users, villages: v.villages, zones: z.zones }, lang), lang), fileName("tonight-report"));
+  });
   const practice = z => z.weather === "practice";
   const switchWeather = zone => {
     const to = practice(zone) ? "real" : "practice";
@@ -47,7 +54,8 @@ export function Board() {
   };
   return <>
     <Section title={say(`Tonight · ${night}`, `आज रात · ${night}`)} id="board"
-      actions={<Button onClick={() => { board.reload(); zones.reload(); }}>{say("Refresh", "ताज़ा करें")}</Button>}>
+      actions={<span className="live-row-actions"><Button busy={act.busy} onClick={report}>{say("Download report (PDF)", "रिपोर्ट डाउनलोड करें (PDF)")}</Button>
+        <Button onClick={() => { board.reload(); zones.reload(); }}>{say("Refresh", "ताज़ा करें")}</Button></span>}>
       {zones.data.zones.some(practice) && <p className="live-warn" role="status">{say(
         `Practice weather is on for ${zones.data.zones.filter(practice).map(z => z.name).join(", ")}. Alerts there are simulated, not real warnings.`,
         `${zones.data.zones.filter(practice).map(z => z.name).join(", ")} में अभ्यास मौसम चालू है। वहाँ की चेतावनी नकली है।`)}</p>}

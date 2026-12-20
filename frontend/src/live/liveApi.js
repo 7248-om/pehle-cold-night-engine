@@ -51,6 +51,13 @@ export function when(iso) {
     minute: "2-digit", timeZone: "Asia/Kolkata" });
 }
 
+// With the year, for paper.
+export function dated(iso) {
+  if (!iso) return "—";
+  return new Date(iso).toLocaleString(locale, { day: "numeric", month: "short", year: "numeric", hour: "numeric",
+    minute: "2-digit", timeZone: "Asia/Kolkata" });
+}
+
 export const rupees = n => `₹${Number(n || 0).toLocaleString("en-IN")}`;
 
 // A blank field row for the farm editor. Costs are left to the server's per-acre placeholder defaults.
