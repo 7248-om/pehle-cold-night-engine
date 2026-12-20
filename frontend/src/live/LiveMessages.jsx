@@ -1,3 +1,4 @@
+import LiveListen from "./LiveListen.jsx";
 import React from "react";
 import { Button, EmptyState, Section } from "../ui/index.jsx";
 import { live, when } from "./liveApi.js";
@@ -34,6 +35,8 @@ export function Messages() {
             </div>
             <p className="live-message-subject">{m.subject}</p>
             <p className="live-message-body">{m.body}</p>
+            <LiveListen language={/[\u0900-\u097F]/.test(m.subject.slice(0, 6)) ? "hi" : "en"}
+              text={m.body.replace(/^https?:\/\/.*$/gm, "").trim()} />
             {!m.read_at && <Button variant={m.kind === "alert" || m.kind === "reminder" ? "primary" : undefined} busy={act.busy}
               onClick={() => read(m)}>{say("I have read this", "मैंने पढ़ लिया")}</Button>}
           </li>))}</ul>}

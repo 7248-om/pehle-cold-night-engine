@@ -474,3 +474,41 @@ test("admin uses the same login for a private farmer profile @phone", async ({ p
   await page.getByRole("button", { name: "Back to admin" }).click();
   await expect(page.getByRole("button", { name: "People" })).toBeVisible();
 });
+
+test("farmer can listen to tonight and inbox without acknowledging an alert @phone", async ({ page, request }) => {
+  await page.addInitScript(() => {
+    window.spoken = [];
+    window.voices = ["en-IN", "hi-IN"];
+    Object.defineProperty(window, "speechSynthesis", { value: {
+      getVoices: () => window.voices.map(lang => ({ lang, localService: true })),
+      speak: line => { window.line = line; window.spoken.push([line.lang, line.text]); },
+      cancel: () => { window.line = null; },
+    } });
+    window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
+  });
+  const { email } = await seed(request);
+  await signIn(page, request, email);
+  await acceptNotice(page);
+  const button = name => page.getByRole("button", { name, exact: true });
+  await button("Listen").click();
+  await button("Stop").click();
+  await button("Listen again").click();
+  await page.evaluate(() => { for (let i = 0; i < 30; i++) window.line.onend(); });
+  await expect(button("Listen again")).toBeVisible();
+  const spoken = await page.evaluate(() => window.spoken.map(s => s[1]).join(" "));
+  expect(spoken).toContain("No real warning");
+  expect(spoken).toContain("Frost risk");
+  expect(spoken).toContain("Low potato");
+  await button("हिन्दी").click();
+  await button("सुनें").click();
+  expect(await page.evaluate(() => window.line.lang)).toBe("hi-IN");
+  await button("English").click();
+  expect(await page.evaluate(() => window.line)).toBeNull();
+  await button("Open messages").click();
+  await button("Listen").click();
+  await button("Stop").click();
+  await expect(button("I have read this")).toBeVisible();
+  await page.evaluate(() => { window.voices = []; });
+  await button("Listen again").click();
+  await expect(page.getByText(/Install an English voice/)).toBeVisible();
+});
