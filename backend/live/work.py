@@ -136,6 +136,27 @@ def slim(task):
     return {k: task.get(k) for k in ("field_id", "name", "action", "by", "start", "stop", "crew_h", "pump_h", "cost_inr")}
 
 
+def last_night(api, farm, night, records):
+    """The night that just ended, so the morning check also opens for a farmer who saved no plan."""
+    before = (datetime.fromisoformat(night) - timedelta(days=1)).date().isoformat()
+    row = api.store.get("LIVE#NIGHT#" + before, farm["farm_id"]) or {}
+    alert, result = row.get("alert"), row.get("result") or {}
+    for record in records:
+        if record["night"] == before and alert and not record.get("alert"):
+            record["alert"] = alert
+    if not alert or result.get("status") != "ok" or any(r["night"] == before for r in records):
+        return records
+    stub = {"key": farm["farm_id"] + "#" + before + ("#practice" if result["simulated"] else "#live"), "revision": 0,
+            "farm_id": farm["farm_id"], "night": before, "strategy": None, "tasks": [], "skipped": [],
+            "crew_h": 0, "pump_h": 0, "fuel_l": 0, "fuel_inr": 0, "cost_inr": 0, "benefit_inr": 0,
+            "fields": [{k: f.get(k) for k in ("field_id", "name", "crop", "position", "threshold_c", "models_met",
+                                              "threshold_is_placeholder", "model_count", "exposure", "source")}
+                       for f in result["fields"]],
+            "forecast": result["forecast_fetched_at"], "source": result["forecast_source"],
+            "simulated": result["simulated"], "limits": {}, "farm_revision": farm["revision"], "alert": alert}
+    return [stub, *records]
+
+
 def route(api, method, rest, user, farm, body):
     from .api import LiveProblem, bad, forbid, number, only, text
     if farm["owner_id"] != user["user_id"] or farm["status"] != "active":
@@ -146,7 +167,8 @@ def route(api, method, rest, user, farm, body):
     night = night_key(now)
     if not rest and method == "GET":
         rows = api.store.query("LIVE#" + kind, prefix)
-        return 200, {"records": [api.public(r) for r in reversed(rows[-14:])]}
+        records = sorted((api.public(r) for r in rows), key=lambda r: r["night"], reverse=True)[:14]
+        return 200, {"records": last_night(api, farm, night, records)}
     if method != "POST" or len(rest) != 1:
         bad("Unknown work request.")
     op = rest[0]
@@ -182,8 +204,14 @@ def route(api, method, rest, user, farm, body):
         key = text(body, "key")
         if not key.startswith(prefix):
             forbid()
-        record = api.one(kind, key)
-        rev = number(body, "revision", 1, 1000000, whole=True)
+        rev = number(body, "revision", 0, 1000000, whole=True)
+        if op == "observe" and rev == 0:  # no plan was saved that night
+            record = next((r for r in last_night(api, farm, night, [
+                api.public(r) for r in api.store.query("LIVE#" + kind, prefix)]) if r["key"] == key and not r["revision"]), None)
+            if not record:
+                raise LiveProblem(409, "STATE_CHANGED", "Someone changed this record. Reload and try again.")
+        else:
+            record = api.one(kind, key)
         if op == "complete":
             ids = body.get("field_ids", [body.get("field_id")])
             open_tasks = {t["field_id"]: t for t in record["tasks"] if not t.get("done_at")}
@@ -199,7 +227,8 @@ def route(api, method, rest, user, farm, body):
             if not isinstance(obs, dict) or set(obs) != {f["field_id"] for f in record["fields"]} or any(
                     v not in ("clear", "changes", "unsure", "unseen") for v in obs.values()):
                 bad("Choose an observation for each field.")
-            record.update(observations=obs, observed_at=api.stamp())
+            told = api.store.get("LIVE#NIGHT#" + record["night"], farm["farm_id"]) or {}
+            record.update(observations=obs, observed_at=api.stamp(), alert=told.get("alert") or record.get("alert"))
     else:
         bad("Unknown work request.")
     saved = api.save(kind, key, record, rev)

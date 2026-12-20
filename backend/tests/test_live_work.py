@@ -92,3 +92,18 @@ class TestWork(Live):
         self.assertEqual([h["plan_id"] for h in second["history"]], ["P1", "P2"])
         self.assertEqual(second["history"][0]["tasks"], [])
         self.assertTrue(second["history"][1]["tasks"][0]["cost_inr"])
+
+    def test_morning_check_opens_without_a_saved_plan(self):
+        farm = "/v2/farms/" + self.f["farm_id"]
+        self.ok(self.call("GET", farm + "/tonight", self.token))
+        self.ok(self.call("PUT", farm + "/alert/opened", self.token, {}))
+        self.assertEqual(self.ok(self.call("GET", self.path, self.token))["records"], [])
+        self.clock[0] += timedelta(hours=14)
+        r = self.ok(self.call("GET", self.path, self.token))["records"][0]
+        self.assertEqual((r["revision"], r["tasks"], r["night"]), (0, [], "2026-12-18"))
+        self.assertTrue(r["alert"]["opened_at"])
+        body = dict(key=r["key"], revision=0, observations={f["field_id"]: "changes" for f in r["fields"]})
+        saved = self.ok(self.post("observe", **body))["record"]
+        self.assertEqual((saved["revision"], saved["alert"]["status"]), (1, "active"))
+        self.assertEqual(self.post("observe", **body)[0], 409)
+        self.assertEqual(len(self.ok(self.call("GET", self.path, self.token))["records"]), 1)
