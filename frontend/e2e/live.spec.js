@@ -236,10 +236,12 @@ test("live: a farmer registers, waits, is approved, adds a farm and sees tonight
   await expect(page.getByRole("navigation")).toBeVisible();
   await page.getByRole("button", { name: "My farm" }).click();
   const add = page.getByRole("form", { name: "Add your farm" });
+  await expect(add).toContainText("Then you can add crop photos here");
   await add.getByLabel("Farm name").fill("My own farm");
   await add.getByLabel("Position").selectOption("low");
   await add.getByRole("button", { name: "Add farm" }).click();
   await expect(page.getByRole("button", { name: "Save farm" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Crop photos" })).toBeVisible();
   await page.getByRole("button", { name: "Tonight" }).click();
   await expect(page.getByTestId("live-alert")).toContainText("Frost risk tonight");
   if (testInfo.project.name === "phone") {
