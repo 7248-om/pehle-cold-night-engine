@@ -597,3 +597,46 @@ async function signInHindi(page, email) {
   await expect(page.getByRole("navigation")).toBeVisible();
   await page.getByRole("button", { name: "हिन्दी" }).click();
 }
+
+test("farmer can listen to tonight and inbox without acknowledging an alert @phone", async ({ page, request }) => {
+  await page.addInitScript(() => {
+    window.spoken = [];
+    window.voices = ["en-IN", "hi-IN"];
+    Object.defineProperty(window, "speechSynthesis", { value: {
+      getVoices: () => window.voices.map(lang => ({ lang, localService: true })),
+      speak: line => { window.line = line; window.spoken.push([line.lang, line.text]); },
+      cancel: () => { window.line = null; },
+    } });
+    window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
+  });
+  const { email } = await seed(request);
+  await signIn(page, request, email);
+  await acceptNotice(page);
+  const button = name => page.getByRole("button", { name, exact: true });
+  await button("Listen").click();
+  await button("Stop").click();
+  await button("Listen again").click();
+  await page.evaluate(() => { for (let i = 0; i < 30; i++) window.line.onend(); });
+  await expect(button("Listen again")).toBeVisible();
+  const spoken = await page.evaluate(() => window.spoken.map(s => s[1]).join(" "));
+  expect(spoken).toContain("No real warning");
+  expect(spoken).toContain("Frost risk");
+  expect(spoken).toContain("Low potato");
+  await button("हिन्दी").click();
+  await button("सुनें").click();
+  expect(await page.evaluate(() => window.line.lang)).toBe("hi-IN");
+  await button("English").click();
+  expect(await page.evaluate(() => window.line)).toBeNull();
+  await button("Open messages").click();
+  await button("हिन्दी").click();  // a message is read in the language shown, not only the one it was emailed in
+  await button("सुनें").click();
+  expect(await page.evaluate(() => [window.line.lang, /[\u0900-\u097f]/.test(window.line.text)])).toEqual(["hi-IN", true]);
+  await button("English").click();
+  await button("Listen").click();
+  expect(await page.evaluate(() => [window.line.lang, /[\u0900-\u097f]/.test(window.line.text)])).toEqual(["en-IN", false]);
+  await button("Stop").click();
+  await expect(button("I have read this")).toBeVisible();
+  await page.evaluate(() => { window.voices = []; });
+  await button("Listen again").click();
+  await expect(page.getByText(/Install an English voice/)).toBeVisible();
+});

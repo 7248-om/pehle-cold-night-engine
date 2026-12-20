@@ -1,3 +1,4 @@
+import LiveListen from "./LiveListen.jsx";
 import React from "react";
 import { Button, EmptyState, Section } from "../ui/index.jsx";
 import { live, when } from "./liveApi.js";
@@ -12,6 +13,13 @@ const KIND = {
 
 // Messages are kept in both languages; ones from before that have only the language they were sent in.
 const inLanguage = (m, lang) => m.text?.[lang] || m;
+
+// Read aloud what is on screen, in its own language, without the web address.
+const spoken = (m, lang) => {
+  const shown = inLanguage(m, lang);
+  return { text: shown.body.replace(/^https?:\/\/.*$/gm, "").trim(),
+    language: m.text?.[lang] ? lang : /[\u0900-\u097F]/.test(shown.subject.slice(0, 6)) ? "hi" : "en" };
+};
 
 // Every alert, reminder and all-clear sent to this person, in their language. Also shown when emails are paused.
 export function Messages() {
@@ -37,6 +45,7 @@ export function Messages() {
             </div>
             <p className="live-message-subject">{inLanguage(m, lang).subject}</p>
             <p className="live-message-body">{inLanguage(m, lang).body}</p>
+            <LiveListen {...spoken(m, lang)} />
             {!m.read_at && <Button variant={m.kind === "alert" || m.kind === "reminder" ? "primary" : undefined} busy={act.busy}
               onClick={() => read(m)}>{say("I have read this", "मैंने पढ़ लिया")}</Button>}
           </li>))}</ul>}

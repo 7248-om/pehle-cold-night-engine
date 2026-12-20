@@ -1,3 +1,4 @@
+import LiveListen from "./LiveListen.jsx";
 import ShareAlert from "../ShareAlert.jsx";
 import React, { useEffect, useState } from "react";
 import { Button, EmptyState, Section } from "../ui/index.jsx";
@@ -7,6 +8,26 @@ import CropPhotos from "./CropPhotos.jsx";
 import { UnreadMessages } from "./LiveMessages.jsx";
 import { LiveNight } from "../NightScene.jsx";
 import { cropName, serverText } from "./hindi.js";
+
+function spokenPlan(farm, data, alert, say) {
+  const lines = [farm.name, say(`Night of ${data.night}`, `${data.night} की रात`)];
+  if (data.status === "no_forecast") return say("No forecast for tonight yet.", "आज रात का पूर्वानुमान अभी नहीं है।");
+  if (data.status === "no_fields") return say("Add your fields first.", "पहले अपने खेत जोड़ें।");
+  if (data.simulated) lines.push(say("Practice forecast. No real warning.", "यह अभ्यास है। असली चेतावनी नहीं है।"));
+  if (data.stale) lines.push(say("Old forecast, treat with care.", "पुराना पूर्वानुमान, सावधानी रखें।"));
+  lines.push(alert
+    ? say(`Frost risk from about ${time12(alert.first_frost)} on ${alert.fields.join(", ")}.`,
+      `लगभग ${time12(alert.first_frost)} से ${alert.fields.join(", ")} पर पाले का खतरा है।`)
+    : say("No frost expected tonight in this forecast.", "इस पूर्वानुमान में आज रात पाला नहीं है।"));
+  for (const t of data.tasks || []) {
+    lines.push(t.action === "irrigate"
+      ? say(`${t.name}. Run the pump from ${time12(t.start)} to ${time12(t.stop)}.`,
+        `${t.name}। ${time12(t.start)} से ${time12(t.stop)} तक पंप चलाएँ।`)
+      : say(`${t.name}. Finish covering the crop by ${time12(t.by)}.`,
+        `${t.name}। ${time12(t.by)} तक फसल ढकें।`));
+  }
+  return lines.join("\n");
+}
 
 export function TonightCard({ farm, canOpen }) {
   const { say, lang } = useLive();
@@ -19,6 +40,7 @@ export function TonightCard({ farm, canOpen }) {
     <Section title={farm.name} className="live-tonight" id={`tonight-${farm.farm_id}`}
       eyebrow={say(`Night of ${data.night}`, `${data.night} की रात`)}
       actions={<Button onClick={reload}>{say("Check again", "फिर जाँचें")}</Button>}>
+      {canOpen && <LiveListen text={spokenPlan(farm, data, alert, say)} />}
       {data.simulated && data.status === "ok" && <p className="live-warn">{data.forecast_source?.startsWith("Practice")
         ? say("Practice weather: a simulated cold night for training. Not a real warning.", "अभ्यास मौसम: प्रशिक्षण के लिए नकली ठंडी रात। यह असली चेतावनी नहीं है।")
         : say(`Test forecast (${data.forecast_source}). Not real weather.`, `परीक्षण पूर्वानुमान (${data.forecast_source})। असली मौसम नहीं।`)}</p>}
