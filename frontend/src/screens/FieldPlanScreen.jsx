@@ -6,9 +6,10 @@ import FarmSuggestions from "./FarmSuggestions.jsx";
 import FarmMap from "../FarmMap.jsx";
 import NightScene from "../NightScene.jsx";
 import { waitingFieldLine } from "../impactSummary.js";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useId, useMemo, useState } from "react";
 import { errorNotice, STALE_MINUTES } from "../serviceNotice.js";
-import { fetchFieldPlan } from "../apiClient.js";
+import { fetchFieldComparison, fetchFieldPlan, fetchMultiNight } from "../apiClient.js";
+import { DEFAULT_NIGHTS, NIGHT_CHOICES } from "../multiNight.js";
 import { fieldAnswer, money, nightSpan, planSummary, schedule, usedHours } from "../fieldPlan.js";
 import { CROP_META, formatTime12 } from "../copy.js";
 import { ageText, captureText } from "../alertView.js";
@@ -41,12 +42,13 @@ function FieldCard({ field, plan }) {
   const { lang, t } = useLang();
   const { kind, run, frostFrom } = fieldAnswer(field, plan);
   const crop = CROP_META[field.crop];
+  const titleId = useId();
   return (
-    <article className="fp-card" data-kind={kind} aria-labelledby={`fp-${field.field_id}`}>
+    <article className="fp-card" data-kind={kind} aria-labelledby={titleId}>
       <header>
         <span className="fp-crop" aria-hidden="true">{crop?.icon ?? "🌱"}</span>
         <div>
-          <h3 id={`fp-${field.field_id}`}>{crop?.[lang === "en" ? "en" : "hi"] ?? field.crop}</h3>
+          <h3 id={titleId}>{crop?.[lang === "en" ? "en" : "hi"] ?? field.crop}</h3>
           <span>{t("fieldLabel", { id: field.field_id })} · {t(POSITIONS[field.position])}</span>
         </div>
       </header>
@@ -82,7 +84,7 @@ function Stepper({ kind, icon, plan, onChange }) {
 }
 
 function Numbers({ data, asOf }) {
-  const { lang, t } = useLang();
+  const { lang, t, words, live } = useLang();
   const [index, select] = useState(0);
   const { plan } = data;
   const field = data.fields[index] ?? data.fields[0];
@@ -93,14 +95,14 @@ function Numbers({ data, asOf }) {
         {data.fields.map((f, i) => (
           <button key={f.field_id} type="button" className={`btn ${i === index ? "btn-primary" : "btn-secondary"}`}
             aria-pressed={i === index} onClick={() => select(i)}>
-            <span aria-hidden="true">{CROP_META[f.crop]?.icon}</span> {CROP_META[f.crop]?.[lang === "en" ? "en" : "hi"] ?? f.crop}
+            <span aria-hidden="true">{CROP_META[f.crop]?.icon}</span> {live ? t("fieldLabel", { id: f.field_id }) : CROP_META[f.crop]?.[lang === "en" ? "en" : "hi"] ?? f.crop}
           </button>
         ))}
       </div>
       <div className="fp-chart">
         <div><FieldNightChart field={field} asOf={asOf} /></div>
         <dl className="fp-facts">
-          <div><dt>{t("fieldFactModels")}</dt><dd>{field.score_text}</dd></div>
+          <div><dt>{t("fieldFactModels")}</dt><dd>{words(field.score_text)}</dd></div>
           <div><dt>{t("fieldFactLimit")}</dt><dd>{field.t_crit_c} °C
             {field.t_crit_is_placeholder && <span className="tag">{t("demoPlaceholder")}</span>}</dd></div>
           <div><dt>{t("fieldFactRun")}</dt><dd>{schedule(field.run)}</dd></div>
@@ -114,14 +116,17 @@ function Numbers({ data, asOf }) {
       </div>
       <div className="small muted">
         <strong>{t("notesAndLimits")}</strong>
-        {data.assumptions.map(a => <p key={a}>{a}</p>)}
+        {data.assumptions.map(a => <p key={a}>{words(a)}</p>)}
       </div>
     </div>
   );
 }
 
-export default function FieldPlanScreen({ runId, asOf, onReset, night, onSaved, loading, offlineStatus }) {
-  const { lang, t } = useLang();
+// Read-only "what if" for one farm. `source` fetches it: { id, plan, compare, nights, choices, start }.
+// `past` is the live farmer's own morning checks; the demo reads the ones kept in this browser.
+export function WhatIf({ source, asOf, onReset, night, past }) {
+  const { lang, t, names, words, live } = useLang();
+  const haveId = useId();
   const [options, setOptions] = useState({});
   const [result, setResult] = useState({});
   const [retry, reload] = useState(0);
@@ -129,14 +134,14 @@ export default function FieldPlanScreen({ runId, asOf, onReset, night, onSaved, 
   const [multiNightOpen, setMultiNightOpen] = useState(false);
 
   useEffect(() => {
-    if (!runId) return;
+    if (!source) return;
     let current = true;
-    setResult(prev => ({ data: prev.runId === runId ? prev.data : undefined, runId }));
-    fetchFieldPlan(runId, { asOf, ...options }).then(data => {
-      if (current) setResult({ data, runId });
-    }).catch(error => { if (current) setResult({ error, runId }); });
+    setResult(prev => ({ data: prev.id === source.id ? prev.data : undefined, id: source.id }));
+    source.plan(options).then(data => {
+      if (current) setResult({ data, id: source.id });
+    }).catch(error => { if (current) setResult({ error, id: source.id }); });
     return () => { current = false; };
-  }, [runId, asOf, options, retry]);
+  }, [source, options, retry]);
 
   const { data, error } = result;
   const notice = errorNotice(error);
@@ -145,10 +150,10 @@ export default function FieldPlanScreen({ runId, asOf, onReset, night, onSaved, 
   if (error) {
     body = (
       <div role="alert" className="error-panel">
-        <div className="error-text"><strong>{notice.title}</strong> {notice.hint} {notice.detail}</div>
-        {notice.action === "restart"
+        <div className="error-text">{live ? words(error.message) : <><strong>{notice.title}</strong> {notice.hint} {notice.detail}</>}</div>
+        {notice.action === "restart" && onReset
           ? <Button onClick={onReset}>Start a new run</Button>
-          : <Button onClick={() => reload(retry + 1)}>Retry plan</Button>}
+          : <Button onClick={() => reload(retry + 1)}>{live && lang !== "en" ? "फिर कोशिश करें" : "Retry plan"}</Button>}
       </div>
     );
   } else if (!data) {
@@ -164,7 +169,7 @@ export default function FieldPlanScreen({ runId, asOf, onReset, night, onSaved, 
       <>
         <section className="fp-hero">
           <h2>{atRisk ? t("fieldHeadline", { n: protectedCount, total: atRisk }) : t("fieldHeadlineNone")}</h2>
-          <p className="fp-waiting" data-testid="which-field-waits">{waitingFieldLine(data.fields, plan, lang === "en" ? "en" : "hi")}</p>
+          <p className="fp-waiting" data-testid="which-field-waits">{waitingFieldLine(data.fields, plan, lang === "en" ? "en" : "hi", names)}</p>
           <p>{t("alertForecastFrom", { when: captureText(data.forecast_fetched_at, lang), age: ageText(age, lang) })}</p>
           {age > STALE_MINUTES && <p><strong>{t("alertForecastOld")}</strong></p>}
           <span className="tag">{t("simulatedData")}</span>
@@ -175,11 +180,11 @@ export default function FieldPlanScreen({ runId, asOf, onReset, night, onSaved, 
         </div>
 
         <FarmSuggestions farmId={data.farm_id} fields={data.fields}
-          currentNight={night?.night ?? asOf?.slice(0, 10)} refreshKey={night?.observed_at ?? 0} />
+          currentNight={night?.night ?? asOf?.slice(0, 10)} refreshKey={night?.observed_at ?? 0} saved={past} />
 
-        <section className="card fp-haves" aria-labelledby="fp-have-title">
+        <section className="card fp-haves" aria-labelledby={haveId}>
           <div>
-            <h3 id="fp-have-title">{t("fieldHaveTitle")}</h3>
+            <h3 id={haveId}>{t("fieldHaveTitle")}</h3>
             <p className="small muted">{t("fieldHaveHint")}</p>
           </div>
           <Stepper kind="crew" icon="👥" plan={plan} onChange={v => set("crewHours", v)} />
@@ -194,13 +199,13 @@ export default function FieldPlanScreen({ runId, asOf, onReset, night, onSaved, 
 
         <Disclosure summary={lang === "en" ? "Compare strategies, costs and pump outages" : "योजनाओं, खर्च और पंप बंद होने की तुलना"} className="field-details"
           onToggle={e => setCompareOpen(e.currentTarget.open)}>
-          {compareOpen && <FarmCompare runId={runId} asOf={asOf} crewHours={options.crewHours} pumpHours={options.pumpHours}
+          {compareOpen && <FarmCompare load={source.compare} crewHours={options.crewHours} pumpHours={options.pumpHours}
             fieldCount={data.fields.length} />}
         </Disclosure>
         <Disclosure summary={lang === "en" ? "Farm layout" : "खेतों का नक्शा"} className="field-details"><FarmMap fields={data.fields} plan={plan} /></Disclosure>
         <Disclosure summary={lang === "en" ? "Compare multiple nights" : "कई रातों की तुलना"} className="field-details"
           onToggle={e => setMultiNightOpen(e.currentTarget.open)}>
-          {multiNightOpen && <MultiNightPlan runId={runId} crewHours={options.crewHours} pumpHours={options.pumpHours}
+          {multiNightOpen && <MultiNightPlan load={source.nights} choices={source.choices} start={source.start} crewHours={options.crewHours} pumpHours={options.pumpHours}
             conservative={!!options.conservative} />}
         </Disclosure>
         <Disclosure summary={t("fieldDetails")} className="field-details"><Numbers data={data} asOf={asOf} /></Disclosure>
@@ -208,6 +213,18 @@ export default function FieldPlanScreen({ runId, asOf, onReset, night, onSaved, 
       </>
     );
   }
+  return <div className="stack">{body}</div>;
+}
+
+export default function FieldPlanScreen({ runId, asOf, onReset, night, onSaved, loading, offlineStatus }) {
+  const { lang } = useLang();
+  const source = useMemo(() => runId && {
+    id: runId, choices: NIGHT_CHOICES, start: DEFAULT_NIGHTS,
+    plan: options => fetchFieldPlan(runId, { asOf, ...options }),
+    compare: options => fetchFieldComparison(runId, { asOf, ...options }),
+    nights: options => fetchMultiNight(runId, options),
+  }, [runId, asOf]);
+  const body = <WhatIf source={source} asOf={asOf} onReset={onReset} night={night} />;
   const opened = night?.alert?.opened_at;
   return <div className="stack" data-story-focus="fields">
     <NightScene runId={runId} asOf={asOf} night={night} />

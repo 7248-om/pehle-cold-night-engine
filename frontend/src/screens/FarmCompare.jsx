@@ -1,5 +1,4 @@
-import React, { useEffect, useState } from "react";
-import { fetchFieldComparison } from "../apiClient.js";
+import React, { useEffect, useId, useState } from "react";
 import {
   adviceText,
   OUTAGES,
@@ -29,8 +28,10 @@ function clampHours(raw) {
 }
 
 // Read-only interactive comparison: vary crew hours, pump availability, target and outages together.
-export default function FarmCompare({ runId, asOf, crewHours, pumpHours, fieldCount }) {
-  const { lang } = useLang();
+// `load` fetches one comparison; FieldPlanScreen's WhatIf passes the demo's or the live farm's.
+export default function FarmCompare({ load, crewHours, pumpHours, fieldCount }) {
+  const { lang, t, names, words } = useLang();
+  const titleId = useId();
   const code = lang === "en" ? "en" : "hi";
   const say = (en, hi) => lang === "en" ? en : hi;
 
@@ -49,14 +50,14 @@ export default function FarmCompare({ runId, asOf, crewHours, pumpHours, fieldCo
 
   // Fetch the unadjusted baseline comparison for the current original inputs.
   useEffect(() => {
-    if (!runId) return;
+    if (!load) return;
     let current = true;
     setBaseState(prev => ({ data: prev.data }));
-    fetchFieldComparison(runId, { asOf, crewHours, pumpHours, target: null, pumpDown: "" })
+    load({ crewHours, pumpHours, target: null, pumpDown: "" })
       .then(data => { if (current) setBaseState({ data }); })
       .catch(error => { if (current) setBaseState({ error }); });
     return () => { current = false; };
-  }, [runId, asOf, crewHours, pumpHours]);
+  }, [load, crewHours, pumpHours]);
 
   const baseData = baseState.data;
   const baseCrew = crewHours ?? baseData?.resources?.crew_hours ?? null;
@@ -72,11 +73,10 @@ export default function FarmCompare({ runId, asOf, crewHours, pumpHours, fieldCo
 
   // Fetch the preview comparison whenever Sita adjusts crew, pump, target or outage.
   useEffect(() => {
-    if (!runId || !isAdjusted) return;
+    if (!load || !isAdjusted) return;
     let current = true;
     setPrevState(prev => ({ data: prev.data }));
-    fetchFieldComparison(runId, {
-      asOf,
+    load({
       crewHours: effectiveCrew,
       pumpHours: effectivePump,
       target: target || null,
@@ -85,12 +85,12 @@ export default function FarmCompare({ runId, asOf, crewHours, pumpHours, fieldCo
       .then(data => { if (current) setPrevState({ data }); })
       .catch(error => { if (current) setPrevState({ error }); });
     return () => { current = false; };
-  }, [runId, asOf, isAdjusted, effectiveCrew, effectivePump, target, pumpDown]);
+  }, [load, isAdjusted, effectiveCrew, effectivePump, target, pumpDown]);
 
   const data = isAdjusted ? (prevState.data ?? baseData) : baseData;
   const error = baseState.error || (isAdjusted ? prevState.error : null);
 
-  if (error) return <p role="alert">{say("Comparison unavailable: ", "तुलना उपलब्ध नहीं: ")}{error.message}</p>;
+  if (error) return <p role="alert">{say("Comparison unavailable: ", "तुलना उपलब्ध नहीं: ")}{words(error.message)}</p>;
   if (!data) return <div role="status"><Skeleton blocks={2} /></div>;
   if (data.status !== "ok") return <p role="status">{say("No forecast yet.", "अभी पूर्वानुमान नहीं है।")}</p>;
 
@@ -105,9 +105,9 @@ export default function FarmCompare({ runId, asOf, crewHours, pumpHours, fieldCo
     setPumpDown("");
   };
 
-  return <section className="stack farm-compare" aria-labelledby="fc-title" data-testid="farm-compare">
+  return <section className="stack farm-compare" aria-labelledby={titleId} data-testid="farm-compare">
     <div>
-      <h3 id="fc-title">{say("Compare options", "विकल्पों की तुलना")}</h3>
+      <h3 id={titleId}>{say("Compare options", "विकल्पों की तुलना")}</h3>
       <p className="small muted">{say(
         "Same forecast for every option. Illustrative placeholder money only.",
         "हर विकल्प के लिए वही पूर्वानुमान। रकम केवल उदाहरण है।"
@@ -175,8 +175,8 @@ export default function FarmCompare({ runId, asOf, crewHours, pumpHours, fieldCo
     </div>
 
     {diff && (
-      <section className="fc-diff card" aria-labelledby="fc-diff-title" data-testid="resource-diff">
-        <h4 id="fc-diff-title">{say("Which field gains or loses a slot", "किस खेत का काम जुड़ा या हटा")}</h4>
+      <section className="fc-diff card" aria-labelledby={titleId + "diff"} data-testid="resource-diff">
+        <h4 id={titleId + "diff"}>{say("Which field gains or loses a slot", "किस खेत का काम जुड़ा या हटा")}</h4>
         <p className="small muted">
           {say("Original → Preview", "मूल → झलक")} · {say("Crew", "काम")}: {baseCrew} → {data.resources.crew_hours} h ·{" "}
           {say("Pump", "पंप")}: {basePump} → {data.resources.pump_hours} h ·{" "}
@@ -189,7 +189,7 @@ export default function FarmCompare({ runId, asOf, crewHours, pumpHours, fieldCo
             return (
               <li key={row.field_id} data-change={row.change}>
                 <div className="fc-diff-head">
-                  <strong>{say(`Field ${row.field_id}`, `खेत ${row.field_id}`)}</strong>
+                  <strong>{t("fieldLabel", { id: row.field_id })}</strong>
                   <span className="tag">{CHANGE_LABEL[row.change][code]}</span>
                   <span>{beforeText} → {afterText}</span>
                 </div>
@@ -205,26 +205,26 @@ export default function FarmCompare({ runId, asOf, crewHours, pumpHours, fieldCo
       {data.strategies.map(s => <article key={s.strategy} className="card fc-strategy" data-strategy={s.strategy}>
         <h4>{STRATEGIES[s.strategy][code]}</h4>
         {s.feasible ? <>
-          <p><strong>{taskList(s.tasks, lang)}</strong></p>
+          <p><strong>{taskList(s.tasks, lang, names)}</strong></p>
           <p>{say("Estimated benefit before diesel", "डीज़ल से पहले अनुमानित लाभ")} {money(s.net_benefit_inr)} · {say("Estimated cash spend (action + diesel)", "अनुमानित खर्च (काम + डीज़ल)")} {money(spend(s))}</p>
           <p className="small muted">{s.crew_h} {say("crew h", "घंटे काम")} · {s.pump_h} {say("pump h", "घंटे पंप")}</p>
-          <p className="small muted">{s.why}</p>
+          <p className="small muted">{words(s.why)}</p>
         </> : <p role="status">{say(`No plan protects ${s.target} field(s) with these resources.`,
           `इन संसाधनों से ${s.target} खेत नहीं बच सकते।`)}</p>}
       </article>)}
     </div>
 
-    <p className="fc-advice" data-testid="resource-advice">💡 {adviceText(data.resource_advice, lang)}</p>
+    <p className="fc-advice" data-testid="resource-advice">💡 {adviceText(data.resource_advice, lang, names)}</p>
     {data.pump_down && <p role="status">{say("Pump outage applied", "पंप बंद मानकर")} · {data.pump_down.from.slice(11, 16)}–{data.pump_down.to.slice(11, 16)} IST</p>}
 
     {data.skipped?.length > 0 && (
-      <section className="card fc-skipped" aria-labelledby="fc-skip-title" data-testid="skipped-explanations">
-        <h4 id="fc-skip-title">{say("Why skipped fields wait", "छोड़े गए खेतों का कारण")}</h4>
+      <section className="card fc-skipped" aria-labelledby={titleId + "skip"} data-testid="skipped-explanations">
+        <h4 id={titleId + "skip"}>{say("Why skipped fields wait", "छोड़े गए खेतों का कारण")}</h4>
         <ul className="fc-diff-list">
           {data.skipped.map(s => (
             <li key={s.field_id}>
-              <strong>{say(`Field ${s.field_id}`, `खेत ${s.field_id}`)}</strong>{" "}
-              <span className="small muted">({s.binding_constraint ?? s.reason})</span>
+              <strong>{t("fieldLabel", { id: s.field_id })}</strong>{" "}
+              {lang === "en" && <span className="small muted">({s.binding_constraint ?? s.reason})</span>}
               <p className="small">{skippedExplanationText(s, code)}</p>
             </li>
           ))}
@@ -241,12 +241,12 @@ export default function FarmCompare({ runId, asOf, crewHours, pumpHours, fieldCo
           <th scope="col">{say("Crew / pump h", "काम / पंप घंटे")}</th><th scope="col">{say("Estimated benefit before diesel", "डीज़ल से पहले अनुमानित लाभ")}</th>
           <th scope="col">{say("Fits?", "संभव?")}</th>
         </tr></thead>
-        <tbody>{scenarioRows(data.scenarios, code).map(r => <tr key={r.key}>
+        <tbody>{scenarioRows(data.scenarios, code, names).map(r => <tr key={r.key}>
           <th scope="row">{r.label}</th><td>{r.tasks}</td><td>{r.cost}</td><td>{r.fuel}</td><td>{r.work}</td>
           <td>{r.benefit}</td><td>{r.feasible ? say("Yes", "हाँ") : say("No", "नहीं")}</td>
         </tr>)}</tbody>
       </table>
     </div>
-    <div className="small muted">{data.assumptions.map(a => <p key={a}>{a}</p>)}</div>
+    <div className="small muted">{data.assumptions.map(a => <p key={a}>{words(a)}</p>)}</div>
   </section>;
 }

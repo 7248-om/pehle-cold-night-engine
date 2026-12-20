@@ -1,6 +1,5 @@
-import React, { useEffect, useState } from "react";
-import { fetchMultiNight } from "../apiClient.js";
-import { DEFAULT_NIGHTS, NIGHT_CHOICES, nightCards } from "../multiNight.js";
+import React, { useEffect, useId, useState } from "react";
+import { nightCards } from "../multiNight.js";
 import { skippedExplanationText } from "../farmCompare.js";
 import { money } from "../fieldPlan.js";
 import { useLang } from "../langContext.jsx";
@@ -8,22 +7,23 @@ import { Skeleton } from "../ui/index.jsx";
 
 const ACTIONS = { irrigate: { en: "pump", hi: "पंप" }, cover: { en: "cover", hi: "ढकें" } };
 
-export default function MultiNightPlan({ runId, crewHours, pumpHours, conservative }) {
-  const { lang } = useLang();
+export default function MultiNightPlan({ load, choices, start, crewHours, pumpHours, conservative }) {
+  const { lang, nameOf, words } = useLang();
+  const titleId = useId();
   const code = lang === "en" ? "en" : "hi";
   const say = (en, hi) => lang === "en" ? en : hi;
-  const [selected, setSelected] = useState(DEFAULT_NIGHTS);
+  const [selected, setSelected] = useState(start);
   const [state, setState] = useState({});
 
   useEffect(() => {
-    if (!runId || !selected.length) return;
+    if (!load || !selected.length) return;
     let current = true;
     setState(prev => ({ data: prev.data }));
-    fetchMultiNight(runId, { nights: selected, crewHours, pumpHours, conservative })
+    load({ nights: selected, crewHours, pumpHours, conservative })
       .then(data => { if (current) setState({ data }); })
       .catch(error => { if (current) setState({ error }); });
     return () => { current = false; };
-  }, [runId, selected, crewHours, pumpHours, conservative]);
+  }, [load, selected, crewHours, pumpHours, conservative]);
 
   const toggleNight = id => {
     setSelected(prev => {
@@ -35,9 +35,9 @@ export default function MultiNightPlan({ runId, crewHours, pumpHours, conservati
   const { data, error } = state;
   const cards = nightCards(data, code);
 
-  return <section className="stack" aria-labelledby="mn-title" data-testid="multi-night-plan">
+  return <section className="stack" aria-labelledby={titleId} data-testid="multi-night-plan">
     <div>
-      <h3 id="mn-title">{say("Compare dated forecasts for this farm", "इस खेत की अलग-अलग रातों की तुलना")}</h3>
+      <h3 id={titleId}>{say("Compare dated forecasts for this farm", "इस खेत की अलग-अलग रातों की तुलना")}</h3>
       <p className="small muted">{say(
         "Each night uses its own task list and resource pool. Missing forecast data is shown explicitly.",
         "हर रात के काम और संसाधन अलग रहते हैं। पूर्वानुमान न होने पर वह साफ़ दिखाया जाता है।"
@@ -45,7 +45,7 @@ export default function MultiNightPlan({ runId, crewHours, pumpHours, conservati
     </div>
 
     <div className="mn-checks" role="group" aria-label={say("Choose nights to compare", "तुलना के लिए रातें चुनें")}>
-      {NIGHT_CHOICES.map(choice => (
+      {choices.map(choice => (
         <label key={choice.id}>
           <input
             type="checkbox"
@@ -58,7 +58,7 @@ export default function MultiNightPlan({ runId, crewHours, pumpHours, conservati
       ))}
     </div>
 
-    {error && <p role="alert">{say("Multi-night comparison unavailable: ", "कई रातों की तुलना उपलब्ध नहीं: ")}{error.message}</p>}
+    {error && <p role="alert">{say("Multi-night comparison unavailable: ", "कई रातों की तुलना उपलब्ध नहीं: ")}{words(error.message)}</p>}
     {!data && !error && <div role="status"><Skeleton blocks={2} /></div>}
 
     {data && (
@@ -75,14 +75,14 @@ export default function MultiNightPlan({ runId, crewHours, pumpHours, conservati
               ) : (
                 <>
                   <p className="small muted">
-                    {say("Source", "स्रोत")}: {card.source} · {card.fieldsAtRisk}{" "}
+                    {say("Source", "स्रोत")}: {words(card.source)} · {card.fieldsAtRisk}{" "}
                     {say("field(s) at risk", "खेत जोखिम में")}
                   </p>
                   {card.tasks.length ? (
                     <ul>
                       {card.tasks.map(t => (
                         <li key={`${card.night}-${t.field_id}`}>
-                          <strong>{t.field_id}</strong> · {ACTIONS[t.action]?.[code] ?? t.action} ({t.crew_h}h {say("crew", "काम")}, {t.pump_h}h {say("pump", "पंप")})
+                          <strong>{nameOf(t.field_id)}</strong> · {ACTIONS[t.action]?.[code] ?? t.action} ({t.crew_h}h {say("crew", "काम")}, {t.pump_h}h {say("pump", "पंप")})
                         </li>
                       ))}
                     </ul>
@@ -105,7 +105,7 @@ export default function MultiNightPlan({ runId, crewHours, pumpHours, conservati
             </article>
           ))}
         </div>
-        <div className="small muted">{(data.assumptions ?? []).map(a => <p key={a}>{a}</p>)}</div>
+        <div className="small muted">{(data.assumptions ?? []).map(a => <p key={a}>{words(a)}</p>)}</div>
       </>
     )}
   </section>;
