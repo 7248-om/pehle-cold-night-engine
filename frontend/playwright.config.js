@@ -23,7 +23,7 @@ export default defineConfig({
     { command: `rm -rf "${LIVE_DIR}" && ${python} bootstrap-admin e2e-admin@example.org "E2E Admin" && ${python}`,
       url: "http://127.0.0.1:8765/local/status",
       env: { ...process.env, PEHLE_WHATSAPP: "off", PEHLE_LIVE_DIR: LIVE_DIR, PEHLE_LIVE_OUTBOX: path.join(LIVE_DIR, "outbox.log"),
-        PEHLE_LIVE_FAKE_FORECAST: "cold", PEHLE_LIVE_REFRESH_MINUTES: "0", PEHLE_LIVE_CODES_PER_WINDOW: "100" },
+        PEHLE_LIVE_FAKE_FORECAST: "cold", PEHLE_LIVE_REFRESH_MINUTES: "0", PEHLE_SITE_URL: "https://pehle.example.org", PEHLE_LIVE_CODES_PER_WINDOW: "100" },
       reuseExistingServer: true, timeout: 60_000 },
     { command: "npx vite --port 5173 --strictPort", url: "http://localhost:5173", reuseExistingServer: true },
   ],

@@ -14,10 +14,14 @@ const KIND = {
 // Messages are kept in both languages; ones from before that have only the language they were sent in.
 const inLanguage = (m, lang) => m.text?.[lang] || m;
 
-// Read aloud what is on screen, in its own language, without the web address.
+// The email's web address and "Open Pehle" line make no sense to someone already reading it in Pehle.
+const EMAIL_ONLY = /^(https?:\/\/.*|Open Pehle to see what to do and when\.|क्या और कब करना है, यह देखने के लिए पहले खोलें।)$/gm;
+const bodyInApp = shown => shown.body.replace(EMAIL_ONLY, "").replace(/\n{3,}/g, "\n\n").trim();
+
+// Read aloud what is on screen, in its own language.
 const spoken = (m, lang) => {
   const shown = inLanguage(m, lang);
-  return { text: shown.body.replace(/^https?:\/\/.*$/gm, "").trim(),
+  return { text: bodyInApp(shown),
     language: m.text?.[lang] ? lang : /[\u0900-\u097F]/.test(shown.subject.slice(0, 6)) ? "hi" : "en" };
 };
 
@@ -44,7 +48,7 @@ export function Messages() {
               <span className="small muted">{when(m.created_at)}{m.emailed ? say(" · also emailed", " · ईमेल भी गया") : ""}</span>
             </div>
             <p className="live-message-subject">{inLanguage(m, lang).subject}</p>
-            <p className="live-message-body">{inLanguage(m, lang).body}</p>
+            <p className="live-message-body">{bodyInApp(inLanguage(m, lang))}</p>
             <LiveListen {...spoken(m, lang)} />
             {!m.read_at && <Button variant={m.kind === "alert" || m.kind === "reminder" ? "primary" : undefined} busy={act.busy}
               onClick={() => read(m)}>{say("I have read this", "मैंने पढ़ लिया")}</Button>}
