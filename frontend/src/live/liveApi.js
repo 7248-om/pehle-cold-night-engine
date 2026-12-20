@@ -36,14 +36,18 @@ export async function live(path, { method = "GET", body } = {}) {
 export const ACTIONS = { cover: ["Cover the crop", "फसल ढकें"], irrigate: ["Run the pump", "पंप चलाएँ"] };
 export const POSITIONS = { low: ["Low ground", "नीची ज़मीन"], middle: ["Middle", "बीच"], high: ["High ground", "ऊँची ज़मीन"] };
 
+// Dates follow the app's language. LiveApp sets this before it draws.
+let locale = "en-IN";
+export const setDateLanguage = lang => { locale = lang === "hi" ? "hi-IN" : "en-IN"; };
+
 export function time12(iso) {
   if (!iso) return "—";
-  return new Date(iso).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
+  return new Date(iso).toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
 }
 
 export function when(iso) {
   if (!iso) return "—";
-  return new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric",
+  return new Date(iso).toLocaleString(locale, { day: "numeric", month: "short", hour: "numeric",
     minute: "2-digit", timeZone: "Asia/Kolkata" });
 }
 
@@ -51,7 +55,7 @@ export const rupees = n => `₹${Number(n || 0).toLocaleString("en-IN")}`;
 
 // A blank field row for the farm editor. Costs are left to the server's per-acre placeholder defaults.
 export function blankField(index) {
-  return { name: `Field ${String.fromCharCode(65 + index)}`, crop: "potato", stage: "green_foliage",
+  return { name: `${locale === "hi-IN" ? "खेत" : "Field"} ${String.fromCharCode(65 + index)}`, crop: "potato", stage: "green_foliage",
     position: "middle", area_acres: 1, value_inr: 50000 };
 }
 

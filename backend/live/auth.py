@@ -81,10 +81,8 @@ class SesMailer:
         self.client, self.sender = client, sender
 
     def send_code(self, email, code):
-        from .notify import code_html
-        text = (f"Your Pehle sign-in code is {code}. It is valid for 10 minutes. "
-                "If you did not ask for it, ignore this email.")
-        self._send(email, "Pehle sign-in code", text, code_html(code))
+        from .notify import code_email
+        self._send(email, *code_email(code))
 
     def send_notice(self, email, subject, body, html=None):
         self._send(email, subject, body, html)
@@ -119,7 +117,13 @@ class Auth:
         self.store.put({"pk": "LIVE#LOGIN", "sk": email, "digest": self._digest(email, code),
                         "tries": 0, "sent": recent + [now], "code_expires": now + CODE_TTL,
                         "expires_at": int(now + CODE_WINDOW)})
-        self.mailer.send_code(email, code)
+        try:
+            self.mailer.send_code(email, code)
+        except Exception as error:  # for example an address SES may not send to yet
+            self.store.put({"pk": "LIVE#LOGIN", "sk": email, "sent": recent, "expires_at": int(now + CODE_WINDOW)})
+            print("[pehle live] sign-in email failed:", type(error).__name__, file=sys.stderr, flush=True)
+            raise AuthError(502, "EMAIL_FAILED", "We could not send the email to this address. "
+                            "Ask your coordinator to add it, then try again.") from None
 
     def verify(self, email, code, finish):
         """`finish(email)` returns the user to sign in (creating it for a new registration) or None."""

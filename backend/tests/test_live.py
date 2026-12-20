@@ -1,6 +1,7 @@
 """Live mode: accounts, roles, farms, forecasts and tonight's check. Offline: no network, no AWS."""
 
 import io
+import re
 import sys
 import tempfile
 import unittest
@@ -418,7 +419,8 @@ class TestFollowUp(Live):
         self.farm_row = self.farm(v["village_id"], z["zone_id"], self.ravi["user_id"])
 
     def notices(self, email):
-        return [s for e, s in self.mail.sent if e == email and not s.isdigit()]
+        """Alert emails only: not sign-in codes, and not the invitation that setUp causes."""
+        return [s for e, s in self.mail.sent if e == email and not s.isdigit() and "added to Pehle" not in s]
 
     def at(self, hour, minute=0):
         self.clock[0] = EVENING.replace(hour=hour, minute=minute)
@@ -428,7 +430,7 @@ class TestFollowUp(Live):
 
     def test_alert_email_then_reminder_then_coordinator_once_each(self):
         self.refresh()
-        self.assertEqual(self.notices("ravi@example.org"), ["[अभ्यास] पहले: आज रात Ravi's farm पर पाले का खतरा"])
+        self.assertEqual(self.notices("ravi@example.org"), ["[अभ्यास] पहले: आज रात Ravi's farm पर पाले का खतरा · Frost risk tonight"])
         self.assertEqual(self.api.follow_up(), [])  # too early
         self.at(19, 0)
         self.assertEqual(self.api.follow_up(), [self.farm_row["farm_id"]])
@@ -436,7 +438,7 @@ class TestFollowUp(Live):
         self.assertEqual(self.notices("meena@example.org"), [])
         self.at(19, 30)
         self.api.follow_up()
-        self.assertEqual(self.notices("meena@example.org"), ["[Demo] Pehle: Ravi has not read tonight's frost alert"])
+        self.assertEqual(self.notices("meena@example.org"), ["[Practice] Pehle: Ravi has not read tonight's frost alert · किसान को फ़ोन करें"])
         self.at(21, 0)
         self.refresh()
         self.assertEqual(self.api.follow_up(), [])  # nothing repeats
@@ -579,6 +581,67 @@ class TestMessages(Live):
         self.assertNotIn("LIVE#INBOX#" + self.ravi["user_id"], (Path(self.dir.name) / "store.json").read_text())
 
 
+class TestInvitations(Live):
+    """Invite emails the person; the admin is told plainly when that did not work."""
+
+    def invite(self, **extra):
+        v = getattr(self, "v", None) or self.setup_village()[0]
+        self.v = v
+        return self.ok(self.call("POST", "/v2/users", self.a, {
+            "email": "thala@example.org", "name": "Thala <b>", "role": "farmer", "language": "en",
+            "village_ids": [v["village_id"]], **extra}), 201)
+
+    def test_invite_emails_the_person_in_their_language_with_no_code(self):
+        result = self.invite()
+        self.assertEqual(self.mail.sent[-1], ("thala@example.org",
+                                                  "You have been added to Pehle · पहले में आपको जोड़ा गया है"))
+        self.assertTrue(result["invite"]["emailed"])
+        self.assertIn("Asha Admin added you to Pehle as a farmer for Khandauli.", result["invite"]["text"])
+        self.assertIn("thala@example.org", result["invite"]["text"])
+        html = self.mail.html[-1][1]
+        self.assertIn("Thala &lt;b&gt;", html)
+        self.assertNotIn("<b>", html)
+        self.assertIsNone(re.search(r"\b\d{6}\b", result["invite"]["text"]))
+        self.assertTrue(result["user"]["invite_emailed"])
+        self.assertEqual(self.ok(self.call("GET", "/v2/me", self.sign_in("thala@example.org")))["user"]["status"], "active")
+        self.invite(email="sita2@example.org", language="hi")
+        self.assertEqual(self.mail.sent[-1][1], "पहले में आपको जोड़ा गया है · You have been added to Pehle")  # theirs first
+
+    def test_failed_email_keeps_the_account_says_so_and_can_be_retried(self):
+        send = self.mail.send_notice
+
+        def refuse(*args, **kwargs):
+            raise RuntimeError("address not verified")
+        self.mail.send_notice = refuse
+        result = self.invite()
+        self.assertFalse(result["invite"]["emailed"])
+        self.assertIn("Open Pehle".lower(), result["invite"]["text"].lower())  # text to pass on by hand
+        self.assertNotIn("address not verified", str(result))
+        self.mail.send_notice = send
+        url = f"/v2/users/{result['user']['user_id']}/invite"
+        self.assertTrue(self.ok(self.call("POST", url, self.a, {}))["invite"]["emailed"])  # no wait after a failure
+        self.assertEqual(self.call("POST", url, self.a, {})[0], 429)
+        self.clock[0] = EVENING.replace(hour=19)
+        self.ok(self.call("POST", url, self.a, {}))
+        events = [e for e in self.ok(self.call("GET", "/v2/audit", self.a))["events"] if e["action"] == "user.invite"]
+        self.assertEqual([e["detail"]["emailed"] for e in events].count(False), 1)
+
+    def test_who_can_resend_and_to_whom(self):
+        invited = self.invite()["user"]
+        _, farmer = self.farmer(self.v["village_id"])
+        url = f"/v2/users/{invited['user_id']}/invite"
+        self.assertEqual(self.call("POST", url, farmer, {})[0], 403)
+        other = self.ok(self.call("POST", "/v2/villages", self.a, {"name": "Far", "district": "Agra", "state": "UP"}))["village"]
+        self.ok(self.call("POST", "/v2/users", self.a, {"email": "c@example.org", "name": "C", "role": "coordinator",
+                                                       "village_ids": [other["village_id"]]}))
+        c = self.sign_in("c@example.org")
+        self.ok(self.call("PUT", "/v2/me/consent", c, {"version": CONSENT_VERSION}))
+        self.assertEqual(self.call("POST", url, c, {})[0], 403)
+        token = self.sign_in("thala@example.org")
+        self.ok(self.call("PUT", "/v2/me/consent", token, {"version": CONSENT_VERSION}))
+        self.assertEqual(self.call("POST", url, self.a, {})[0], 400)  # already signed in
+
+
 class TestHtmlEmails(Live):
     """Alert emails carry a styled HTML part next to the plain text; typed names are escaped."""
 
@@ -587,7 +650,7 @@ class TestHtmlEmails(Live):
         v, z = self.setup_village()
         self.z = z
         self.ravi, self.rt = self.farmer(v["village_id"])
-        self.ok(self.call("PUT", "/v2/me", self.rt, {"revision": 2, "language": "en"}))
+        self.ok(self.call("PUT", "/v2/me", self.rt, {"revision": 3, "language": "en"}))
         self.farm_row = self.ok(self.call("POST", "/v2/farms", self.a, {
             "name": "Ravi <script>alert(1)</script> farm", "village_id": v["village_id"], "zone_id": z["zone_id"],
             "owner_id": self.ravi["user_id"], "fields": [{**FIELD, "name": 'Potato "A" & <b>'}]}), 201)["farm"]
@@ -619,10 +682,50 @@ class TestHtmlEmails(Live):
 
     def test_no_link_button_without_a_site_url_and_hindi_page(self):
         from live import notify
-        html = notify.alert_html("alert", "hi", {"name": "खेत"}, {"fields": ["आलू"], "first_frost": None})
+        _, _, html = notify.alert_email("alert", "hi", {"name": "खेत"}, {"fields": ["आलू"], "first_frost": None})
         self.assertIn('<html lang="hi">', html)
         self.assertIn("आज रात पाले का खतरा", html)
         self.assertNotIn("href=", html)
+
+    def test_every_email_has_both_languages_with_the_readers_first(self):
+        from live import notify
+        farm, alert = {"name": "F"}, {"fields": ["A"], "first_frost": "2026-12-19T02:00:00+05:30"}
+        person = {"name": "N", "email": "n@example.org", "role": "farmer"}
+        devanagari = re.compile("[\u0900-\u097f]{3}")
+        for lang, first in (("en", 'lang="en"'), ("hi", 'lang="hi"')):
+            mails = [notify.alert_email(k, lang, farm, alert, farmer="R", village="V")
+                     for k in ("alert", "reminder", "cleared", "coordinator")]
+            mails.append(notify.invite_message({**person, "language": lang}, "Asha", ["V"]))
+            for subject, text, html in mails:
+                for part in (subject, text, html):
+                    self.assertRegex(part, devanagari)
+                    self.assertRegex(part, r"[A-Za-z]{3,} [a-z]{2,}")
+                self.assertEqual(re.findall(r'<td (lang="..")', html)[0], first)
+                self.assertEqual(len(re.findall(r'<td lang="(en|hi)"', html)), 2)
+                self.assertEqual(text.count(notify.DIVIDER), 1)
+        subject, text, html = notify.code_email("123456")
+        for part in (subject, text, html):
+            self.assertRegex(part, devanagari)
+        self.assertEqual((html.count(">123456<"), text.count("123456")), (1, 2))
+
+    def test_app_messages_are_kept_in_both_languages(self):
+        self.ok(self.call("POST", f"/v2/zones/{self.z['zone_id']}/refresh", self.a, {}))
+        message = self.ok(self.call("GET", "/v2/messages", self.rt))["messages"][0]
+        self.assertIn("frost risk tonight", message["text"]["en"]["subject"])
+        self.assertIn("पाले का खतरा", message["text"]["hi"]["subject"])
+        self.assertEqual(message["body"], message["text"]["en"]["body"])
+
+    def test_a_code_email_that_fails_says_so_and_does_not_use_up_a_try(self):
+        send = self.mail.send_code
+
+        def refuse(*args):
+            raise RuntimeError("not verified")
+        self.mail.send_code = refuse
+        for _ in range(5):
+            code, body = self.call("POST", "/v2/auth/code", body={"email": "ravi@example.org"})
+            self.assertEqual((code, body["error"]["code"]), (502, "EMAIL_FAILED"))
+        self.mail.send_code = send
+        self.sign_in("ravi@example.org")
 
     def test_ses_gets_text_and_html_for_codes_and_alerts(self):
         from live.auth import SesMailer
@@ -675,7 +778,7 @@ class TestPracticeWeather(Live):
         self.assertTrue(night["alert"]["simulated"])
         subject = [s for e, s in self.mail.sent if e == "ravi@example.org" and not s.isdigit()][-1]
         self.assertTrue(subject.startswith("[अभ्यास]"))  # Ravi reads Hindi; the email says it is practice
-        self.ok(self.call("PUT", "/v2/me", self.rt, {"revision": 2, "language": "en"}))
+        self.ok(self.call("PUT", "/v2/me", self.rt, {"revision": 3, "language": "en"}))
         body = self.api.inbox(self.ravi)[0]["body"]
         self.assertIn("यह अभ्यास है", body)  # written when it was sent, in Hindi
         from live import notify

@@ -109,3 +109,8 @@ class LiveTemplateTests(unittest.TestCase):
         env = self.res["HostedFunction"]["Properties"]["Environment"]["Variables"]
         self.assertEqual(env["PEHLE_LIVE"], "on")
         self.assertNotIn("PEHLE_LIVE_SECRET", env)  # the secret is read from SSM, never put in env
+
+    def test_only_the_live_build_opens_on_the_real_website(self):
+        flag = "VITE_HOME=live"
+        self.assertIn(flag, (ROOT / "scripts/aws-live.sh").read_text())
+        self.assertNotIn(flag, (ROOT / "scripts/aws-direct.sh").read_text())  # the submitted replay link

@@ -11,8 +11,10 @@ import "./styles/alert.css";
 import "./styles/field.css";
 import "./styles/base.css";
 
-// "?app=live" is the real website: accounts, farms and live forecasts. Everything else is the demo.
-const isLive = new URLSearchParams(window.location.search).get("app") === "live";
+// VITE_HOME=live (set by scripts/aws-live.sh) makes every address the real website: accounts, farms and
+// live forecasts. Other builds open the scripted replay, with the real website at "?app=live".
+const isLive = import.meta.env.VITE_HOME === "live"
+  || new URLSearchParams(window.location.search).get("app") === "live";
 
 createRoot(document.getElementById("root")).render(
   <React.StrictMode>

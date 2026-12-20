@@ -1,14 +1,14 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Button, Icon } from "../ui/index.jsx";
-import { live, LiveError, navFor, token } from "./liveApi.js";
-import { LiveContext, Notice, useAction, useResource } from "./context.jsx";
+import { live, LiveError, navFor, setDateLanguage, token } from "./liveApi.js";
+import { LiveContext, Notice, useAction, useLive, useResource } from "./context.jsx";
 import { FarmerTonight, MyFarm } from "./LiveFarmer.jsx";
 import { Audit, Board, Farms, People, Places } from "./LiveAdmin.jsx";
 import { CropRules, MyData, Settings } from "./LiveSettings.jsx";
 import { Messages } from "./LiveMessages.jsx";
 import "./live.css";
 
-// Live mode: real accounts, farms and forecasts. The scripted demo stays at "/".
+// The real website: accounts, farms and forecasts.
 function NoticeList({ say }) {
   return (
     <ul className="live-notice">
@@ -28,6 +28,7 @@ function Register({ say, lang, onSent, onCancel }) {
   const [villages, setVillages] = useState(null);
   const [version, setVersion] = useState(null);
   const [form, setForm] = useState({ name: "", email: "", village_id: "", language: lang });
+  useEffect(() => setForm(f => ({ ...f, language: lang })), [lang]);
   const [agree, setAgree] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -70,7 +71,7 @@ function Register({ say, lang, onSent, onCancel }) {
   );
 }
 
-function SignIn({ onDone, say, lang, setLang }) {
+function SignIn({ onDone, say, lang }) {
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [step, setStep] = useState("email");
@@ -84,14 +85,11 @@ function SignIn({ onDone, say, lang, setLang }) {
     <div className="app login-page">
       <main id="main" className="login-card" aria-labelledby="live-login-title">
         <div className="login-top"><span className="brand-mark"><Icon name="moon" size={20} /></span>
-          <div role="group" aria-label="Language" className="live-lang live-lang-light">
-            <button type="button" aria-pressed={lang === "hi"} onClick={() => setLang("hi")}>हिन्दी</button>
-            <button type="button" aria-pressed={lang === "en"} onClick={() => setLang("en")}>English</button>
-          </div></div>
+          <LanguageSwitch light /></div>
         <h1 id="live-login-title">{say("Sign in to Pehle", "पहले में साइन इन करें")}</h1>
         {import.meta.env.VITE_SES_SANDBOX === "true" && <p className="live-warn">{say(
-          "Pilot access only. Ask an admin to verify your email with Amazon SES before requesting a code.",
-          "अभी सीमित प्रवेश है। कोड माँगने से पहले एडमिन से Amazon SES में अपना ईमेल सत्यापित करवाएँ।")}</p>}
+          "New here? Ask your coordinator to add your email before you sign in.",
+          "पहली बार आए हैं? साइन इन करने से पहले समन्वयक से अपना ईमेल जुड़वाएँ।")}</p>}
         {step === "register" && <Register say={say} lang={lang} onCancel={() => setStep("email")}
           onSent={sentTo => { setEmail(sentTo); setStep("code"); }} />}
         {step === "email" && (
@@ -119,16 +117,24 @@ function SignIn({ onDone, say, lang, setLang }) {
           </form>
         )}
         <Notice error={error} />
-        <a className="small" href="/">{say("Try the demo instead (simulated data)", "डेमो देखें (नकली डेटा)")}</a>
       </main>
     </div>
   );
+}
+
+function LanguageSwitch({ light = false }) {
+  const { say, lang, setLang } = useLive();
+  return <div role="group" aria-label={say("Language", "भाषा")} className={light ? "live-lang live-lang-light" : "live-lang"}>
+    <button type="button" lang="hi" aria-pressed={lang === "hi"} onClick={() => setLang("hi")}>हिन्दी</button>
+    <button type="button" lang="en" aria-pressed={lang === "en"} onClick={() => setLang("en")}>English</button>
+  </div>;
 }
 
 function Waiting({ user, say, signOut, reload }) {
   return (
     <div className="app login-page">
       <main id="main" className="login-card" aria-labelledby="waiting-title" data-testid="live-waiting">
+        <LanguageSwitch light />
         <h1 id="waiting-title">{say("Waiting for approval", "मंज़ूरी का इंतज़ार")}</h1>
         <p>{say(`Thank you, ${user.name}. Your email is confirmed. A coordinator for your village will check your registration.`,
           `धन्यवाद, ${user.name}। आपका ईमेल पक्का हो गया है। आपके गाँव के समन्वयक आपका पंजीकरण जाँचेंगे।`)}</p>
@@ -152,6 +158,7 @@ function Consent({ version, onDone, say, signOut }) {
   return (
     <div className="app login-page">
       <main id="main" className="login-card live-consent" aria-labelledby="consent-title">
+        <LanguageSwitch light />
         <h1 id="consent-title">{say("Before you start", "शुरू करने से पहले")}</h1>
         <NoticeList say={say} />
         <Button variant="primary" busy={busy} onClick={async () => {
@@ -195,10 +202,34 @@ function FarmerEnrollment({ say, onJoin, busy, onSetup, onCancel }) {
   </section>;
 }
 
+const LANG_KEY = "pehle.live.lang";
+
+// The last language picked on this device, else the browser's own.
+function firstLanguage() {
+  try { const saved = localStorage.getItem(LANG_KEY); if (saved === "hi" || saved === "en") return saved; } catch { /* ignore */ }
+  return navigator.language?.toLowerCase().startsWith("hi") ? "hi" : "en";
+}
+
 export default function LiveApp() {
   const [user, setUser] = useState(null);
   const [version, setVersion] = useState(null);
-  const [lang, setLang] = useState("en");
+  const [lang, showLang] = useState(firstLanguage);
+  const chosen = useRef(null);  // picked by hand since the last sign-out
+  const saving = useRef(Promise.resolve());
+  setDateLanguage(lang);
+
+  // Keep the choice on the account too, so emails put that language first. Quietly: the screen has already changed.
+  const saveLang = useCallback(next => {
+    saving.current = saving.current.then(async () => {
+      const me = (await live("/me")).user;
+      if (me.language !== next) await live("/me", { method: "PUT", body: { revision: me.revision, language: next } });
+    }).catch(() => {});
+  }, []);
+  const setLang = useCallback(next => {
+    showLang(next); chosen.current = next;
+    try { localStorage.setItem(LANG_KEY, next); } catch { /* private mode: this visit only */ }
+    if (token.get()) saveLang(next);
+  }, [saveLang]);
   const [joining, setJoining] = useState(false);
   const change = useAction();
   const switchRole = village_id => change.run(async () => {
@@ -212,7 +243,7 @@ export default function LiveApp() {
 
   const signOut = useCallback(async () => {
     try { await live("/auth/sign-out", { method: "POST", body: {} }); } catch { /* token removed below anyway */ }
-    token.clear(); setUser(null); setTab(null); setJoining(false);
+    token.clear(); setUser(null); setTab(null); setJoining(false); chosen.current = null;
   }, []);
 
   // After the account is deleted the session is gone on the server too.
@@ -221,38 +252,37 @@ export default function LiveApp() {
   const load = useCallback(async () => {
     try {
       const me = await live("/me");
-      setUser(me.user); setVersion(me.consent_version); setLang(me.user.language || "en");
+      setUser(me.user); setVersion(me.consent_version);
+      if (chosen.current && chosen.current !== me.user.language) saveLang(chosen.current);  // picked on the sign-in page
+      else showLang(me.user.language || "en");
     } catch (e) {
       if (e instanceof LiveError && e.status === 401) token.clear();
       setUser(null);
     } finally { setChecking(false); }
-  }, []);
+  }, [saveLang]);
 
   useEffect(() => { if (token.get()) load(); }, [load]);
   useEffect(() => { document.documentElement.lang = lang; }, [lang]);
 
   if (checking) return <div className="app login-page"><main id="main" className="login-card" aria-busy="true">…</main></div>;
-  if (!user) return <SignIn say={say} lang={lang} setLang={setLang} onDone={() => load()} />;
-  if (user.status === "pending") return <Waiting user={user} say={say} signOut={signOut} reload={load} />;
-  if (user.consent?.version !== version) return <Consent version={version} say={say} signOut={signOut} onDone={setUser} />;
+  const before = !user ? <SignIn say={say} lang={lang} onDone={() => load()} />
+    : user.status === "pending" ? <Waiting user={user} say={say} signOut={signOut} reload={load} />
+      : user.consent?.version !== version ? <Consent version={version} say={say} signOut={signOut} onDone={setUser} /> : null;
+  if (before) return <LiveContext.Provider value={{ user, say, lang, setLang }}>{before}</LiveContext.Provider>;
 
   const nav = navFor(user.role);
   const current = tab && SCREENS[tab] && nav.some(n => n[0] === tab) ? tab : nav[0][0];
   const Screen = SCREENS[current];
   return (
-    <LiveContext.Provider value={{ user, say, lang, signedOut, go: setTab }}>
+    <LiveContext.Provider value={{ user, say, lang, setLang, signedOut, go: setTab }}>
       <div className="app live-app">
         <a className="skip-link" href="#main">{say("Skip to content", "सीधे सामग्री पर जाएँ")}</a>
         <header className="live-header">
-          <div className="live-brand"><Icon name="moon" size={18} /> <strong>Pehle</strong>
-            <span className="live-badge">{say("Live", "लाइव")}</span></div>
+          <div className="live-brand"><Icon name="moon" size={18} /> <strong>Pehle</strong></div>
           <div className="live-who">
             <span>{user.name} · {say({ admin: "Admin", coordinator: "Coordinator", farmer: "Farmer" }[user.role],
               { admin: "एडमिन", coordinator: "समन्वयक", farmer: "किसान" }[user.role])}</span>
-            <div role="group" aria-label="Language" className="live-lang">
-              <button type="button" aria-pressed={lang === "hi"} onClick={() => setLang("hi")}>हिन्दी</button>
-              <button type="button" aria-pressed={lang === "en"} onClick={() => setLang("en")}>English</button>
-            </div>
+            <LanguageSwitch />
             {(user.role === "admin" || user.can_switch_back) &&
               <Button busy={change.busy} onClick={() => {
                 if (user.role === "admin" && !user.farmer_village_ids?.length) setJoining(true);

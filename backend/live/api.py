@@ -27,6 +27,7 @@ MAX_OPEN_SIGNUPS = 200        # unverified registrations at once, against bulk s
 MAX_PENDING = 500             # verified registrations waiting for approval
 FARMS_PER_FARMER = 3
 PHOTOS_PER_FARM = 30
+INVITE_GAP_MINUTES = 10       # between two delivered invitations to the same person
 STATUSES = ("active", "pending", "disabled", "rejected")
 ID = re.compile(r"[a-z0-9][a-z0-9-]{1,47}")
 
@@ -145,11 +146,9 @@ class LiveAPI:
         """Email one person about an alert, unless sending is paused or off. Returns True if sent."""
         if settings["paused"] or not settings["email_alerts"] or not user or user["status"] != "active":
             return False
-        lang = user.get("language", "hi")
-        subject, body = notify.alert_message(kind, lang, farm, alert, **extra)
+        subject, body, html = notify.alert_email(kind, user.get("language", "hi"), farm, alert, **extra)
         try:
-            self.auth.mailer.send_notice(user["email"], subject, body,
-                                         html=notify.alert_html(kind, lang, farm, alert, **extra))
+            self.auth.mailer.send_notice(user["email"], subject, body, html=html)
         except Exception as error:  # one failed email must not stop the night's checks
             self.audit(None, "email.failed", farm["farm_id"], {"kind": kind, "error": type(error).__name__})
             return False
@@ -160,12 +159,17 @@ class LiveAPI:
         Returns True if the email went out."""
         if not user or user["status"] != "active":
             return False
-        subject, body = notify.alert_message(kind, user.get("language", "hi"), farm, alert, **extra)
+        # Stored in both languages, so the message follows the app's language switch.
+        text = {}
+        for lang in LANGS:
+            subject, body = notify.alert_message(kind, lang, farm, alert, **extra)
+            text[lang] = {"subject": subject, "body": body}
+        own = text[user.get("language", "hi")]
         at = self.stamp()
         message_id = new_id("m")
         record = {"pk": "LIVE#INBOX#" + user["user_id"], "sk": f"{at}#{message_id}", "message_id": message_id,
                   "kind": kind, "farm_id": farm["farm_id"], "farm_name": farm["name"],
-                  "night": night_key(self.now()), "subject": subject, "body": body,
+                  "night": night_key(self.now()), "subject": own["subject"], "body": own["body"], "text": text,
                   "simulated": bool(alert.get("simulated")), "created_at": at, "read_at": None}
         emailed = email and self.tell(user, kind, farm, alert, settings, **extra)
         self.store.put({**record, "emailed": bool(emailed)})
@@ -526,6 +530,24 @@ class LiveAPI:
             return 200, {"user": self.public(saved)}
         raise LiveProblem(405, "METHOD_NOT_ALLOWED", "Unsupported method.")
 
+    def invite(self, actor, target):
+        """Email someone their invitation. The account exists either way, so the answer says plainly
+        whether the email went out, and carries the text for the admin to pass on by hand."""
+        names = {v["village_id"]: v["name"] for v in self.rows("VILLAGES")}
+        subject, body, html = notify.invite_message(target, actor["name"],
+                                                    [names[v] for v in target["village_ids"] if v in names])
+        error = None
+        try:
+            self.auth.mailer.send_notice(target["email"], subject, body, html=html)
+        except Exception as problem:  # for example an address SES may not send to yet
+            error = type(problem).__name__
+        target = self.one("USERS", target["user_id"])  # sending takes a moment; keep any change made meanwhile
+        saved = self.save("USERS", target["user_id"], {**target, "invited_at": self.stamp(),
+                                                       "invite_emailed": error is None}, target["revision"])
+        self.audit(actor, "user.invite", target["user_id"], {"emailed": error is None, **({"error": error} if error else {})})
+        return {"user": self.public(saved), "invite": {"emailed": error is None, "printed": self.auth.mailer.kind == "console",
+                                                       "subject": subject, "text": body}}
+
     # ---------- /v2/users ----------
     def r_users(self, method, rest, user, body, query):
         self.staff(user)
@@ -541,7 +563,18 @@ class LiveAPI:
             if user["role"] == "coordinator" and (body["role"] != "farmer"
                                                  or not set(body.get("village_ids", [])) <= mine):
                 forbid("Coordinators can invite farmers to their own villages.")
-            return 201, {"user": self._create_user(user, body)}
+            created = self._create_user(user, body)
+            return 201, self.invite(user, self.one("USERS", created["user_id"]))
+        if len(rest) == 2 and rest[1] == "invite" and method == "POST":
+            target = self.one("USERS", rest[0])
+            if user["role"] == "coordinator" and (target["role"] != "farmer" or not set(target["village_ids"]) & mine):
+                forbid("Coordinators can invite farmers to their own villages.")
+            if target["status"] != "active" or target.get("consent", {}).get("version"):
+                bad("Only someone who has not signed in yet can be invited again.")
+            last = target.get("invited_at")
+            if last and target.get("invite_emailed") and notify.minutes_since(last, self.now()) < INVITE_GAP_MINUTES:
+                raise LiveProblem(429, "TOO_SOON", f"An invitation was just sent. Wait {INVITE_GAP_MINUTES} minutes.")
+            return 200, self.invite(user, target)
         if len(rest) == 1 and method == "PUT":
             target = self.one("USERS", rest[0])
             only(body, ("revision", "name", "role", "village_ids", "status", "language"), ("revision",))

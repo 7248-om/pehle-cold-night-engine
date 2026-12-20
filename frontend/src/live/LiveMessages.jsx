@@ -10,9 +10,12 @@ const KIND = {
   coordinator: ["Farmer needs a call", "किसान को फ़ोन करें"],
 };
 
+// Messages are kept in both languages; ones from before that have only the language they were sent in.
+const inLanguage = (m, lang) => m.text?.[lang] || m;
+
 // Every alert, reminder and all-clear sent to this person, in their language. Also shown when emails are paused.
 export function Messages() {
-  const { say } = useLive();
+  const { say, lang } = useLive();
   const box = useResource("/messages");
   const act = useAction();
   if (box.error) return <Notice error={box.error} />;
@@ -32,8 +35,8 @@ export function Messages() {
               {m.simulated && <span className="live-tag">{say("Practice", "अभ्यास")}</span>}
               <span className="small muted">{when(m.created_at)}{m.emailed ? say(" · also emailed", " · ईमेल भी गया") : ""}</span>
             </div>
-            <p className="live-message-subject">{m.subject}</p>
-            <p className="live-message-body">{m.body}</p>
+            <p className="live-message-subject">{inLanguage(m, lang).subject}</p>
+            <p className="live-message-body">{inLanguage(m, lang).body}</p>
             {!m.read_at && <Button variant={m.kind === "alert" || m.kind === "reminder" ? "primary" : undefined} busy={act.busy}
               onClick={() => read(m)}>{say("I have read this", "मैंने पढ़ लिया")}</Button>}
           </li>))}</ul>}
@@ -44,14 +47,14 @@ export function Messages() {
 
 // A short line on Tonight that points to unread messages.
 export function UnreadMessages() {
-  const { say, go } = useLive();
+  const { say, go, lang } = useLive();
   const box = useResource("/messages");
   const unread = box.data?.unread || 0;
   if (!unread) return null;
   const latest = box.data.messages.find(m => !m.read_at);
   return (
     <p className="live-unread" role="status">
-      <span>{say(`${unread} new message${unread > 1 ? "s" : ""}`, `${unread} नए संदेश`)}{latest ? ` · ${latest.subject}` : ""}</span>
+      <span>{say(`${unread} new message${unread > 1 ? "s" : ""}`, `${unread} नए संदेश`)}{latest ? ` · ${inLanguage(latest, lang).subject}` : ""}</span>
       <Button onClick={() => go("messages")}>{say("Open messages", "संदेश खोलें")}</Button>
     </p>
   );
