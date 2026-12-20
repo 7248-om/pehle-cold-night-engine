@@ -20,6 +20,16 @@ class TestWork(Live):
         return self.ok(self.post("save", limits=self.settings, strategy="recommended",
                                  preview=preview["preview"]))["record"]
 
+    def test_owner_can_get_first_forecast_without_triggering_broadcast(self):
+        self.clock[0] += timedelta(days=1)
+        path = self.path.replace("/work", "/forecast")
+        before = len(self.mail.sent)
+        self.assertEqual(self.call("POST", path, self.a, {})[0], 403)
+        self.assertTrue(self.ok(self.call("POST", path, self.token, {}))["fetched"])
+        self.assertFalse(self.ok(self.call("POST", path, self.token, {}))["fetched"])
+        self.assertEqual(len(self.mail.sent), before)
+        self.ok(self.post("preview", limits={}))
+
     def test_scope_and_constraints(self):
         _, other = self.farmer(self.f["village_id"], "other@example.org")
         self.assertEqual(self.call("GET", self.path, other)[0], 404)

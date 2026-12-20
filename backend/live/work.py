@@ -138,17 +138,20 @@ def route(api, method, rest, user, farm, body):
                                                      for f in farm["fields"]],
                   **{k: result[k] for k in ("night", "forecast", "source", "simulated", "limits", "farm_revision")}}
     elif op in ("complete", "observe"):
-        only(body, ("key", "revision", "field_id", "observations"), ("key", "revision"))
+        only(body, ("key", "revision", "field_id", "field_ids", "observations"), ("key", "revision"))
         key = text(body, "key")
         if not key.startswith(prefix):
             forbid()
         record = api.one(kind, key)
         rev = number(body, "revision", 1, 1000000, whole=True)
         if op == "complete":
-            task = next((t for t in record["tasks"] if t["field_id"] == body.get("field_id")), None)
-            if not task or task.get("done_at"):
-                bad("Choose an unfinished task.")
-            task["done_at"] = api.stamp()
+            ids = body.get("field_ids", [body.get("field_id")])
+            open_tasks = {t["field_id"]: t for t in record["tasks"] if not t.get("done_at")}
+            if not isinstance(ids, list) or not 1 <= len(ids) <= 10 or any(
+                    not isinstance(i, str) or i not in open_tasks for i in ids):
+                bad("Choose unfinished tasks.")
+            for i in ids:
+                open_tasks[i]["done_at"] = api.stamp()
         else:
             if now < datetime.fromisoformat(record["night"] + "T06:00:00+05:30") + timedelta(days=1):
                 bad("Morning observations open at 6 AM IST.")
