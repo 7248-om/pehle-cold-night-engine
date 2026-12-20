@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Button, Icon } from "../ui/index.jsx";
+import { clearDraft } from "../claimRecord.js";
 import { live, LiveError, navFor, setDateLanguage, token } from "./liveApi.js";
 import { LiveContext, Notice, useAction, useLive, useResource } from "./context.jsx";
 import { FarmerTonight, MyFarm } from "./LiveFarmer.jsx";
@@ -247,7 +248,7 @@ export default function LiveApp() {
   }, []);
 
   // After the account is deleted the session is gone on the server too.
-  const signedOut = useCallback(() => { token.clear(); setUser(null); setTab(null); }, []);
+  const signedOut = useCallback(() => { token.clear(); clearDraft(); setUser(null); setTab(null); }, []);
 
   const load = useCallback(async () => {
     try {

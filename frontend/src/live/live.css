@@ -82,3 +82,11 @@
 .live-enrol > *, .live-enrol .live-form { margin: 0; min-width: 0; }
 .live-enrol select { width: 100%; min-width: 0; }
 .live-form textarea { width: 100%; min-width: 0; box-sizing: border-box; padding: var(--s2); border: 1px solid var(--line-strong); border-radius: var(--radius-sm); font: inherit; line-height: 1.5; resize: vertical; }
+
+/* The farmer's page: the demo's cards, one under another. */
+.live-farm { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); }
+.live-farm > * { margin: 0; min-width: 0; }
+.live-farm-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--s3); }
+.live-farm-head :is(h2, p) { margin: 0; }
+.live-steps { scroll-margin-top: var(--s3); }
+.live-farm > details.card > summary { cursor: pointer; font-weight: 700; min-height: 44px; display: flex; align-items: center; }
