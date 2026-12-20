@@ -10,7 +10,7 @@ import FarmSchedule from "../screens/FarmSchedule.jsx";
 import PlantCheck from "../screens/PlantCheck.jsx";
 import { Button, EmptyState } from "../ui/index.jsx";
 import { Notice, useAction, useLive, useResource } from "./context.jsx";
-import { dayBefore, limitsAfterOutage, limitsFrom, morningNight, namesOf, sameForecast, tonightNight } from "./farmNight.js";
+import { dayBefore, limitsAfterOutage, limitsFrom, morningNight, namesOf, practiceMorning, sameForecast, tonightNight } from "./farmNight.js";
 import { Compare, FieldHours, FieldTable, History, useFarmWork } from "./FarmWork.jsx";
 import { errorText, serverText } from "./hindi.js";
 import { live, time12 } from "./liveApi.js";
@@ -75,6 +75,7 @@ export default function LiveFarm({ farm, crops, village, reloadFarms, page }) {
   const { records, pending, busy, error, notice, send, post } = useFarmWork(farm, work.data?.records);
   const now = useNow(data?.as_of);
   const [proposal, setProposal] = useState(null);
+  const [skip, setSkip] = useState(null);  // practice only: look at the morning check now
   const top = useRef(null);
 
   const current = data?.status === "ok" ? records?.find(r => r.night === data.night && r.simulated === data.simulated) : null;
@@ -147,6 +148,7 @@ export default function LiveFarm({ farm, crops, village, reloadFarms, page }) {
   const ok = data.status === "ok";
   const night = ok ? tonightNight({ farm, data, record: current, proposal, now, queued: pending?.key === current?.key ? pending?.field_ids : null }) : null;
   const names = namesOf(farm, current);
+  const practice = !!night && data.simulated && !!current?.simulated, early = practice && (skip ?? !!current.observed_at);
   const frost = !!night?.alert, plan = page === "plan" && !!night;
   const jobs = current ? current.tasks.filter(t => !t.done_at) : data.tasks ?? [];
   const spoken = spokenPlan(farm, data, jobs, changed, say);
@@ -192,7 +194,13 @@ export default function LiveFarm({ farm, crops, village, reloadFarms, page }) {
         <Button disabled={busy} onClick={() => post("complete", pending)}>{say("Retry sync", "फिर भेजें")}</Button>
       </div>}
       {plan && records && <div className="live-steps">
-        <FarmSchedule key={[current?.key, current?.revision, data.forecast_fetched_at, farm.revision].join("/")} night={night}
+        {practice && <div className="live-warn live-skip">
+          <p>{early ? say("Practice: this shows the next morning. The night is not really over.", "अभ्यास: यह अगली सुबह दिखाता है। रात अभी सच में खत्म नहीं हुई है।")
+            : say("Practice: you can try the morning check without waiting for 6 AM.", "अभ्यास: सुबह 6 बजे का इंतज़ार किए बिना सुबह की जाँच आज़माएँ।")}</p>
+          <Button disabled={busy} onClick={() => setSkip(!early)}>{early ? say("Back to tonight", "आज रात पर लौटें") : say("Skip to morning", "सुबह पर जाएँ")}</Button>
+        </div>}
+        <FarmSchedule key={[current?.key, current?.revision, early, data.forecast_fetched_at, farm.revision].join("/")}
+          night={early ? practiceMorning({ farm, record: current, data, queued: night.queued }) : night}
           runId={`live/${farm.farm_id}/${data.night}`} person={person} write={writer(current)} onSaved={() => {}} locked={busy || (!current && data.stale)} /></div>}
       {!plan && frost && morning}
       {plan && <LazyDetails className="card" summary={say("Explore a separate what-if scenario", "अलग स्थिति आज़माएँ")}>

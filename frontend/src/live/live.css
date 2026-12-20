@@ -91,3 +91,6 @@
 .live-steps { scroll-margin-top: var(--s3); }
 .live-farm > details.card > summary { cursor: pointer; font-weight: 700; min-height: 44px; display: flex; align-items: center; }
 .live-farm-head h2:focus { outline: none; }
+.live-steps { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); }
+.live-skip { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--s3); }
+.live-skip p { margin: 0; flex: 1 1 16rem; }

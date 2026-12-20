@@ -110,6 +110,12 @@ export function morningNight({ farm, record, queued, now }) {
   };
 }
 
+// Practice weather only: the same saved plan, seen as if it were 8 AM the next day.
+export function practiceMorning({ farm, record, data, queued }) {
+  const now = `${new Date(Date.parse(record.night) + 24 * HOUR).toISOString().slice(0, 10)}T08:00:00+05:30`;
+  return morningNight({ farm, record: { ...record, alert: record.alert ?? data.alert }, queued, now });
+}
+
 // The server's limits for a step the farmer took on the plan they are looking at.
 export function limitsFrom(night, values, had) {
   const limits = { people: values.people, hours_each: values.hours_each, pump: toHours(night, values.pump) };
